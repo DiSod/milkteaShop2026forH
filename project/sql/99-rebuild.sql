@@ -32,8 +32,8 @@
  *   06-query           多表连接查询（查询脚本，单独按需执行）
  *   07-view            统计与全景视图（5 个核心视图）
  *   08-security        角色与权限（4 岗位 RBAC 与负例测试）
- *   09-programmability 存储过程 / 函数 / 触发器（待第 11—12 周）
- *   10-transaction     事务与并发控制（待第 13 周）
+ *   09-programmability 存储过程 / 函数 / 触发器（已接入对象；窗口查询与断言独立执行）
+ *   10-transaction     递归查询 / 业务事务 / 并发与死锁实验（演示与断言脚本，单独按需执行）
  *   11-migration       模式演进与规范化重构（第 6 周券表拆分 + 第 7 周登录凭据）
  *
  * 【⚠️ 两条 sqlcmd 坑（见 harness/conventions/02-sql-style.md §9）】

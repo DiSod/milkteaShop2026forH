@@ -8,7 +8,7 @@
 | **对象** | hezhlin5（分支作者） |
 | **日期** | 2026-11-27 |
 | **类型** | 范围裁定 / 去重协同 |
-| **状态** | 🟡 待 hezhlin5 决定 |
+| **状态** | 🟢 已解决（hezhlin5 定案方案 B，复核补修与并发实测已随 `feat/week12-merge-advanced` 合并入 `main` 闭环） |
 | **分支** | `origin/feat/week12-advanced-query-and-transaction`（`cb18704`，领先 main 2 个提交） |
 
 ---
@@ -127,4 +127,4 @@
 | 日期 | 谁 | 动作 |
 |---|---|---|
 | 2026-11-27 | DiSod | 提报，拉分支实跑 AQ1—AQ5 与 TX-1A—2B，整理重叠矩阵与四方案 |
-| | | *(待 hezhlin5 回复)* |
+| 2026-11-30 | hezhlin5 | **五问正式回复**：① 选 **方案 B（去重吸纳）**，基于 `feat/week12-merge-advanced` 推进；② **认可** AQ5 改临时表避免消耗 `IDENTITY` 号段（已将 `#品类` 按 `02-sql-style.md §1` 规范改为 `#tmp_category`）并认可 TX 拆为 `tx1`—`tx4`；③ `run-concurrency-experiments.py` **已实跑全绿**（捕获真实 `LCK_M_U` 锁等待与 `1205` 死锁，10/10 升序加锁 0 死锁，结束基线 1963/0/0 零漂移），输出已存档至 `weeks/submissions/v2.0/result/concurrency-experiments.txt`；④ **保留精简版** `project/sql/10-transaction/README.md`（仅列文件清单与运行命令，设计说明归 `weeks/week12/README.md`）；⑤ **确认**第 13 周并发实验报告章节由 hezhlin5 主责填入 `weeks/submissions/v2.0/report.md` 预留位。 |

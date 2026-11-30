@@ -1,0 +1,10 @@
+﻿【基线核对】起始状态：订单=1963, 库存漂移=0, 积分漂移=0
+[Exp 1A 脏读] 原值=4418.900 | READ UNCOMMITTED 读到脏值=5306.900 | READ COMMITTED 阻塞 251.0ms 后读到=4418.900
+[Exp 1B 不可重复读] READ COMMITTED: (4418.900 -> 4428.900, 写耗时 5.6ms) | REPEATABLE READ: (4418.900 -> 4418.900, 写被阻塞 351.4ms)
+[Exp 1C 幻读] REPEATABLE READ: (0 -> 1) | SERIALIZABLE: (0 -> 0, 插入被范围锁阻塞 352.0ms)
+[Exp 2A 无锁防超卖失败(TOCTOU)] [('B', 'committed', Decimal('100.000')), ('A', 'constraint_547_crash', '(\'23000\', \'[23000] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]UPDATE 语句与 CHECK 约束"ck_ingredient_qty_on_hand"冲')]
+[Exp 2B UPDLOCK 锁等待与防超卖] 结果=[('A', 'committed', Decimal('100.000')), ('B', 'graceful_reject', Decimal('0.000'))] | DMV 抓包：等待SPID=56 被阻塞于 SPID=54, wait_type=LCK_M_U, mode=U, resource=KEY
+[Exp 3A AB-BA 死锁(1205)复现] [('B(2->1)', 'deadlock_1205', "('40001', '[40001] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]事务(进程 ID 57)与另一个进程被死锁在 锁 资源上，并且已被选作死锁牺牲品。请重新运行该"), ('A(1->2)', 'committed', None)]
+[Exp 3B 升序加锁根治] 10 次并发事务全部提交，死锁次数=0
+【基线核对】结束状态：订单=1963, 库存漂移=0, 积分漂移=0
+【结论】🎉 全部并发控制实验复现与改进验证通过，数据库零漂移！

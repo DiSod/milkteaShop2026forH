@@ -1,0 +1,16 @@
+# 10-transaction · 递归查询、业务事务与并发控制
+
+本目录存放第 12—13 周的可独立执行脚本（均不纳入 `99-rebuild.sql` 空库重建，重建后按需执行）。设计理由、口径说明与断言复盘见 [`weeks/week12/README.md`](../../../weeks/week12/README.md)。
+
+## 文件清单与执行方式
+
+| 文件 | 用途 | 执行方式 |
+|---|---|---|
+| [`recursive_query.sql`](recursive_query.sql) | 递归 CTE 三段（R1 日期轴补零 / R2 断档识别 / R3 临时表三级品类树汇总） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\recursive_query.sql` |
+| [`test-recursive.sql`](test-recursive.sql) | 递归查询 15 条自动化断言（全只读，零漂移） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\test-recursive.sql` |
+| [`tx1-order-commit.sql`](tx1-order-commit.sql) | 订单下单事务成功路径（`COMMIT` + 自清理） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\tx1-order-commit.sql` |
+| [`tx2-order-rollback.sql`](tx2-order-rollback.sql) | 订单下单超扣撞 547 约束回滚路径（`ROLLBACK`） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\tx2-order-rollback.sql` |
+| [`tx3-purchase-commit.sql`](tx3-purchase-commit.sql) | 补货入库五步事务成功路径（重算移动加权成本 + 自清理） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\tx3-purchase-commit.sql` |
+| [`tx4-purchase-rollback.sql`](tx4-purchase-rollback.sql) | 补货入库中途异常回滚路径（`THROW 51642` + 零半边账） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\tx4-purchase-rollback.sql` |
+| [`run-concurrency-experiments.py`](run-concurrency-experiments.py) | 第 13 周多会话并发实验套件（隔离级别 / `LCK_M_U` 锁等待 / 1205 死锁与升序根治） | `project\app\.venv\Scripts\python.exe project\sql\10-transaction\run-concurrency-experiments.py` |
+| [`concurrency-guide.sql`](concurrency-guide.sql) | 第 13 周课堂 SSMS / 多 `sqlcmd` 窗口交互演示分段剧本 | 按会话 A / B / C 分段粘贴执行（勿整本直跑） |

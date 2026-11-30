@@ -6,7 +6,7 @@
 | 基提交 | `8d7ddf0`（`main` 当时所在） |
 | 分支提交 | `77afe08` `feat(sql): 按方案 B 吸纳队友第 12 周脚本` |
 | 规模 | 9 文件 +1,380 / −48 |
-| 状态 | 🟡 **待复核** —— 代码只在这个分支上，`main` 未改动 |
+| 状态 | 🟢 **已解决** —— hezhlin5 复核补修并通过全量门禁，已 squash 合入 `main` |
 | 相关 | [ISSUE-022](022-week12-overlap-and-week13-concurrency.md)（重叠裁定与四方案） |
 
 ---
@@ -107,3 +107,17 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-trans
 ---
 
 *作者：DiSod（胡博锐）· 2026-11-27*
+
+---
+
+## 7. 复核与补修记录（hezhlin5 · 2026-11-30）
+
+1. **三项确认结论**：认可方案 B、认可 AQ5 改临时表与 TX 拆四段、保留精简版 `project/sql/10-transaction/README.md`；第 13 周并发实验已实跑全绿并存档至 [`weeks/submissions/v2.0/result/concurrency-experiments.txt`](../../weeks/submissions/v2.0/result/concurrency-experiments.txt)（报告对应章节由 hezhlin5 主责撰写）。
+2. **本分支上同步完成的审阅修复**：
+   - 回补 `window_query.sql`、`test-window.sql`、`recursive_query.sql`、`test-recursive.sql` 等 8 个 `.sql` 文件的 **UTF-8 BOM + CRLF**；
+   - `tx3`/`tx4`：成本变量统一为 `DECIMAL(12,4)`、补 `USE milktea_shop;`、收紧 `SET XACT_ABORT ON` 仅包裹事务体且确保校验失败路径仍先自清理（防遗留超 24h 撞触发器）；
+   - `recursive_query.sql` / `test-recursive.sql`：临时表 `#品类` 与 R3 CTE 改为英文标识符 `#tmp_category` 等，R2 断档识别补齐 D 口径过滤；
+   - `window_query.sql` / `test-window.sql`：查询 5 `NTILE(4)` 补 `member_code` 二级排序键，修复断言 7 双过滤口径、断言 23/24 确定性排序、断言 27–29 `CAST(... AS DECIMAL(5,2))` 对齐；
+   - `concurrency-guide.sql` 补齐头注释 `依赖`/`幂等` 与三窗口说明；同步 `99-rebuild.sql` 注释与 `weeks/week12/README.md` §7/§8 转义乱码及 §10 口径。
+3. **本地全量门禁复测（2026-11-30）**：`99-rebuild.sql` exit=0（18 表/139 字段/49 CHECK）· `regression.sql` **21/21** · `test-function` **22/22** · `test-procedure` **22/22** · `test-trigger` **18/18** · `test-window` **30/30** · `test-recursive` **15/15** · `tx1`–`tx4` 全过零漂移 · `run-concurrency-experiments.py` 全过零漂移 · `pytest` **58 passed**。
+4. **顺带提醒（主干 `main`）**：提交 `8178da5` 将 29.01 MB 的 `weeks/submissions/茶颜小铺_数据库实验v1.0_修订版.pptx` 入了库（超过 `04-git-workflow.md §4` 10MB 阈值且在 `v1.0/` 归档目录外），建议后续在 `main` 侧清理或忽略。
