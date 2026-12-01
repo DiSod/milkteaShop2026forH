@@ -93,9 +93,9 @@ databaseExp/
 │  │  ├─ 06-query/                    #   多表连接查询
 │  │  ├─ 07-view/                     #   统计视图
 │  │  ├─ 08-security/                 #   角色与权限
-│  │  ├─ 09-programmability/          #   存储过程/函数/触发器
-│  │  ├─ 10-transaction/              #   事务与并发控制
-│  │  ├─ 11-migration/                #   ⭐ 第 6 周 ch7 迁移脚本（接入 99-rebuild 保持单一真源，支持独立重放）
+│  │  ├─ 09-programmability/          #   3 函数 + 3 过程 + 4 触发器 + grants.sql（8 条程序对象授权）
+│  │  ├─ 10-transaction/              #   递归查询 / tx1—tx4 / 并发实验 / 整合对账
+│  │  ├─ 11-migration/                #   ⭐ 七段迁移脚本（接入 99-rebuild 保持单一真源，支持独立重放）
 │  │  └─ 99-rebuild.sql               #   一键重建入口
 │  ├─ data/
 │  │  ├─ README.md                    #   数据来源、下载说明、校验值
@@ -109,7 +109,7 @@ databaseExp/
 │  │  ├─ service/                     #     ⭐ 业务层：业务规则、事务边界、角色可执行范围
 │  │  ├─ web/                         #     ⭐ 页面层：21 条路由 + 14 个模板 + MD3 视觉层 + Chart.js（不含 SQL）
 │  │  └─ tests/                       #     58 条自动化测试（分层边界 / 权限 / 四个工作台 / 订单取消 / 券核销 / Batch1-2 修复）
-│  ├─ docs/                           #   ER图、数据字典、设计说明
+│  ├─ docs/                           #   ER图、数据字典、设计说明、规范化论证、可编程对象、操作手册
 │  └─ tests/                          #   测试用例与运行记录
 │     ├─ regression.sql               #     21 项数据库断言（迁移后必须全绿，失败返回非零）
 │     ├─ baseline/                    #     迁移前后数据快照（三脚本 + before/after 结果）
@@ -126,7 +126,7 @@ databaseExp/
    ├─ issues/                         #   任务看板（第 2 周新增）
    │  ├─ README.md                    #     看板索引、两条铁律与状态图例
    │  ├─ ISSUE-TEMPLATE.md            #     Issue 模板（五段式）
-   │  └─ 001-*.md … 015-*.md          #     一 Issue 一文件，避免并发改大文件
+   │  └─ 001-*.md … 024-*.md          #     一 Issue 一文件，避免并发改大文件
    ├─ team/                           #   小组（原 team/ 并入）
    │  ├─ README.md                    #     成员名单
    │  └─ contributions.md             #     17 周分工与贡献记录

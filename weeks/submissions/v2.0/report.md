@@ -21,7 +21,7 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 | 触发器 | 4 | `project/sql/09-programmability/trigger.sql` |
 | 分析查询脚本 | 3 类 | `window_query.sql`（窗口）、`recursive_query.sql`（递归） |
 | 业务事务脚本 | 2 | `project/sql/10-transaction/tx1-*.sql`、`tx2-*.sql` |
-| 库内断言 | **96 条** | 五个 `test-*.sql`（22+22+18+21+13） |
+| 库内断言 | **107 条** | 五个 `test-*.sql`（22+22+18+30+15） |
 | 回归断言 | **21 项** | `project/tests/regression.sql` |
 | 应用层测试 | **58 条** | `project/app/tests/` |
 
@@ -102,7 +102,7 @@ COMMIT
 
 TODO：三个函数各 2—3 段（含实测输出截图）
 
-## 2.2 两个存储过程
+## 2.2 三个存储过程
 
 TODO：`usp_sales_report` 与 `usp_stock_adjust` 各 2—3 段（含错误号实测）
 

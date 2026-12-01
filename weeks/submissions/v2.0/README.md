@@ -10,9 +10,9 @@
 | # | 交付物 | 落点 | 状态 |
 |---|---|---|---|
 | 1 | 提交说明 | 本文件 | ✅ |
-| 2 | SQL 代码 | `project/sql/`（37 个脚本，含 `09-programmability/` 8 个、`10-transaction/` 4 个） | ✅ |
-| 3 | 运行结果 | `result/`（证据目录，分组见 `result/README.md`） | ⬜ 待采 |
-| 4 | 阶段报告 | [`report.md`](report.md) | 🟡 骨架已建，§2—§5 待填 |
+| 2 | SQL 代码 | `project/sql/`（含 `09-programmability/` 9 个：3 函数 + 3 过程 + 4 触发器 + `grants.sql`；`10-transaction/` 5 个：递归 + tx1—tx4） | ✅ |
+| 3 | 运行结果 | `result/`（目前只有 `concurrency-experiments.txt`） | 🟡 已有并发 1 份，其余待采 |
+| 4 | 阶段报告 | [`report.md`](report.md) | 🟡 238 行，20 处 TODO（§2 逐对象、§3 验证、§4 八坑、§5.1 对照表、附录） |
 | 5 | AI 使用记录 | `ai-log.md` | ⬜ 待写 |
 | 6 | 组内分工 | `contributions.md` | ⬜ 待写（继承 v1.0，补第 10—13 周） |
 
@@ -21,12 +21,12 @@
 | 维度 | v1.0（第 8—9 周） | v2.0（第 10—13 周） |
 |---|---|---|
 | 表 / 字段 / CHECK | 18 / 139 / 49 | **一样**（冻结） |
-| 存储过程 | 0 | **2**（`usp_sales_report`、`usp_stock_adjust`） |
+| 存储过程 | 0 | **3**（`usp_sales_report`、`usp_stock_adjust`、整合时新增的 `usp_daily_report`） |
 | 函数 | 0 | **3**（2 个标量 + 1 个内联表值） |
 | 触发器 | 0 | **4**（两个流水不可篡改 + 两个数据守卫） |
-| 分析查询 | 0（只有 1 处 `ROW_NUMBER`） | **窗口 4 段 + 递归 3 段** |
+| 分析查询 | 0（只有 1 处 `ROW_NUMBER`） | **窗口 6 段 + 递归 3 段**（30 + 15 条断言） |
 | 业务事务脚本 | 0（事务在 Python 里） | **2 段 T-SQL**（成功提交 / 中途回滚） |
-| 库内断言 | 15 项回归 | **21 项回归 + 96 条可编程对象断言** |
+| 库内断言 | 16 项回归 | **21 项回归 + 107 条可编程对象断言** |
 | 应用层测试 | 46 条 | **58 条** |
 
 ## 三、复现
@@ -36,7 +36,7 @@
 cd project\sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i 99-rebuild.sql
 
-# 2) 可编程对象断言（96 条）
+# 2) 可编程对象断言（107 条）
 cd ..\..
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-function.sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-procedure.sql

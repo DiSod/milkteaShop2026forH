@@ -153,11 +153,12 @@ flowchart TD
     → 函数依赖 / 范式判定 / 七段迁移（第6周）      ✅ 已完成
          ⤷ 17→18 表 / 132→139 字段 / 43→49 CHECK
         → 数据访问层 / 业务层 / 页面层（第7周）    ✅ 已完成
-           → 四岗位工作台 + 订单取消 + 券核销 + 58 条应用测试 / 21 项库回归（第8—11周） ✅ 已完成
+           → 四岗位工作台 + 订单取消 + 券核销 + 58 条应用测试（第8—9周） ✅ 已完成
               → 界面 MD3 重构 + 阶段交付（第9周）    ✅ 已完成   ← v1.0 交付（第10周周二截止）
                   → 存储过程 / 函数 / 触发器（第10—11周） ✅ 已完成
-                       ⤷ 2 过程 + 3 函数 + 4 触发器，62 条正反例断言
-                          → 窗口函数 / 递归查询 / 并发实验（第12—13周） 🟡 进行中   ← v2.0 交付（第14周）
+                       ⤷ 3 过程 + 3 函数 + 4 触发器，107 条库内断言 + 21 项回归
+                          → 窗口函数 / 递归查询 / 业务事务 / 并发实验（第12—13周） ✅ 已完成
+                             → 任务⑥「应用里已实现的要替换」（第10周收尾） ✅ 已完成   ← v2.0 交付（第14周）
 ```
 
 ## 设计分析速览（ER / 依赖 / 范式 / 分解）
@@ -184,8 +185,8 @@ flowchart TD
 |---|---|
 | **表结构、字段、域、码、样例数据** | [`project/docs/data-dictionary.md`](project/docs/data-dictionary.md) ⭐ **表结构的唯一真相源** |
 | **ER 图与实体↔表映射** | [`project/docs/er-diagram.md`](project/docs/er-diagram.md)（18 实体 / 31 联系） |
-| **业务规则 A1—A14 与实现层对照** | [`project/docs/business-rules.md`](project/docs/business-rules.md) |
-| **范式判定与五段迁移** | [`project/docs/normalization.md`](project/docs/normalization.md) |
+| **业务规则 A1—A15 与实现层对照** | [`project/docs/business-rules.md`](project/docs/business-rules.md) |
+| **范式判定与七段迁移** | [`project/docs/normalization.md`](project/docs/normalization.md) |
 | **怎么用这个系统（操作手册）** | [`project/docs/manual.md`](project/docs/manual.md) ← 新同学先看这个 |
 | **应用分层与启动** | [`project/app/README.md`](project/app/README.md) |
 | **v1.0 阶段报告** | [`weeks/submissions/v1.0/report.md`](weeks/submissions/v1.0/report.md) |
@@ -230,7 +231,7 @@ sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 99-rebuild.sql
 
 | 一键重建自动执行 ✅ | 按需单独执行 📄 | 待补 ⬜ |
 |---|---|---|
-| `00-bootstrap` 建库 · `01-schema` 建表 · `02-constraints` 约束 · `03-indexes` 索引 · `04-seed` 种子数据 · `07-view` 视图 · `08-security` 角色 · **`11-migration` 五段迁移（01 券模板化 / 02 登录凭据 / 03 积分期初 / 04 时间序 / 05 单价精度）** | `05-dml/crud.sql`（CRUD + 5 个负例）· `06-query/query.sql`（4 组多表查询） | `09-programmability`（第 11—12 周）· `10-transaction`（第 13 周） |
+| `00-bootstrap` 建库 · `01-schema` 建表 · `02-constraints` 约束 · `03-indexes` 索引 · `04-seed` 种子数据 · `07-view` 视图 · `08-security` 角色 · **`11-migration` 七段迁移（01 券模板化 / 02 登录凭据 / 03 积分期初 / 04 时间序 / 05 单价精度 / 06 订单取消流水类型 / 07 券核销约束与默认发券）** · **`09-programmability` 3 函数 + 3 过程 + 4 触发器 + 授权 8 条** · **`10-transaction` tx1—tx4 与并发套件** | `05-dml/crud.sql`（CRUD + 5 个负例）· `06-query/query.sql`（4 组多表查询） | — |
 
 **表结构的定义处**：[`project/docs/data-dictionary.md`](project/docs/data-dictionary.md)（v0.1 口径 17 张表 / 132 字段；**一键重建后是 18 表 / 139 字段**，差额来自 `11-migration` 的券模板表与两个 `password_hash` 列）——
 `01-schema/create-tables.sql` 由它翻译生成，**它是唯一真相源**；`11-migration/` 里的结构变更**不回改** v0.1 的建表脚本。

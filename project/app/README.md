@@ -5,7 +5,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 当前状态 | 🟢 **第 9 周**：四岗位工作台、商品维护、库存查询与调整、订单取消（仅待制作）、券核销、58 条自动化测试全部通过；界面已完成 **Material Design 3 重构**（21 条路由 / 14 个模板） |
+| 当前状态 | 🟢 **第 13 周**：四岗位工作台、商品维护、库存查询与调整、订单取消（仅待制作）、券核销、58 条自动化测试全部通过；界面已完成 **Material Design 3 重构**（21 条路由 / 14 个模板）。**第 10 周任务⑥ 起，日报 / 商品排行 / 补货建议 / 报损 / 折扣五处已改为调用库内对象**（`usp_daily_report`、`fn_sales_summary`、`fn_replenish_qty`、`usp_stock_adjust`、`fn_discount_amount`），页面层只做展示 |
 | 技术栈 | Flask 3 + Jinja2 + 本地 Bootstrap 5.3.3（**Material Design 3 视觉层**）+ Chart.js 4 图表 + pyodbc（**方案 B**，见 `../../weeks/week07/README.md` §七） |
 | Python | 3.12（`SQL Server` 与 `ODBC Driver 17 for SQL Server` 均可） |
 | 数据库 | `milktea_shop`，Windows 认证连接，**每请求切换数据库身份** |

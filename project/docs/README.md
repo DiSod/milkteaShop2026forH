@@ -10,7 +10,7 @@
 | ├ [`er-diagram.svg`](er-diagram.svg) | ER 图矢量导出图（**纯文本标签，Word 可用**） | 第 5 周 | ✅ |
 | ├ [`er-diagram.png`](er-diagram.png) | ER 图位图导出图（6537 × 2511） | 第 5 周 | ✅ |
 | └ [`er-design-notes.md`](er-design-notes.md) | **ER 设计说明与验证记录** ← 作业 4 | 第 5 周 | ✅ **已建**（设计思路 / 三场景 / 97 项命名校验） |
-| [`business-rules.md`](business-rules.md) | **业务规则与映射清单**（基数、参与约束、实现层、库表达不了的规则 A1—A14） | 第 5 周 | ✅ **已建**（29 段联系 / 31 外码 / 48 CHECK / A1—A14） |
+| [`business-rules.md`](business-rules.md) | **业务规则与映射清单**（基数、参与约束、实现层、库表达不了的规则 A1—A15） | 第 5 周 | ✅ **已建**（29 段联系 / 31 外码 / 49 CHECK / A1—A15） |
 | ├ [`er-legend.png`](er-legend.png) | Crow's Foot **符号图例**（图形版，作业 4 要求） | 第 5 周 | ✅ |
 | ├ [`er-legend.svg`](er-legend.svg) | 图例矢量版（`foreignObject` = 0，Word 可用） | 第 5 周 | ✅ |
 | └ [`er-legend.mmd`](er-legend.mmd) | 图例 Mermaid 源 | 第 5 周 | ✅ |
@@ -19,6 +19,7 @@
 | **`migration.sql`** | ⚠️ **迁移脚本本身是 SQL，不在本目录** —— 落点 [`project/sql/11-migration/`](../sql/11-migration/)（**已定案**，见 ISSUE-011） | 第 6 周 | ✅ **已建**（`ck_coupon_used_time_range`，已接入 `99-rebuild.sql`） |
 | `migration.md` | 模式迁移说明 | 第 6 周 | 🟡 内容已由 `normalization.md` §6 与 [`11-migration/README.md`](../sql/11-migration/README.md) 承载，是否另立文件待定 |
 | [`design-notes.md`](design-notes.md) | 设计取舍与理由 · **已知边界** | 第 4 周起 | 🟡 已建（首批 2 条） |
+| [`programmability.md`](programmability.md) | **第 10 周可编程对象说明**（3 过程 / 3 函数 / 4 触发器、过程与函数的三条判据、任务⑥ 整合、结果记录摘录、四条踩坑） | 第 10—11 周 | ✅ **已建**（含整合与授权 8 条） |
 | [`manual.md`](manual.md) | **操作手册**（跑起来 / 五个角色的日常操作 / 报错码 / 统计口径 / 不提供什么） | 第 9 周 | ✅ **已建**（按角色分章，答辩演示直接照此走） |
 
 > ⚠️ **`project/docs/` 只放文档，不放可执行 SQL** —— 快照脚本与回归测试都在 [`project/tests/`](../tests/)，按
