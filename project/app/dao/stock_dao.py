@@ -34,18 +34,24 @@ def get_ingredient(s, ingredient_id: int):
 
 
 def list_alerts(s) -> list:
-    """低于补货点的原料（视图已算好建议进货量）。
+    """低于补货点的原料（建议进货量来自 ``dbo.fn_replenish_qty``）。
+
+    第 10 周任务⑥：应用里自己算的业务量改由数据库函数提供。
+    预警档位（``alert_level`` / ``alert_priority``）仍取视图 —— 那是分类展示，
+    不是业务计算；数量口径已由函数统一（迁移前对账过 60/60 完全一致）。
 
     视图对**所有**原料都给出 ``alert_priority``（5 = 库存健康），所以这里必须
     过滤 —— 不过滤的话「补货预警」会变成一张 60 行的全量台账。
     """
     return s.query(
-        "SELECT ingredient_id, ingredient_code, ingredient_name, unit, spec, "
-        "       qty_on_hand, reorder_point, target_level, suggested_order_qty, "
-        "       alert_level, alert_priority "
-        "  FROM vw_ingredient_reorder_alert "
-        " WHERE alert_priority < 5 "
-        " ORDER BY alert_priority, ingredient_id"
+        "SELECT i.ingredient_id, i.ingredient_code, i.ingredient_name, i.unit, i.spec, "
+        "       i.qty_on_hand, i.reorder_point, i.target_level, "
+        "       dbo.fn_replenish_qty(i.ingredient_id) AS suggested_order_qty, "
+        "       v.alert_level, v.alert_priority "
+        "  FROM tbl_ingredient AS i "
+        "  JOIN vw_ingredient_reorder_alert AS v ON v.ingredient_id = i.ingredient_id "
+        " WHERE v.alert_priority < 5 "
+        " ORDER BY v.alert_priority, i.ingredient_id"
     )
 
 
@@ -81,4 +87,19 @@ def ledger_drift(s) -> list:
         " GROUP BY i.ingredient_id, i.ingredient_name, i.qty_on_hand "
         "HAVING i.qty_on_hand <> ISNULL(SUM(l.qty), 0) "
         " ORDER BY i.ingredient_id"
+    )
+
+
+def adjust_stock(s, ingredient_id, delta, reason, operator_id):
+    """调用 ``dbo.usp_stock_adjust``：结存与流水在同一个事务里改。
+
+    第 10 周任务⑥ 的落点 —— 报损原来是「service 里读结存 + DAO 里 UPDATE +
+    INSERT 流水」三件事，现在收进一个存储过程：负库存、原因、操作员都在库内校验，
+    并且用 ``UPDLOCK`` 把「读结存」和「写结存」之间的空窗关掉。
+
+    返回过程的结果行：原料编号 / 调整前结存 / 调整量 / 调整后结存 / 流水类型 / 流水号。
+    """
+    return s.query_one(
+        "EXEC dbo.usp_stock_adjust ?, ?, ?, ?",
+        (ingredient_id, delta, reason, operator_id),
     )

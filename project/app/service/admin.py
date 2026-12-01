@@ -106,9 +106,11 @@ def dashboard(role: str, days: int = 7) -> dict:
     _require_manager(role)
     with db.open_session(db_user_for(role)) as s:
         daily = list(report_dao.daily_summary(s, days))
+        summary = report_dao.sales_summary(s, days)
         top_products = list(report_dao.product_sales(s))
         return {
             "daily": daily,
+            "summary": summary[0] if summary else None,
             "top_products": top_products,
             "products": product_dao.list_products(s),
             "categories": product_dao.list_categories(s),

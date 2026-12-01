@@ -1378,3 +1378,10 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .coupon-meta { font-size: .8125rem; color: var(--md-on-surface-variant); margin-top: .15rem; }
 .coupon-code { margin-top: .35rem; font-size: .75rem; }
 .price-was { margin-left: .35rem; font-size: .75rem; color: var(--md-on-surface-variant); text-decoration: line-through; }
+
+/* 店长台区间汇总的四格卡（第 10 周整合） */
+.stat-card { display: flex; flex-direction: column; gap: .15rem; }
+.stat-label { font-size: .8125rem; color: var(--md-on-surface-variant); }
+.stat-value { font-size: 1.75rem; font-weight: 600; color: var(--md-primary-dark); line-height: 1.15; }
+.stat-unit { font-size: .875rem; font-weight: 400; margin-left: .15rem; color: var(--md-on-surface-variant); }
+.stat-hint { font-size: .75rem; color: var(--md-on-surface-variant); }

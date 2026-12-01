@@ -179,3 +179,11 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -i project\tests\regression.sql
 - 不写触发器、窗口函数、递归 CTE（分别是第 11、12 周）
 - 不碰应用代码（除任务 6 明确要求替换的两处，留到整合轮）
 - 不重建全库后再改（先 `migration-08`，再重建验证）
+
+## 7. 任务⑥「整合」的落地（已完成）
+
+五处应用侧已改成调用库内对象，明细见 `harness/issues/024-week10-integration.md` 与
+`project/docs/programmability.md` §7：日报 → `usp_daily_report`、Top10 → `fn_sales_summary`、
+补货建议 → `fn_replenish_qty`、报损 → `usp_stock_adjust`、折扣 → `fn_discount_amount`；
+新增 `09-programmability/grants.sql` 授 8 条程序对象权限（标量函数必须 `GRANT EXECUTE`）。
+收货与"下单整体下沉"不在本轮，理由写在 ISSUE-024 §2。

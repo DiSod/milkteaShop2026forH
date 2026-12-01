@@ -3,7 +3,8 @@
 {% block content %}
 <h4 class="mb-3">店长工作台</h4>
 <p class="text-muted small">
-  经营日报读 <code>vw_daily_business_summary</code>（已按 D 口径排除取消与未支付单）；
+  日报与区间汇总分别调 <code>dbo.usp_daily_report</code> 与 <code>dbo.usp_sales_report</code>，
+  商品排行来自 <code>dbo.fn_sales_summary</code>（第 10 周任务⑥：统计在库内、页面只调用）；
   商品档案是<strong>只有店长能写</strong>的对象。删除的等价物是「下架」——
   历史订单仍指向这个商品，硬删会让明细失去引用。
 </p>
@@ -29,7 +30,41 @@
   </div>
 </div>
 
+{% if summary %}
+<h6 class="mt-4">区间汇总（最近 {{ summary[0] }} ~ {{ summary[1] }}）</h6>
+<div class="row g-3">
+  <div class="col-6 col-lg-3">
+    <div class="card"><div class="card-body stat-card">
+      <div class="stat-label">订单数</div>
+      <div class="stat-value">{{ summary[2] }}</div>
+      <div class="stat-hint">含取消单（看接单流量）</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card"><div class="card-body stat-card">
+      <div class="stat-label">销售数量</div>
+      <div class="stat-value">{{ '%.0f'|format(summary[3]) }}<span class="stat-unit">杯</span></div>
+      <div class="stat-hint">已付款且未取消</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card"><div class="card-body stat-card">
+      <div class="stat-label">销售金额</div>
+      <div class="stat-value">{{ '%.2f'|format(summary[4]) }}<span class="stat-unit">元</span></div>
+      <div class="stat-hint">D 口径实收合计</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card"><div class="card-body stat-card">
+      <div class="stat-label">客单价</div>
+      <div class="stat-value">{{ '%.2f'|format(summary[6]) }}<span class="stat-unit">元</span></div>
+      <div class="stat-hint">销售金额 / 订单数</div>
+    </div></div>
+  </div>
+</div>
+
 <h6 class="mt-4">最近 7 天经营日报</h6>
+{% endif %}
 <div class="table-responsive">
   <table class="table">
     <thead>

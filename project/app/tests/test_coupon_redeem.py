@@ -178,7 +178,7 @@ def test_coupon_page_lists_available_coupon(client):
 
 
 def test_member_pays_less_with_coupon(client):
-    """用券下单：抵扣等于券面额，实付 = 券前金额 − 抵扣。"""
+    """用券下单：抵扣 = 券面额与满减取优后再加会员 1 元，实付 = 券前金额 − 抵扣。"""
     member_id = _member_id(MEMBER_1[0])
     coupon = _free_coupon(member_id)
     assert coupon is not None, "测试前提：该会员有可用券（migration-07 默认发放）"
@@ -198,7 +198,11 @@ def test_member_pays_less_with_coupon(client):
                 (order_id,),
             )[0]
         assert cid == coupon_id, "订单上要记下用了哪张券"
-        assert discount == face, "抵扣金额应等于券面额"
+        # 第 10 周任务⑥ 起折扣统一由 dbo.fn_discount_amount 计算：
+        # 券面额 5.00 与「满 30 减 3 / 满 50 减 8」取优（本单 < 30，档位为 0），
+        # 会员再减 1.00，合计 6.00；若券比单贵则封顶到订单金额。
+        expected = min(face + 1, detail_sum)
+        assert discount == expected, "会员用券：券与满减取优，会员再减 1 元"
         assert due == detail_sum - discount, "应付 = 明细合计 − 抵扣"
         assert paid == due, "实付 = 应付"
         assert status == "PENDING"

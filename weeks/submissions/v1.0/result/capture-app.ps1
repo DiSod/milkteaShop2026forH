@@ -61,6 +61,11 @@ function New-Session { New-Object Microsoft.PowerShell.Commands.WebRequestSessio
 
 function Invoke-Post([string]$path, [hashtable]$body, $sess) {
     # 登录成功会 302 到目标页，Invoke-WebRequest 默认跟随重定向；跟随后的 200 就是成功。
+    # 第 12 周起表单加了 CSRF 令牌：先 GET 一次表单页把 token 抠出来，再带着 POST。
+    # 没有 token 服务端会回 400「请求校验失败，请刷新页面后重试」。
+    $form = Invoke-WebRequest -Uri "$base$path" -WebSession $sess -UseBasicParsing -TimeoutSec 20
+    $m = [regex]::Match($form.Content, 'name="csrf_token" value="([^"]+)"')
+    if ($m.Success) { $body['csrf_token'] = $m.Groups[1].Value }
     $r = Invoke-WebRequest -Uri "$base$path" -Method Post -Body $body -WebSession $sess `
         -UseBasicParsing -TimeoutSec 20
     if ([int]$r.StatusCode -ge 400) { throw "POST $path 返回 $($r.StatusCode)" }

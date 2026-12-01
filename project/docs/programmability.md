@@ -128,3 +128,37 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i ..\tests\regression.
 ```
 
 三条命令都应 exit 0；回归脚本末尾的 `TC-16` 会额外确认 5 个对象都在库里、`fn_replenish_qty` 取值正确。
+
+## 7. 任务⑥「整合」：应用改成只调用
+
+第 10 周还有一条要求：「上述在库内实现，应用里已实现的要替换，页面层只调用」。
+这一轮动了五处，改之前先跑对账脚本 `project/sql/10-transaction/recon-integration.sql`
+逐行比对过（Top10 10/10 一致、补货 60/60 一致、日报是形状不同、折扣是规则不同）。
+
+| # | 原来在哪 | 现在调什么 |
+|---|---|---|
+| ① | `report_dao.daily_summary` 查视图 | `EXEC dbo.usp_daily_report ?, ?` |
+| ② | `report_dao.product_sales` 自己 `GROUP BY` | `FROM dbo.fn_sales_summary(?, ?)` |
+| ③ | `stock_dao.list_alerts` 读视图的建议量 | `dbo.fn_replenish_qty(i.ingredient_id)` |
+| ④ | `service/stock.py::loss` 读结存 + 写流水 | `EXEC dbo.usp_stock_adjust ?, ?, ?, ?` |
+| ⑤ | `service/ordering.py` 手写取小 | `SELECT dbo.fn_discount_amount(?, ?, ?)` |
+
+**没换的两处**：收货（`receive`）—— 那个过程是「调整结存」，收货还要改采购明细、
+重算移动加权成本、把单据置 `ACCEPTED`，语义不同；下单整体下沉属于 ISSUE-021 的 P-2，另开一批。
+
+### 7.1 授权：新加一个 `grants.sql`
+
+应用是 `EXECUTE AS USER` 跑的，没有授权就会撞 229。新建
+`project/sql/09-programmability/grants.sql`，跑在 `trigger.sql` 之后（对象得先存在），
+授 8 条：两个过程给库管/店长、两个给店长、两个标量函数给对应岗位。
+
+⭐ **踩到的限制**：标量函数（`FN`）只能 `GRANT EXECUTE`，`GRANT SELECT` 会报
+**4606「所授予或撤消的特权 SELECT 与对象不兼容」**；内联表值函数（`IF`）才用 `SELECT`。
+脚本末尾自证「程序对象授权条数：8」。
+
+### 7.2 换了之后哪些数字变了
+
+- **TC-15 权限计数**：店长 78/24 → 83/29、收银 20/13 → 21/14、库管 10/6 → 12/8（回归断言同步更新）。
+- **折扣**：新单会多出「满减」与「会员减 1 元」。8 元单用 5 元券，实付从 3.00 变成 **2.00**。
+  两条 pytest 断言按新规则更新，并在注释里写清"券与满减取优 + 会员 1 元"，避免变成"把预期改成了实际"。
+- **客单价**：区间汇总里 `销售金额 / 订单数` = 23,762.00 / 1,926 = **12.34**。

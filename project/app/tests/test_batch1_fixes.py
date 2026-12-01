@@ -367,7 +367,8 @@ def test_coupon_order_gross_sales_and_orders_page_rendering(client):
                 (today,),
             )
         order_no, due, discount, paid = head
-        assert discount == face
+        # 第 10 周任务⑥：折扣由 fn_discount_amount 统一算（券与满减取优，会员再减 1）
+        assert discount == min(face + 1, detail_sum)
         assert due == detail_sum - discount
         assert paid == due
 

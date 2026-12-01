@@ -186,5 +186,63 @@ BEGIN
 END;
 GO
 
-PRINT N'【过程】两个存储过程已创建/更新：usp_sales_report、usp_stock_adjust';
+
+/* ------------------------------------------------------------
+   3. dbo.usp_daily_report —— 按日经营日报（第 10 周任务⑥ 整合用）
+   ------------------------------------------------------------
+   背景：第 10 周任务⑥ 要求"应用里已实现的要替换，页面层只调用"。
+   店长台原来的日报表直接 SELECT vw_daily_business_summary，
+   这里把同一口径搬进过程，应用改调本过程，视图仍保留给回归断言用。
+
+   口径与视图 vw_daily_business_summary 逐列一致（迁移前做过对账）：
+     - 订单数/完成/取消：**全部订单**（含取消单，看的是接单流量）
+     - 杯数/毛销售/折扣/实收/会员单：只算 D 口径
+       （pay_status='SUCCESS' 且 order_status<>'CANCELLED'）
+   两者故意不同源：取消单是真实发生过的接单，只是没形成营收。
+   ------------------------------------------------------------ */
+CREATE OR ALTER PROCEDURE dbo.usp_daily_report
+    @start_date DATE,
+    @end_date   DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @start_date IS NULL OR @end_date IS NULL
+        THROW 51421, N'日报：起止日期不能为空。', 1;
+
+    IF @start_date > @end_date
+        THROW 51422, N'日报：开始日期不能晚于结束日期。', 1;
+
+    IF DATEDIFF(DAY, @start_date, @end_date) > 366
+        THROW 51423, N'日报：查询跨度不能超过 366 天。', 1;
+
+    SELECT  h.business_date                                                        AS 营业日,
+            COUNT(h.order_id)                                                      AS 订单,
+            SUM(CASE WHEN h.order_status = 'COMPLETED' THEN 1 ELSE 0 END)          AS 完成,
+            SUM(CASE WHEN h.order_status = 'CANCELLED' THEN 1 ELSE 0 END)          AS 取消,
+            ISNULL(SUM(CASE WHEN h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+                            THEN c.cup_count ELSE 0 END), 0)                       AS 杯数,
+            ISNULL(SUM(CASE WHEN h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+                            THEN h.amount_due + h.discount_amount ELSE 0 END), 0)  AS 毛销售,
+            ISNULL(SUM(CASE WHEN h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+                            THEN h.discount_amount ELSE 0 END), 0)                 AS 折扣,
+            ISNULL(SUM(CASE WHEN h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+                            THEN h.amount_paid ELSE 0 END), 0)                     AS 实收,
+            ISNULL(SUM(CASE WHEN h.member_id IS NOT NULL
+                             AND h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+                            THEN 1 ELSE 0 END), 0)                                 AS 会员单
+      FROM  dbo.tbl_order_header AS h
+      LEFT JOIN (
+            SELECT order_id, SUM(qty) AS cup_count
+              FROM dbo.tbl_order_detail
+             GROUP BY order_id
+      ) AS c ON c.order_id = h.order_id
+     WHERE  h.business_date >= @start_date
+       AND  h.business_date <= @end_date
+     GROUP BY h.business_date
+     ORDER BY h.business_date DESC;
+END;
+GO
+
+PRINT N'【过程】三个存储过程已创建/更新：usp_sales_report、usp_stock_adjust、usp_daily_report';
 GO

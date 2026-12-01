@@ -142,15 +142,9 @@ def loss(role: str, staff_id, ingredient_id, qty, remark) -> dict:
                 % (name, on_hand, unit, qty, unit)
             )
 
-        stock_dao.apply_movement(
-            s,
-            ingredient_id=ingredient_id,
-            delta=-Decimal(str(qty)),
-            ledger_type="LOSS",
-            ref_type="MANUAL",
-            remark=remark,
-            operator_id=staff_id,
-        )
+        # 第 10 周任务⑥：结存与流水交给 dbo.usp_stock_adjust 一起改
+        # （库内用 UPDLOCK 读结存，关掉「读到 4418.9、两个会话各扣 3000」这种空窗）。
+        stock_dao.adjust_stock(s, ingredient_id, -Decimal(str(qty)), remark, staff_id)
         s.commit()
 
     return {"ingredient_name": name, "qty": qty, "unit": unit, "remark": remark}

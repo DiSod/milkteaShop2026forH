@@ -138,9 +138,9 @@ def place_order(member_id, items, cashier_id=None, coupon_id=None) -> dict:
 
         gross_amount = sum((p["subtotal"] for p in priced), Decimal("0.00"))
 
-        # 用券：只认「本人的、未用的、在有效期内的」券。门槛按券前金额算；
-        # 抵扣不超过订单金额（券可能比单贵，此时实付 0 而不是负数）。
-        discount = Decimal("0.00")
+        # 用券：先做「本人 / 未用 / 在有效期内 / 够门槛」的校验，为的是能给出
+        # 具体到"哪一条不满足"的提示；**金额本身不在这里算** —— 第 10 周任务⑥ 起
+        # 折扣统一由数据库函数 fn_discount_amount 决定（券 / 满减 / 会员三档取优）。
         if coupon_id is not None:
             if member_id is None:
                 raise ValidationError("散客单不能使用会员券")
@@ -152,7 +152,7 @@ def place_order(member_id, items, cashier_id=None, coupon_id=None) -> dict:
                 raise BusinessRuleViolation(
                     "这张券需要满 %s 元才能用，当前是 %s 元" % (min_amount, gross_amount)
                 )
-            discount = face if face < gross_amount else gross_amount
+        discount = _dec(order_dao.calc_discount(s, member_id, gross_amount, coupon_id))
         amount_due = gross_amount - discount
         amount_paid = amount_due
 

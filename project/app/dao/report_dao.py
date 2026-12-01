@@ -1,33 +1,72 @@
 """经营报表类的只读查询（店长工作台用）。
 
+第 10 周任务⑥：这里的统计改由**数据库对象**提供，应用只负责调用。
+  - 按日日报 → ``dbo.usp_daily_report``（存储过程，9 列与 vw_daily_business_summary 一致）
+  - 区间汇总 → ``dbo.usp_sales_report``（存储过程，6 列）
+  - 商品排行 → ``dbo.fn_sales_summary``（内联表值函数，可在 SELECT 里直接 JOIN）
+
 放在 dao 而不是 service：``test_layering.py`` 的断言是「service 与 web 里不许出现
 内联 SQL」，这条规矩的作用是让"唯一能连库、唯一写 SQL 的地方"真的只有一个。
 """
 
 
-def daily_summary(s, days: int = 7) -> list:
-    return s.query(
-        "SELECT TOP (?) business_date, total_orders, completed_orders, "
-        "       cancelled_orders, total_cups, gross_sales, total_discount, "
-        "       net_revenue, member_orders, member_revenue "
-        "  FROM vw_daily_business_summary "
-        " ORDER BY business_date DESC",
+def _latest_window(s, days: int):
+    """最近 ``days`` 个「有订单的营业日」的起止日期。
+
+    为什么不用"今天往前推 7 天"：种子数据截到 2026-09-23，演示单落在别的日子，
+    按今天推会划出一段空窗口，店长台会变成空表。这里仍沿用 v1.0 的口径 ——
+    "最近 N 个有订单的日子"，只是把取窗口这一步也搬到过程外、用基表算。
+    """
+    row = s.query_one(
+        "SELECT MIN(d.business_date), MAX(d.business_date) "
+        "  FROM (SELECT TOP (?) business_date "
+        "          FROM tbl_order_header "
+        "         GROUP BY business_date "
+        "         ORDER BY business_date DESC) AS d",
         (days,),
     )
+    return (row[0], row[1]) if row else (None, None)
+
+
+def daily_summary(s, days: int = 7) -> list:
+    """按日经营日报：调用 ``dbo.usp_daily_report``。
+
+    返回列与视图一致（9 列）：营业日 / 订单 / 完成 / 取消 / 杯数 /
+    毛销售 / 折扣 / 实收 / 会员单。日期倒序，模板按下标取用。
+    """
+    start, end = _latest_window(s, days)
+    if start is None:
+        return []
+    return s.query("EXEC dbo.usp_daily_report ?, ?", (start, end))
+
+
+def sales_report(s, start_date, end_date) -> list:
+    """区间汇总（一行 6 列）：订单数 / 销售数量 / 销售金额 / 会员单 / 客单价 …"""
+    return s.query("EXEC dbo.usp_sales_report ?, ?", (start_date, end_date))
+
+
+def sales_summary(s, days: int = 7) -> list:
+    """最近 ``days`` 个营业日的区间汇总（一行）：起 / 止 / 订单数 / 杯数 /
+    销售金额 / 会员单 / 客单价 —— 店长台顶部那张四格卡就用它。"""
+    start, end = _latest_window(s, days)
+    if start is None:
+        return []
+    return sales_report(s, start, end)
 
 
 def product_sales(s, limit: int = 10) -> list:
-    """商品销量 Top N（按明细行聚合，含加料费）。"""
+    """商品销量 Top N：数据来自内联表值函数 ``dbo.fn_sales_summary``。
+
+    函数内部已按 D 口径（``pay_status='SUCCESS'`` 且非取消单）过滤、含加料费；
+    这里只做排序与截断，不再自己写一遍聚合。
+    """
+    row = s.query_one("SELECT MIN(business_date), MAX(business_date) FROM tbl_order_header")
+    if row is None or row[0] is None:
+        return []
     return s.query(
-        "SELECT TOP (?) p.product_id, p.product_name, "
-        "       SUM(d.qty) AS cups, "
-        "       CAST(SUM(d.subtotal) AS DECIMAL(10, 2)) AS sales_amount "
-        "  FROM tbl_order_detail d "
-        "  JOIN tbl_product p ON p.product_id = d.product_id "
-        "  JOIN tbl_order_header h ON h.order_id = d.order_id "
-        " WHERE h.pay_status = 'SUCCESS' "
-        "   AND h.order_status <> 'CANCELLED' "   # 取消单不计销售额
-        " GROUP BY p.product_id, p.product_name "
-        " ORDER BY cups DESC, p.product_id",
-        (limit,),
+        "SELECT TOP (?) product_id, product_name, qty AS cups, "
+        "       CAST(amount AS DECIMAL(10, 2)) AS sales_amount "
+        "  FROM dbo.fn_sales_summary(?, ?) "
+        " ORDER BY qty DESC, product_id",
+        (limit, row[0], row[1]),
     )

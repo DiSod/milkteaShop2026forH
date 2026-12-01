@@ -484,9 +484,9 @@ BEGIN CATCH
     THROW;
 END CATCH;
 
-IF @perm_mgr = 78 AND @obj_mgr = 24
-   AND @perm_cash = 20 AND @obj_cash = 13
-   AND @perm_stock = 10 AND @obj_stock = 6
+IF @perm_mgr = 83 AND @obj_mgr = 29
+   AND @perm_cash = 21 AND @obj_cash = 14
+   AND @perm_stock = 12 AND @obj_stock = 8
    AND @perm_maker = 9 AND @obj_maker = 8
    AND @schema_grants = 0
    AND ISNULL(@deny_maker_member, 1) = 0
@@ -495,7 +495,7 @@ IF @perm_mgr = 78 AND @obj_mgr = 24
    AND ISNULL(@deny_stocker_order, 1) = 0
    AND ISNULL(@allow_manager_product, 0) = 1
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 78/24、收银 20/13、库管 10/6、制作 9/8；架构级授权 0；4 组越权均被拒、店长改商品为允许）。');
+    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 83/29、收银 21/14、库管 12/8、制作 9/8；架构级授权 0；4 组越权均被拒、店长改商品为允许）。');
     SET @pass_count = @pass_count + 1;
 END
 ELSE

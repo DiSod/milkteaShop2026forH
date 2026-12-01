@@ -9,6 +9,19 @@
 SYSTEM_CASHIER_ID = 2  # E002 李娜，岗位 CASHIER
 
 
+def calc_discount(s, member_id, amount, coupon_id=None):
+    """调用 ``dbo.fn_discount_amount`` 算折扣（第 10 周任务⑥ 的落点）。
+
+    规则在数据库函数里：券面额 / 满 30 减 3 与满 50 减 8 / 会员再减 1 元，
+    三档取优（券与满减不叠加），且不超过订单金额。应用只传参数、不重算。
+    """
+    row = s.query_one(
+        "SELECT CAST(dbo.fn_discount_amount(?, ?, ?) AS DECIMAL(10, 2))",
+        (member_id, amount, coupon_id),
+    )
+    return row[0] if row and row[0] is not None else 0
+
+
 def next_sequence(s, business_date: str):
     """取当日的下一个流水号与取餐号；带 UPDLOCK/HOLDLOCK 串行化并发下单。"""
     row = s.query_one(

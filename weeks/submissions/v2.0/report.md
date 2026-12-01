@@ -131,11 +131,38 @@ TODO：tx1 五步 + tx2 回滚六项比对，含两次运行的输出
 | `test-function.sql` | 22 | 固定条数，漏跑判红 | 22/22 |
 | `test-procedure.sql` | 22 | 同上 | 22/22 |
 | `test-trigger.sql` | 18 | 同上 | 18/18 |
-| `test-window.sql` | 21 | 同上，全只读 | 21/21 |
-| `test-recursive.sql` | 13 | 同上，全只读 | 13/13 |
+| `test-window.sql` | 30 | 同上，全只读 | 30/30 |
+| `test-recursive.sql` | 15 | 同上，全只读 | 15/15 |
 | `regression.sql` | 21 | TC-01…TC-21 | 21/21 |
 
 <!-- 素材出处：result/03-regression/regression-verdict.png（21/21）、各 test-*.sql 输出 -->
+
+## 2.7 整合：应用改成只调用（第 10 周任务⑥）
+
+课程的原话是「上述在库内实现，应用里已实现的要替换，页面层只调用」。
+动手之前先写了 `recon-integration.sql` 逐行对账：Top 10 与应用算的 10/10 完全一致、
+补货建议 60/60 一致、按日日报是**形状不同**（视图 9 列 / 过程区间 6 列）、
+折扣是**规则不同**（函数多满减与会员减免）。前两项直接换，后两项先定口径再换。
+
+| # | 原来 | 现在 |
+|---|---|---|
+| ① | `report_dao.daily_summary` 查视图 | `EXEC dbo.usp_daily_report ?, ?`（本轮新增的过程） |
+| ② | `report_dao.product_sales` 自己 `GROUP BY` | `FROM dbo.fn_sales_summary(?, ?)` |
+| ③ | `stock_dao.list_alerts` 读视图建议量 | `dbo.fn_replenish_qty(i.ingredient_id)` |
+| ④ | `service/stock.py::loss` 读结存 + 写流水 | `EXEC dbo.usp_stock_adjust ?, ?, ?, ?` |
+| ⑤ | `service/ordering.py` 手写取小 | `SELECT dbo.fn_discount_amount(?, ?, ?)` |
+
+**没有换的两处**：收货（过程是"调整结存"，收货要改采购明细、重算移动加权成本、置单为
+`ACCEPTED`，语义不同）；下单整体下沉（那是 ISSUE-021 的 P-2，另开一批）。
+
+新增 `09-programmability/grants.sql` 授 8 条程序对象权限 —— 应用是 `EXECUTE AS USER` 跑的，
+没授权就撞 229。**踩到一个真限制**：标量函数只能 `GRANT EXECUTE`，`SELECT` 会报
+4606「特权与对象不兼容」；内联表值函数才是 `SELECT`。
+
+换了之后有两个数字变了，都写进断言而不是悄悄改：TC-15 权限计数（店长 83/29、收银 21/14、
+库管 12/8）、新单折扣多了满减与会员 1 元（8 元单用 5 元券，实付 3.00 → 2.00）。
+
+<!-- 素材出处：result/07-app/manager.png（区间汇总卡）、ISSUE-024 -->
 
 ## 3.2 变异测试：断言到底在不在验
 
@@ -195,7 +222,9 @@ TODO：六项任务逐项对照表（销售统计过程 / 库存调整过程 / �
 
 ## 5.2 还没做到的和下一步
 
-TODO：并发与死锁（第 13 周，hezhlin5 主责）、品类树仍是平的、应用层还没切到调用存储过程
+并发与死锁已完成（第 13 周，hezhlin5 主责，见 `result/concurrency-experiments.txt`）；
+应用层五处已切到库内对象（见 §2.7），仍留在应用层的是**收货**与**下单整体下沉**；
+品类树真实数据仍是平的，多级展示靠临时表演示。
 
 # 附录
 
