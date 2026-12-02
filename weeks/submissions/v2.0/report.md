@@ -19,8 +19,9 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 | 存储过程 | 2 | `project/sql/09-programmability/procedure.sql` |
 | 函数（标量 2 + 内联表值 1） | 3 | `project/sql/09-programmability/function.sql` |
 | 触发器 | 4 | `project/sql/09-programmability/trigger.sql` |
-| 分析查询脚本 | 3 类 | `window_query.sql`（窗口）、`recursive_query.sql`（递归） |
-| 业务事务脚本 | 2 | `project/sql/10-transaction/tx1-*.sql`、`tx2-*.sql` |
+| 分析查询脚本 | 9 段 | `window_query.sql`（窗口 6 段）、`recursive_query.sql`（递归 3 段） |
+| 业务事务脚本 | 4 | `project/sql/10-transaction/tx1-*.sql`—`tx4-*.sql`（订单 2 段 + 补货 2 段） |
+| 并发与死锁实验 | 7 组 | `project/sql/10-transaction/concurrency-guide.sql`、`run-concurrency-experiments.py` |
 | 库内断言 | **107 条** | 五个 `test-*.sql`（22+22+18+30+15） |
 | 回归断言 | **21 项** | `project/tests/regression.sql` |
 | 应用层测试 | **58 条** | `project/app/tests/` |
@@ -108,19 +109,76 @@ TODO：`usp_sales_report` 与 `usp_stock_adjust` 各 2—3 段（含错误号实
 
 ## 2.3 四个触发器
 
-TODO：四个触发器各 1 段 + `test-trigger.sql` 18 条覆盖说明
+第 11 周在 `project/sql/09-programmability/trigger.sql` 落地 4 个**纯集合级** `AFTER` 触发器，全部以 `IF @@ROWCOUNT = 0 RETURN;` 早退，禁止游标与逐行变量赋值，单句多行写入/更新时要么整批合法、要么整批原子回滚：
 
-## 2.4 窗口函数：三类查询，都有业务含义
+| 触发器 | 目标表与事件 | 核心集合级守卫与副作用 | 错误码 |
+|---|---|---|---|
+| `trg_stock_ledger_immutable` | `tbl_stock_ledger`（`AFTER UPDATE, DELETE`） | 命中 `inserted` 即阻断 `UPDATE`；非 `dbo` 角色或命中 `ledger_time < DATEADD(DAY, -1, SYSDATETIME())`（超 24 小时历史已结账流水）阻断 `DELETE`，保留 `dbo` 对 24 小时内测试数据的自清理窗口 | `51501` / `51502` |
+| `trg_points_ledger_immutable` | `tbl_points_ledger`（`AFTER UPDATE, DELETE`） | 与库存流水同口径：只增不改；禁止非 `dbo` 删除及删除超 24 小时（`change_time`）历史积分流水 | `51503` / `51504` |
+| `trg_order_detail_spec_type_guard` | `tbl_order_detail`（`AFTER INSERT, UPDATE`） | 将 `inserted` 分别关联 `tbl_spec_option`，校验 `cup_spec_id` / `sugar_spec_id` / `ice_spec_id` 必须严格属于 `CUP` / `SUGAR` / `ICE`，封堵绕过应用层错填规格导致跳过糖浆扣料的漏洞 | `51511` / `51512` / `51513` |
+| `trg_order_header_state_guard` | `tbl_order_header`（`AFTER UPDATE`） | 以 `IF NOT UPDATE(order_status) RETURN;` 仅监控状态变更（兼防内部回写触发递归）；阻断终态（`COMPLETED`/`CANCELLED`/`ABANDONED`）改态与非白名单跳态（合法流转仅 `PENDING -> MAKING\|CANCELLED`、`MAKING -> READY`、`READY -> COMPLETED\|ABANDONED`）；流转至 `COMPLETED` 且 `finish_time IS NULL` 时自动回填不早于 `order_time`/`pay_time` 的完成时间 | `51521` / `51522` |
 
-TODO：三类各 1 段（累计与环比 / 分类内排名与占比 / 近 3 日移动平均）+ 实测表
+验证由 `project/sql/09-programmability/test-trigger.sql` 覆盖 **18 条正反例（T01—T18，实测 18/18 PASS）**，并在回归基线 `regression.sql` 中固化为 **TC-21**：
+- 流水防篡改（T01—T08）：实测 `UPDATE`（51501/51503）、`dbo` 删 24h 前历史种子流水（51502/51504）、`usr_test_manager` 删 24h 内流水（51502/51504）全部拦截，`dbo` 删 24h 内测试行放行；
+- 规格守卫（T09—T13）：覆盖合法三规格正例、三类错填单行反例（51511—51513）及「1 合法 + 1 错填」单句多行批量插入整批回滚（51512，前后行数一致）；
+- 订单状态机（T14—T18）：覆盖 `PENDING -> MAKING -> READY -> COMPLETED` 完整链路与 `finish_time` 自动补全、终态回退/取消单复活拦截（51521）、跨态与制作中取消拦截（51522）。
+
+<!-- 素材出处：project/sql/09-programmability/trigger.sql、test-trigger.sql（18/18）、regression.sql TC-21 -->
+
+## 2.4 窗口函数：六段业务查询
+
+TODO（DiSod）：查询 1—4（累计与环比 / 分类内排名与占比 / 近 3 日移动平均 / 排名口径对照）各 1 段 + 实测表
+
+**查询 5 · 会员价值分层与平均复购间隔**（方案 B 吸纳，原 AQ2）：按有效单口径（`member_id IS NOT NULL AND pay_status='SUCCESS' AND order_status<>'CANCELLED'`），先用 `LAG(order_time) OVER (PARTITION BY member_id ORDER BY order_time, order_id)` 取每位会员上一单时间，再用 `DATEDIFF(MINUTE, prev_order_time, order_time) / 60.0` 求平均复购间隔（分钟转小时，避免 `DATEDIFF(HOUR)` 整点截断，首单 `NULL` 自然不计入均值）；外层以 `DENSE_RANK() OVER (ORDER BY 累计实付 DESC)` 做不跳号消费排名，以 `NTILE(4) OVER (ORDER BY 累计实付 DESC, member_code ASC)` 切分四档价值分位（加第二排序键消除并列分桶抖动）。
+
+**查询 6 · 原料消耗成本 ABC 帕累托**（方案 B 吸纳，原 AQ3）：严格限定 `tbl_stock_ledger.ledger_type = 'SALES_USE'`（排除采购入库、损耗与期初结转），聚合各原料累计耗用量与消耗成本（`-sl.qty * i.moving_avg_cost`），以 `SUM(累计消耗成本) OVER (ORDER BY 累计消耗成本 DESC, ingredient_code ASC ROWS UNBOUNDED PRECEDING)` 与全店总成本 `SUM(...) OVER ()` 计算累计占比，按 `≤80%`（A 核心）、`≤95%`（B 重要）、其余（C 常规）划分三档。
+
+`test-window.sql` 第 **22—30 条断言（9/9 PASS，全脚本 30/30 PASS）**实测核验结果：
+
+| 断言范围 | 核验项 | 实测结果 |
+|---|---|---|
+| 22—24 | 会员四分位与排名 | **80** 名有有效单会员均分为 **4 桶（每桶 20 人）**，消费第 1 为 `member_id = 22` |
+| 25—26 | 复购间隔结构不变量 | 共 **1,099** 条复购间隔（= 有效单数 − 有单会员数），最小间隔 `0` 分钟（无负值，种子含 2 条同分钟连续下单） |
+| 27—30 | 原料 ABC 帕累托 | 仅 `SALES_USE` 覆盖 **48 / 60** 种有流水原料；A 档上限 **78.88%**（≤80%）、B 档上限 **94.79%**（≤95%）、末行累计占比 **100.00%** |
+
+<!-- 素材出处：project/sql/09-programmability/window_query.sql（查询 5—6）、test-window.sql（断言 22—30） -->
 
 ## 2.5 递归：日期不是表里的数据
 
 TODO：R1 补零 / R2 断档识别 / R3 品类树，含三段实测输出
 
-## 2.6 两段事务脚本：把边界摊开看
+## 2.6 四段事务脚本：订单与补货边界
 
-TODO：tx1 五步 + tx2 回滚六项比对，含两次运行的输出
+TODO（DiSod）：`tx1`（下单提交五步）+ `tx2`（下单回滚基线比对），含两次运行输出
+
+在订单两条链路之外，方案 B 补齐了**补货入库两条 T-SQL 事务脚本**（`SET XACT_ABORT ON` + `TRY/CATCH` + 原料行 `WITH (UPDLOCK, ROWLOCK)` 悲观锁），验证跨采购单、采购明细、原料表与库存流水四表的原子性与零漂移闭环：
+
+| 脚本 | 场景与事务边界 | 实测结果与零漂移校验 |
+|---|---|---|
+| `tx3-purchase-commit.sql` | 预建演示采购单 `TX3-DEMO-PO`（`ORDERED`，订购 100.000，单价 `+0.0200`），事务内对目标原料加 `UPDLOCK, ROWLOCK` 后原子完成 5 步：① 更新实收量（带 `qty_received + @recv <= qty_ordered` 防超收守卫，不满足抛 `51632`）→ ② 加结存 + ③ 按移动加权公式重算 `moving_avg_cost` → ④ 写 `PURCHASE_IN` 库存流水 → ⑤ 采购单结案 `ACCEPTED` | 提交后实测：实收 **100.000**、结存 **`4418.900 → 4518.900`**、移动加权成本 **`0.0620 → 0.0624`**、本单流水 **1 条**、单据状态 `ACCEPTED`；自清理并按 `Σ流水` 重算结存后，采购单 **8 张**、库存流水 **13,851 条**、结存漂移 **0 行** |
+| `tx4-purchase-rollback.sql` | 预建演示采购单 `TX4-DEMO-PO`（订购 50.000），事务内先写结存 `+50.000` 与 `PURCHASE_IN` 流水，随后模拟抽检不合格强制抛出 **`51642`**，在 `CATCH` 中判断 `XACT_STATE() <> 0` 整单 `ROLLBACK` | 捕获 `51642` 后复查：结存仍为 **`4418.900`**、成本仍为 **`0.0620`**、本单流水 **0 条**、明细实收 **`0.000`**；清理演示单头/明细后，采购单 **8 张**、流水 **13,851 条**、结存漂移 **0 行**（全库 7 项基线不变量未受任何污染） |
+
+<!-- 素材出处：project/sql/10-transaction/tx3-purchase-commit.sql、tx4-purchase-rollback.sql -->
+
+## 2.8 双会话并发控制与死锁实验（第 13 周）
+
+<!-- 排版提示（DiSod 统稿时处理）：当前 `## 2.7 整合` 位于下方 `# 3. 测试` 之内，统稿可将 `## 2.7` 移至本节前，使 2.1—2.8 顺序连贯 -->
+
+第 13 周以 `project/sql/10-transaction/concurrency-guide.sql`（SSMS 双窗口复现手册）与 `project/sql/10-transaction/run-concurrency-experiments.py`（双会话多线程自动复现 + `sys.dm_os_waiting_tasks` / `sys.dm_tran_locks` 实时锁抓包）完成 3 大类 7 组并发对照实验，实测全量输出存档于 `weeks/submissions/v2.0/result/concurrency-experiments.txt`：
+
+| 组别 | 实验内容与靶表 | 对照机制 | 实测现象与量化证据 |
+|---|---|---|---|
+| **Exp 1A** | 脏读（`tbl_ingredient` `id=1`） | `READ UNCOMMITTED` vs `READ COMMITTED` | A 未提交 `+888.000` 后回滚；`READ UNCOMMITTED` 读到脏值 **`5306.900`**；`READ COMMITTED` 阻塞 **`251.0ms`** 至回滚后读回原值 **`4418.900`** |
+| **Exp 1B** | 不可重复读（`tbl_ingredient` `id=1`） | `READ COMMITTED` vs `REPEATABLE READ` | B 在 A 两次读之间提交 `+10.000`；`READ COMMITTED` 两次读漂移（`4418.900 → 4428.900`，写耗时 `5.6ms`）；`REPEATABLE READ` 下 S 锁阻塞 B **`351.4ms`**，A 两次读一致（`4418.900 → 4418.900`） |
+| **Exp 1C** | 幻读（`tbl_product_category` `PHANTOM%`） | `REPEATABLE READ` vs `SERIALIZABLE` | B 在 A 两次 `COUNT(*)` 之间插入 `'PHANTOM1'`；`REPEATABLE READ` 出现幻行（`0 → 1`）；`SERIALIZABLE` 范围锁阻塞 B **`352.0ms`**，计数恒定（`0 → 0`） |
+| **Exp 2A** | 无锁并发防超卖失败（`tbl_ingredient` `id=1`） | 无锁 `SELECT` + `Barrier(2)` 同步扣减 | 预置结存 `100.000`、双线程各扣 `100.000`：均通过应用层余量检查，线程 B 提交后，线程 A 撞 `ck_ingredient_qty_on_hand` 报 **`547`** 崩溃（典型 TOCTOU 竞态） |
+| **Exp 2B** | `UPDLOCK` 锁等待与优雅防超卖 | `SELECT ... WITH (UPDLOCK, ROWLOCK)` + DMV 抓包 | 线程 A 提交（扣 `100.000`），线程 B 被阻塞后读到余量不足优雅拒绝（`graceful_reject`）；DMV 现场抓到等待链：**`SPID=56` 被 `SPID=54` 阻塞，`wait_type=LCK_M_U`、`mode=U`、`resource=KEY`** |
+| **Exp 3A** | `AB-BA` 死锁复现（`ingredient_id = 1, 2`） | A 锁 `1 → 2` vs B 锁 `2 → 1`（`UPDLOCK, ROWLOCK`） | 稳定触发 SQL Server 死锁检测：A 提交，B（进程 ID `57`）被选为牺牲品抛出 **`Msg 1205`** |
+| **Exp 3B** | 升序加锁根治死锁 | 统一按 `sorted([2, 1])` 即 `1 → 2` 升序加锁 | 连跑 5 轮共 **10 次并发事务全部提交，死锁次数 = 0** |
+
+**零漂移闭环核对**：脚本首尾自动校验业务不变量，起止状态完全一致——**`订单=1963, 库存漂移=0, 积分漂移=0`**。该组实验直接支撑后续 P-2（`usp_create_order`）采用「按 `ingredient_id` 升序加 `UPDLOCK, ROWLOCK`」作为并发扣料的标准范式。
+
+<!-- 素材出处：project/sql/10-transaction/concurrency-guide.sql、run-concurrency-experiments.py、weeks/submissions/v2.0/result/concurrency-experiments.txt -->
 
 # 3. 测试：这一阶段的「证明」长什么样
 
