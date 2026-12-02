@@ -44,6 +44,8 @@ def resolve_member(role: str, phone) -> dict:
 
 def place(role: str, phone, items) -> dict:
     member = resolve_member(role, phone)
-    result = ordering.place_order(member["member_id"] if member else None, items)
+    result = ordering.place_order(
+        member["member_id"] if member else None, items, role=role
+    )
     result["member"] = member
     return result

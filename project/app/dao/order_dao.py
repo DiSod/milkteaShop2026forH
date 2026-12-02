@@ -275,3 +275,31 @@ def mark_cancelled(s, order_id: int) -> int:
         """,
         (order_id,),
     )
+
+
+# ── P-2 存储过程调用（ISSUE-021 / ISSUE-026）──────────────────────────
+
+
+def exec_create_order(s, member_id, cashier_id, coupon_id, items_json: str):
+    """调用 ``dbo.usp_create_order``（WITH EXECUTE AS OWNER）原子下单。
+
+    受限角色（``role_cashier`` / ``role_manager``）仅凭 ``EXECUTE`` 即可执行，
+    内部按统一锁序与升序 ``UPDLOCK`` 扣料并写流水。
+    """
+    return s.query_one(
+        "EXEC dbo.usp_create_order @member_id = ?, @cashier_id = ?, "
+        "@coupon_id = ?, @items_json = ?",
+        (member_id, cashier_id, coupon_id, items_json),
+    )
+
+
+def exec_cancel_order(s, order_id: int, member_id=None):
+    """调用 ``dbo.usp_cancel_order``（WITH EXECUTE AS OWNER）原子取消待制作订单。
+
+    受限角色（``role_cashier`` / ``role_maker`` / ``role_manager``）仅凭 ``EXECUTE``
+    即可完成状态翻转、退券、升序回冲库存与扣回积分。
+    """
+    return s.query_one(
+        "EXEC dbo.usp_cancel_order @order_id = ?, @member_id = ?",
+        (order_id, member_id),
+    )

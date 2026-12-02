@@ -247,6 +247,332 @@ VALUES (N'未写脏数据·流水行数 = 测试前', CONVERT(NVARCHAR(60), @led
         CONVERT(NVARCHAR(60), (SELECT COUNT(*) FROM dbo.tbl_stock_ledger)),
         CASE WHEN (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) = @ledger_before THEN 1 ELSE 0 END);
 
+/* ================= 三、P-2 下单与取消存储过程（ISSUE-021 / 026） ================= */
+DECLARE @p2_orders_before   INT = (SELECT COUNT(*) FROM dbo.tbl_order_header);
+DECLARE @p2_stock_before    INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
+DECLARE @p2_points_before   INT = (SELECT COUNT(*) FROM dbo.tbl_points_ledger);
+DECLARE @p2_member_id       INT = 1;
+DECLARE @p2_other_member_id INT = 2;
+DECLARE @p2_pts_before      INT = (SELECT points_balance FROM dbo.tbl_member WHERE member_id = @p2_member_id);
+
+DECLARE @p2_prod_id   INT, @p2_cup_id INT, @p2_sugar_id INT, @p2_ice_id INT;
+DECLARE @p2_off_prod  INT, @p2_off_cup INT;
+DECLARE @p2_top_id    INT, @p2_ing_id INT, @p2_ing_orig_qty DECIMAL(12,3), @p2_ing_orig_sold BIT;
+DECLARE @p2_tmpl_id   INT, @p2_cpn_id INT;
+DECLARE @p2_json      NVARCHAR(MAX);
+
+SELECT TOP (1)
+       @p2_prod_id = v.product_id,
+       @p2_cup_id  = v.cup_spec_id
+  FROM dbo.vw_product_stock_availability AS v
+ WHERE v.product_status         = 'ON_SALE'
+   AND v.is_ingredient_sold_out = 0
+   AND v.theor_makeable_cups   >= 5
+ ORDER BY v.product_id, v.cup_spec_id;
+
+SELECT TOP (1) @p2_sugar_id = spec_option_id FROM dbo.tbl_spec_option WHERE spec_type = 'SUGAR' ORDER BY spec_option_id;
+SELECT TOP (1) @p2_ice_id   = spec_option_id FROM dbo.tbl_spec_option WHERE spec_type = 'ICE'   ORDER BY spec_option_id;
+
+SELECT TOP (1) @p2_off_prod = r.product_id, @p2_off_cup = r.cup_spec_id
+  FROM dbo.tbl_recipe AS r
+  JOIN dbo.tbl_product AS p ON p.product_id = r.product_id
+ WHERE p.product_status = 'OFF_SALE'
+ ORDER BY r.product_id, r.cup_spec_id;
+
+SELECT TOP (1) @p2_top_id = t.topping_id
+  FROM dbo.tbl_topping AS t
+  JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = t.ingredient_id
+ WHERE t.is_active = 1 AND i.is_sold_out = 0 AND i.qty_on_hand >= t.qty_per_serving * 5
+ ORDER BY t.topping_id;
+
+SELECT TOP (1) @p2_ing_id = r.ingredient_id
+  FROM dbo.tbl_recipe AS r
+ WHERE r.product_id = @p2_prod_id
+   AND r.cup_spec_id = @p2_cup_id
+   AND (r.sugar_spec_id = @p2_sugar_id OR r.sugar_spec_id IS NULL)
+ ORDER BY r.ingredient_id;
+
+SELECT @p2_ing_orig_qty = qty_on_hand, @p2_ing_orig_sold = is_sold_out
+  FROM dbo.tbl_ingredient WHERE ingredient_id = @p2_ing_id;
+
+/* 测前清理可能残留的测试券，再发一张 0 门槛测试券给会员 1 */
+DELETE FROM dbo.tbl_coupon WHERE coupon_code = 'TESTP2CPN01';
+SELECT TOP (1) @p2_tmpl_id = template_id
+  FROM dbo.tbl_coupon_template
+ ORDER BY min_order_amount ASC, template_id ASC;
+
+INSERT INTO dbo.tbl_coupon (coupon_code, template_id, member_id, status, valid_from, valid_to)
+VALUES ('TESTP2CPN01', @p2_tmpl_id, @p2_member_id, 'UNUSED',
+        DATEADD(DAY, -1, SYSDATETIME()), DATEADD(DAY, 7, SYSDATETIME()));
+SET @p2_cpn_id = SCOPE_IDENTITY();
+
+SET @p2_json = N'[{"product_id":' + CAST(@p2_prod_id AS NVARCHAR(10))
+             + N',"cup_spec_id":' + CAST(@p2_cup_id AS NVARCHAR(10))
+             + N',"sugar_spec_id":' + CAST(@p2_sugar_id AS NVARCHAR(10))
+             + N',"ice_spec_id":' + CAST(@p2_ice_id AS NVARCHAR(10))
+             + N',"qty":2,"toppings":[{"topping_id":' + CAST(@p2_top_id AS NVARCHAR(10)) + N',"qty":1}]}]';
+
+DECLARE @p2_create_res TABLE (
+    order_id      INT,
+    order_no      VARCHAR(30),
+    pickup_no     INT,
+    amount_paid   DECIMAL(10,2),
+    earned_points INT,
+    lines         INT,
+    discount      DECIMAL(10,2),
+    coupon_id     INT
+);
+DECLARE @p2_oid INT = NULL, @p2_paid DECIMAL(10,2) = 0, @p2_earned INT = 0;
+
+/* 23 受限角色 usr_test_cashier 直调 usp_create_order 成功（含加料+用券） */
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_cashier';
+    INSERT INTO @p2_create_res
+        EXEC dbo.usp_create_order
+             @member_id  = @p2_member_id,
+             @cashier_id = NULL,
+             @coupon_id  = @p2_cpn_id,
+             @items_json = @p2_json;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+
+SELECT TOP (1) @p2_oid = order_id, @p2_paid = amount_paid, @p2_earned = earned_points FROM @p2_create_res;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·usr_test_cashier 直调 usp_create_order 成功并核销券',
+        N'err=0 / USED / 写流水',
+        N'err=' + CAST(@code AS NVARCHAR(10)) + N' / '
+        + ISNULL((SELECT status FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id), N'NULL')
+        + N' / 流水=' + CAST((SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE order_id = @p2_oid AND ledger_type = 'SALES_USE') AS NVARCHAR(10)),
+        CASE WHEN @code = 0 AND @p2_oid IS NOT NULL
+                  AND (SELECT status FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id) = 'USED'
+                  AND (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE order_id = @p2_oid AND ledger_type = 'SALES_USE') > 0
+             THEN 1 ELSE 0 END);
+
+/* 24 受限角色 usr_test_cashier 仍无法直查 tbl_ingredient（229） */
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_cashier';
+    DECLARE @dummy_cnt INT;
+    SELECT @dummy_cnt = COUNT(*) FROM dbo.tbl_ingredient;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·usr_test_cashier 禁止绕过过程直查 tbl_ingredient', N'229',
+        CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 229 THEN 1 ELSE 0 END);
+
+/* 25 手动停卖拦截：is_sold_out = 1 即使结存充足也必须抛 51443 且不改写标记 */
+UPDATE dbo.tbl_ingredient SET is_sold_out = 1 WHERE ingredient_id = @p2_ing_id;
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_cashier';
+    EXEC dbo.usp_create_order @member_id = @p2_member_id, @items_json = @p2_json;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+DECLARE @sold_after BIT = (SELECT is_sold_out FROM dbo.tbl_ingredient WHERE ingredient_id = @p2_ing_id);
+UPDATE dbo.tbl_ingredient SET is_sold_out = @p2_ing_orig_sold WHERE ingredient_id = @p2_ing_id;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·手动停卖（is_sold_out=1）结存充足仍拦截 51443', N'51443 / sold_out=1',
+        CAST(@code AS NVARCHAR(20)) + N' / sold_out=' + CAST(@sold_after AS NVARCHAR(5)),
+        CASE WHEN @code = 51443 AND @sold_after = 1 THEN 1 ELSE 0 END);
+
+/* 26 库存不足拦截 51444（零留痕） */
+DECLARE @p2_ing_mid_qty DECIMAL(12,3) = (SELECT qty_on_hand FROM dbo.tbl_ingredient WHERE ingredient_id = @p2_ing_id);
+UPDATE dbo.tbl_ingredient SET qty_on_hand = 0.000 WHERE ingredient_id = @p2_ing_id;
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_cashier';
+    EXEC dbo.usp_create_order @member_id = @p2_member_id, @items_json = @p2_json;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+UPDATE dbo.tbl_ingredient SET qty_on_hand = @p2_ing_mid_qty WHERE ingredient_id = @p2_ing_id;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·原料结存不足拦截 51444', N'51444',
+        CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51444 THEN 1 ELSE 0 END);
+
+/* 27 非法规格类型拦截 51433 */
+DECLARE @p2_bad_spec NVARCHAR(MAX) =
+    N'[{"product_id":' + CAST(@p2_prod_id AS NVARCHAR(10))
+  + N',"cup_spec_id":' + CAST(@p2_cup_id AS NVARCHAR(10))
+  + N',"sugar_spec_id":' + CAST(@p2_cup_id AS NVARCHAR(10))
+  + N',"ice_spec_id":' + CAST(@p2_ice_id AS NVARCHAR(10)) + N',"qty":1}]';
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_create_order @member_id = @p2_member_id, @items_json = @p2_bad_spec;
+END TRY
+BEGIN CATCH SET @code = ERROR_NUMBER(); END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·规格类型错位拦截 51433', N'51433', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51433 THEN 1 ELSE 0 END);
+
+/* 28 下架商品（OFF_SALE）拦截 51434 */
+DECLARE @p2_off_json NVARCHAR(MAX) =
+    N'[{"product_id":' + CAST(@p2_off_prod AS NVARCHAR(10))
+  + N',"cup_spec_id":' + CAST(@p2_off_cup AS NVARCHAR(10))
+  + N',"sugar_spec_id":' + CAST(@p2_sugar_id AS NVARCHAR(10))
+  + N',"ice_spec_id":' + CAST(@p2_ice_id AS NVARCHAR(10)) + N',"qty":1}]';
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_create_order @member_id = @p2_member_id, @items_json = @p2_off_json;
+END TRY
+BEGIN CATCH SET @code = ERROR_NUMBER(); END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·下架商品不可售拦截 51434', N'51434', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51434 THEN 1 ELSE 0 END);
+
+/* 29 散客用券拦截 51436 */
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_create_order @member_id = NULL, @coupon_id = @p2_cpn_id, @items_json = @p2_json;
+END TRY
+BEGIN CATCH SET @code = ERROR_NUMBER(); END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·散客单用券拦截 51436', N'51436', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51436 THEN 1 ELSE 0 END);
+
+/* 30 重复使用已核销券拦截 51445 */
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_create_order @member_id = @p2_member_id, @coupon_id = @p2_cpn_id, @items_json = @p2_json;
+END TRY
+BEGIN CATCH SET @code = ERROR_NUMBER(); END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·重复核销已用券拦截 51445', N'51445', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51445 THEN 1 ELSE 0 END);
+
+/* 31 越权取消他人订单拦截 51442 */
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_cashier';
+    EXEC dbo.usp_cancel_order @order_id = @p2_oid, @member_id = @p2_other_member_id;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·越权取消他人订单拦截 51442', N'51442', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51442 THEN 1 ELSE 0 END);
+
+/* 32 受限角色 usr_test_maker 代取消：置 CANCELLED + 退券 + 回冲 + 扣回积分 */
+DECLARE @p2_cancel_res TABLE (
+    order_id             INT,
+    order_no             VARCHAR(30),
+    restored_ingredients INT,
+    points_revoked       INT,
+    coupon_released      BIT
+);
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_maker';
+    INSERT INTO @p2_cancel_res
+        EXEC dbo.usp_cancel_order @order_id = @p2_oid, @member_id = NULL;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·usr_test_maker 直调 usp_cancel_order 退券/回冲/扣分',
+        N'err=0 / CANCELLED / UNUSED',
+        N'err=' + CAST(@code AS NVARCHAR(10)) + N' / '
+        + ISNULL((SELECT order_status FROM dbo.tbl_order_header WHERE order_id = @p2_oid), N'NULL')
+        + N' / ' + ISNULL((SELECT status FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id), N'NULL'),
+        CASE WHEN @code = 0
+                  AND (SELECT order_status FROM dbo.tbl_order_header WHERE order_id = @p2_oid) = 'CANCELLED'
+                  AND (SELECT status FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id) = 'UNUSED'
+                  AND (SELECT used_time FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id) IS NULL
+                  AND (SELECT points_balance FROM dbo.tbl_member WHERE member_id = @p2_member_id) = @p2_pts_before
+                  AND (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE order_id = @p2_oid AND ledger_type = 'CANCEL_BACK') > 0
+             THEN 1 ELSE 0 END);
+
+/* 33 二次取消非 PENDING 订单拦截 51448 */
+SET @code = 0;
+BEGIN TRY
+    EXECUTE AS USER = N'usr_test_maker';
+    EXEC dbo.usp_cancel_order @order_id = @p2_oid, @member_id = NULL;
+    REVERT;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+    WHILE USER_NAME() LIKE N'usr_test[_]%' REVERT;
+END CATCH;
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·二次取消已取消单拦截 51448', N'51448', CAST(@code AS NVARCHAR(60)),
+        CASE WHEN @code = 51448 THEN 1 ELSE 0 END);
+
+/* 34 清理 P-2 测试数据并校验零漂移复原 */
+IF @p2_oid IS NOT NULL
+BEGIN
+    DELETE FROM dbo.tbl_order_detail_topping
+     WHERE order_detail_id IN (SELECT order_detail_id FROM dbo.tbl_order_detail WHERE order_id = @p2_oid);
+    DELETE FROM dbo.tbl_order_detail WHERE order_id = @p2_oid;
+    DELETE FROM dbo.tbl_stock_ledger WHERE order_id = @p2_oid;
+    DELETE FROM dbo.tbl_points_ledger WHERE order_id = @p2_oid;
+    DELETE FROM dbo.tbl_order_header WHERE order_id = @p2_oid;
+END;
+DELETE FROM dbo.tbl_coupon WHERE coupon_id = @p2_cpn_id;
+
+DECLARE @p2_drift_ing INT = (
+    SELECT COUNT(*)
+      FROM dbo.tbl_ingredient AS i
+      LEFT JOIN (SELECT ingredient_id, SUM(qty) AS s FROM dbo.tbl_stock_ledger GROUP BY ingredient_id) AS l
+             ON l.ingredient_id = i.ingredient_id
+     WHERE ABS(i.qty_on_hand - ISNULL(l.s, 0)) > 0.0001
+);
+DECLARE @p2_drift_pts INT = (
+    SELECT COUNT(*)
+      FROM dbo.tbl_member AS m
+      LEFT JOIN (SELECT member_id, SUM(point_change) AS s FROM dbo.tbl_points_ledger GROUP BY member_id) AS l
+             ON l.member_id = m.member_id
+     WHERE m.points_balance <> ISNULL(l.s, 0)
+);
+
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'P-2·测后全库复原（订单/流水/零漂移）',
+        CAST(@p2_orders_before AS NVARCHAR(10)) + N' / ' + CAST(@p2_stock_before AS NVARCHAR(10))
+        + N' / ' + CAST(@p2_points_before AS NVARCHAR(10)) + N' / 0 / 0',
+        CAST((SELECT COUNT(*) FROM dbo.tbl_order_header) AS NVARCHAR(10)) + N' / '
+        + CAST((SELECT COUNT(*) FROM dbo.tbl_stock_ledger) AS NVARCHAR(10)) + N' / '
+        + CAST((SELECT COUNT(*) FROM dbo.tbl_points_ledger) AS NVARCHAR(10)) + N' / '
+        + CAST(@p2_drift_ing AS NVARCHAR(5)) + N' / ' + CAST(@p2_drift_pts AS NVARCHAR(5)),
+        CASE WHEN (SELECT COUNT(*) FROM dbo.tbl_order_header) = @p2_orders_before
+                  AND (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) = @p2_stock_before
+                  AND (SELECT COUNT(*) FROM dbo.tbl_points_ledger) = @p2_points_before
+                  AND @p2_drift_ing = 0 AND @p2_drift_pts = 0
+             THEN 1 ELSE 0 END);
+
 /* ================= 汇总 ================= */
 SELECT  seq,
         item                                         AS [用例],
@@ -270,9 +596,9 @@ PRINT N'【过程测试总览】用例数: ' + CAST(@total AS NVARCHAR(10))
     + N' | 失败: ' + CAST(@fail AS NVARCHAR(10));
 PRINT N'============================================================';
 
-IF @total <> 22
+IF @total <> 34
 BEGIN
-    SET @msg2 = N'【过程测试】用例数应为 22，实际 ' + CAST(@total AS NVARCHAR(10)) + N' 条 —— 有用例没跑，按失败处理。';
+    SET @msg2 = N'【过程测试】用例数应为 34，实际 ' + CAST(@total AS NVARCHAR(10)) + N' 条 —— 有用例没跑，按失败处理。';
     RAISERROR(@msg2, 16, 1);
 END
 ELSE IF @fail > 0
@@ -281,5 +607,5 @@ BEGIN
     RAISERROR(@msg, 16, 1);
 END
 ELSE
-    PRINT N'【过程测试结论】22 条用例全部通过。';
+    PRINT N'【过程测试结论】34 条用例全部通过。';
 GO
