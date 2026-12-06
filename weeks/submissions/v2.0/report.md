@@ -16,7 +16,7 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 
 | 类别 | 数量 | 落点 |
 |---|---:|---|
-| 存储过程 | 2 | `project/sql/09-programmability/procedure.sql` |
+| 存储过程 | 3 | `project/sql/09-programmability/procedure.sql`（`usp_sales_report`、`usp_stock_adjust`、`usp_daily_report`） |
 | 函数（标量 2 + 内联表值 1） | 3 | `project/sql/09-programmability/function.sql` |
 | 触发器 | 4 | `project/sql/09-programmability/trigger.sql` |
 | 分析查询脚本 | 9 段 | `window_query.sql`（窗口 6 段）、`recursive_query.sql`（递归 3 段） |
@@ -29,7 +29,7 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 规模没有膨胀：**还是 18 张表 / 139 字段 / 49 CHECK / 31 外键 / 22 索引 / 6 视图 / 4 角色**，
 第 10—13 周**一张表都没加**（ISSUE-021 §3 定的冻结线）。
 
-<!-- 素材出处：sys.objects 实查 2 P + 3 FN + 4 TR；表/字段数来自 result/01-build/schema-object-summary.txt -->
+<!-- 素材出处：sys.objects 实查 3 P + 3 FN + 4 TR；表/字段数来自 result/01-build/schema-object-summary.txt -->
 
 # 1. 设计：什么留在应用层，什么搬进库
 
@@ -49,12 +49,13 @@ v1.0 定的三层边界（`web/` 不写 SQL、`service/` 不碰 pyodbc、`dao/` 
 
 <!-- 素材出处：weeks/week10/README.md §1、project/docs/programmability.md「过程与函数的三条判据」 -->
 
-## 1.2 五个对象：签名与分工
+## 1.2 六个对象：签名与分工
 
 | 对象 | 类型 | 一句话职责 | 关键约束 |
 |---|---|---|---|
-| `usp_sales_report` | 过程 | 按日期区间出销售汇总 | 空参/起止颠倒/超 3660 天分别抛 51401/51402/51403；**只返回一个结果集** |
+| `usp_sales_report` | 过程 | 按日期区间出销售汇总 | 空参/起止颠倒/超 366 天分别抛 51401/51402/51403；**只返回一个结果集** |
 | `usp_stock_adjust` | 过程 | 调整库存并写流水 | 六种拒绝（51411—51416）；`UPDLOCK` 读结存；`XACT_ABORT` + `TRY/CATCH` |
+| `usp_daily_report` | 过程 | 按日经营日报（9 列，口径与视图逐列对齐） | 空参/起止颠倒/超 366 天分别抛 51421/51422/51423 |
 | `fn_replenish_qty` | 标量函数 | 按水位算补货量 | 达标返回 0，编号不存在返回 **NULL**，永不为负 |
 | `fn_sales_summary` | 内联 TVF | 商品级销售明细 | 能直接 `SELECT * FROM …()`；非法参数返回空集 |
 | `fn_discount_amount` | 标量函数 | 算折扣金额 | 券与满减**取大不叠加**，会员再减 1，总额不超过订单金额 |
@@ -105,7 +106,9 @@ TODO：三个函数各 2—3 段（含实测输出截图）
 
 ## 2.2 三个存储过程
 
-TODO：`usp_sales_report` 与 `usp_stock_adjust` 各 2—3 段（含错误号实测）
+`usp_sales_report`（区间汇总，7 列，超 366 天抛 51403）、`usp_stock_adjust`（六种拒绝 51411—51416，`UPDLOCK` 读结存）、`usp_daily_report`（整合时新增，按日 9 列，口径与 `vw_daily_business_summary` 逐列一致）各 2—3 段；错误号实测见 `test-procedure.sql` 22 条输出。
+
+<!-- 素材出处：result/02-objects/、test-procedure.sql -->
 
 ## 2.3 四个触发器
 
@@ -160,6 +163,33 @@ TODO（DiSod）：`tx1`（下单提交五步）+ `tx2`（下单回滚基线比�
 
 <!-- 素材出处：project/sql/10-transaction/tx3-purchase-commit.sql、tx4-purchase-rollback.sql -->
 
+## 2.7 整合：应用改成只调用（第 10 周任务⑥）
+
+课程的原话是「上述在库内实现，应用里已实现的要替换，页面层只调用」。
+动手之前先写了 `recon-integration.sql` 逐行对账：Top 10 与应用算的 10/10 完全一致、
+补货建议 60/60 一致、按日日报是**形状不同**（视图 9 列 / 过程区间 6 列）、
+折扣是**规则不同**（函数多满减与会员减免）。前两项直接换，后两项先定口径再换。
+
+| # | 原来 | 现在 |
+|---|---|---|
+| ① | `report_dao.daily_summary` 查视图 | `EXEC dbo.usp_daily_report ?, ?`（本轮新增的过程） |
+| ② | `report_dao.product_sales` 自己 `GROUP BY` | `FROM dbo.fn_sales_summary(?, ?)` |
+| ③ | `stock_dao.list_alerts` 读视图建议量 | `dbo.fn_replenish_qty(i.ingredient_id)` |
+| ④ | `service/stock.py::loss` 读结存 + 写流水 | `EXEC dbo.usp_stock_adjust ?, ?, ?, ?` |
+| ⑤ | `service/ordering.py` 手写取小 | `SELECT dbo.fn_discount_amount(?, ?, ?)` |
+
+**没有换的两处**：收货（过程是"调整结存"，收货要改采购明细、重算移动加权成本、置单为
+`ACCEPTED`，语义不同）；下单整体下沉（那是 ISSUE-021 的 P-2，另开一批）。
+
+新增 `09-programmability/grants.sql` 授 8 条程序对象权限 —— 应用是 `EXECUTE AS USER` 跑的，
+没授权就撞 229。**踩到一个真限制**：标量函数只能 `GRANT EXECUTE`，`SELECT` 会报
+4606「特权与对象不兼容」；内联表值函数才是 `SELECT`。
+
+换了之后有两个数字变了，都写进断言而不是悄悄改：TC-15 权限计数（店长 83/29、收银 21/14、
+库管 12/8）、新单折扣多了满减与会员 1 元（8 元单用 5 元券，实付 3.00 → 2.00）。
+
+<!-- 素材出处：result/07-app/manager.png（区间汇总卡）、ISSUE-024 -->
+
 ## 2.8 双会话并发控制与死锁实验（第 13 周）
 
 <!-- 排版提示（DiSod 统稿时处理）：当前 `## 2.7 整合` 位于下方 `# 3. 测试` 之内，统稿可将 `## 2.7` 移至本节前，使 2.1—2.8 顺序连贯 -->
@@ -194,33 +224,6 @@ TODO（DiSod）：`tx1`（下单提交五步）+ `tx2`（下单回滚基线比�
 | `regression.sql` | 21 | TC-01…TC-21 | 21/21 |
 
 <!-- 素材出处：result/03-regression/regression-verdict.png（21/21）、各 test-*.sql 输出 -->
-
-## 2.7 整合：应用改成只调用（第 10 周任务⑥）
-
-课程的原话是「上述在库内实现，应用里已实现的要替换，页面层只调用」。
-动手之前先写了 `recon-integration.sql` 逐行对账：Top 10 与应用算的 10/10 完全一致、
-补货建议 60/60 一致、按日日报是**形状不同**（视图 9 列 / 过程区间 6 列）、
-折扣是**规则不同**（函数多满减与会员减免）。前两项直接换，后两项先定口径再换。
-
-| # | 原来 | 现在 |
-|---|---|---|
-| ① | `report_dao.daily_summary` 查视图 | `EXEC dbo.usp_daily_report ?, ?`（本轮新增的过程） |
-| ② | `report_dao.product_sales` 自己 `GROUP BY` | `FROM dbo.fn_sales_summary(?, ?)` |
-| ③ | `stock_dao.list_alerts` 读视图建议量 | `dbo.fn_replenish_qty(i.ingredient_id)` |
-| ④ | `service/stock.py::loss` 读结存 + 写流水 | `EXEC dbo.usp_stock_adjust ?, ?, ?, ?` |
-| ⑤ | `service/ordering.py` 手写取小 | `SELECT dbo.fn_discount_amount(?, ?, ?)` |
-
-**没有换的两处**：收货（过程是"调整结存"，收货要改采购明细、重算移动加权成本、置单为
-`ACCEPTED`，语义不同）；下单整体下沉（那是 ISSUE-021 的 P-2，另开一批）。
-
-新增 `09-programmability/grants.sql` 授 8 条程序对象权限 —— 应用是 `EXECUTE AS USER` 跑的，
-没授权就撞 229。**踩到一个真限制**：标量函数只能 `GRANT EXECUTE`，`SELECT` 会报
-4606「特权与对象不兼容」；内联表值函数才是 `SELECT`。
-
-换了之后有两个数字变了，都写进断言而不是悄悄改：TC-15 权限计数（店长 83/29、收银 21/14、
-库管 12/8）、新单折扣多了满减与会员 1 元（8 元单用 5 元券，实付 3.00 → 2.00）。
-
-<!-- 素材出处：result/07-app/manager.png（区间汇总卡）、ISSUE-024 -->
 
 ## 3.2 变异测试：断言到底在不在验
 

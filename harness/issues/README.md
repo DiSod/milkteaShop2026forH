@@ -42,10 +42,10 @@
 | [**022**](022-week12-overlap-and-week13-concurrency.md) | ⭐ **第 12—13 周脚本重叠裁定**：定案方案 B 去重吸纳（会员四分位 / ABC 帕累托 / 临时表多级品类树 / 补货事务 `tx3`/`tx4` / 并发套件），5 问已回复并随分支合入 `main` 闭环 | 范围裁定 / 去重协同 | 核心工程 (DiSod) / hezhlin5 | 🟢 **已解决** | [`harness/issues/022-week12-overlap-and-week13-concurrency.md`](022-week12-overlap-and-week13-concurrency.md) |
 | [**023**](023-week12-merge-branch.md) | ⭐ **分支说明：`feat/week12-merge-advanced`（方案 B 产物）**：hezhlin5 完成复核补修（BOM/精度/清理/D口径/断言确定性/并发实测存档）并全绿 squash 合入 `main` | 分支协同 / 复核闭环 | 核心工程 (DiSod) / hezhlin5 | 🟢 **已解决** | [`harness/issues/023-week12-merge-branch.md`](023-week12-merge-branch.md) |
 | [**024**](024-week10-integration.md) | ⭐ **第 10 周任务⑥「整合」**：五处应用侧统计/折扣改调库内对象（`usp_daily_report` / `fn_sales_summary` / `fn_replenish_qty` / `usp_stock_adjust` / `fn_discount_amount`），新增 `09-programmability/grants.sql` 授 8 条程序对象权限；先对账后替换 | 功能落地 / 架构收口 | 核心工程 (DiSod) | 🟢 **已解决** | [`09-programmability/grants.sql`](../../project/sql/09-programmability/grants.sql) |
-| [**025**](025-v2.0-report-hezhlin5-handoff.md) | 📄 **v2.0 报告 hezhlin5 主责章节交接与统稿勘误提醒**：已补齐 `§2.3` 触发器 / `§2.4` 窗口 5–6 / `§2.6` 补货事务 / `§2.8` 第 13 周并发实测，提醒 4 处统稿小勘误，并预告开启 P-2 分支 | 交付协同 / 文档一致性 | 文档主编 (DiSod) | 🔴 **待处理** | [`weeks/submissions/v2.0/report.md`](../../weeks/submissions/v2.0/report.md) |
+| [**025**](025-v2.0-report-hezhlin5-handoff.md) | 📄 **v2.0 报告 hezhlin5 主责章节交接与统稿勘误提醒**：已补齐 `§2.3` 触发器 / `§2.4` 窗口 5–6 / `§2.6` 补货事务 / `§2.8` 第 13 周并发实测，提醒 4 处统稿小勘误，并预告开启 P-2 分支 | 交付协同 / 文档一致性 | 文档主编 (DiSod) | 🟢 **已解决** | [`weeks/submissions/v2.0/report.md`](../../weeks/submissions/v2.0/report.md) |
 | [**026**](026-p2-order-cancel-procedures.md) | ⭐ **P-2 下单与取消下沉存储过程**：新增 `usp_create_order` / `usp_cancel_order`（`EXECUTE AS OWNER` + 升序 `UPDLOCK` + 尊重手动停卖），应用层改走受限角色调用，断言追加至 `test-procedure.sql` | 架构落地 / 并发安全 | 核心工程 (hezhlin5) / DiSod 复核 | 🟡 **进行中** | [`09-programmability/procedure.sql`](../../project/sql/09-programmability/procedure.sql) |
 
-> **闭环进度**：🟢 已解决 **22** 条（001—015、018—024）· 🟡 进行中 **1** 条（026）· 🔴 待处理 **1** 条（025）· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
+> **闭环进度**：🟢 已解决 **23** 条（001—015、018—025）· 🟡 进行中 **1** 条（026）· 🔴 待处理 **0** 条· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
 >
 > ⚠️ **排雷重点**：
 > - **008（工程主责）**：✅ 已闭环。修复 `ck_points_ledger_target` 对无券退单的拦截死锁，优化 `crud.sql` 退单聚合回冲与采购加权成本除零保护；
@@ -108,7 +108,7 @@ Issue 是"**提议**"，裁决后标题里的主张**可能被否决**。
 
 ### 当前闭环进度
 
-> **闭环进度**：🟢 已解决 **22** 条（001—015、018—024）· 🟡 进行中 **1** 条（026）· 🔴 待处理 **1** 条（025）· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
+> **闭环进度**：🟢 已解决 **23** 条（001—015、018—025）· 🟡 进行中 **1** 条（026）· 🔴 待处理 **0** 条· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
 >
 > | 批次 | Issue | 日期 |
 > |---|---|---|
@@ -130,5 +130,6 @@ Issue 是"**提议**"，裁决后标题里的主张**可能被否决**。
 > | 第 16 批 | **020 v1.0 组内分工表定稿**（工程侧完成 §4 本人确认） | 2026-11-10 |
 > | 第 17 批 | **021 v2.0 范围裁定与第 11 周触发器体系**（工程侧落地触发器，DiSod 批注同意四项提案） | 2026-11-25 |
 | 2026-12-01 | 024 | 第 10 周任务⑥ 整合（五处改调库内对象 + 授权 8 条） |
+| 2026-12-06 | 025 | v2.0 报告统稿：复核 4 块补写、修正 4 处勘误（§2.7 位置 / 过程数 / 366 天 / README §5） |
 > | 第 18 批 | **022 第 12—13 周脚本重叠裁定**（定案方案 B，五问确认并随分支合入闭环） | 2026-11-30 |
 > | 第 19 批 | **023 分支 `feat/week12-merge-advanced` 复核合入**（补修 BOM/精度/清理/断言 + 并发实测存档，全绿 squash 入 `main`） | 2026-11-30 |

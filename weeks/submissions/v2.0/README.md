@@ -68,8 +68,12 @@ weeks/submissions/v2.0/
 
 ## 五、这一版还没做
 
-1. **第 13 周并发与死锁实验** —— hezhlin5 主责，两个会话脚本 + 锁信息 + 分析。
-2. **应用层还没切到调用存储过程** —— 现在 `place_order` 仍自己拼 SQL；课程第 10 周任务 6 要求
-   「应用里已实现的要替换，页面层只调用」，这一条留到 v2.0 收尾（与 P-2 的存储过程下沉一起做）。
-3. **品类树仍是平的** —— `parent_category_id` 全为 NULL，递归查询目前只有一层。
-4. **`result/` 证据目录未采**、`ai-log.md` 与 `contributions.md` 未写。
+1. **`result/` 证据目录未采** —— 目前只有 `concurrency-experiments.txt` 一份（第 13 周并发实验存档），
+   对象清单、五套断言输出、事务与整合对账的输出都还没截图归档。
+2. **`ai-log.md` 与 `contributions.md` 未写**（`contributions.md` 需 hezhlin5 确认第 10—13 周分工）。
+3. **P-2 下单与取消下沉** —— 在分支 `feat/week13-p2-order-procedures` 上开发（ISSUE-026），
+   尚未合入 `main`；合入后 `ordering.py` 才会真正改成调 `usp_create_order` / `usp_cancel_order`。
+4. **收货仍在应用层** —— 语义与「调整结存」不同（要改采购明细、重算移动加权成本、置单 `ACCEPTED`），
+   有意保留（见 ISSUE-024 §2）。
+5. **品类树的真实数据仍是平的** —— `parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
+   不补数据是为了不改 18 表冻结线之外的数据语义。
