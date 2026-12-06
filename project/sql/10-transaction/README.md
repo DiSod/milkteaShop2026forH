@@ -14,3 +14,5 @@
 | [`tx4-purchase-rollback.sql`](tx4-purchase-rollback.sql) | 补货入库中途异常回滚路径（`THROW 51642` + 零半边账） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\tx4-purchase-rollback.sql` |
 | [`run-concurrency-experiments.py`](run-concurrency-experiments.py) | 第 13 周多会话并发实验套件（隔离级别 / `LCK_M_U` 锁等待 / 1205 死锁与升序根治） | `project\app\.venv\Scripts\python.exe project\sql\10-transaction\run-concurrency-experiments.py` |
 | [`concurrency-guide.sql`](concurrency-guide.sql) | 第 13 周课堂 SSMS / 多 `sqlcmd` 窗口交互演示分段剧本 | 按会话 A / B / C 分段粘贴执行（勿整本直跑） |
+| [`concurrency/`](concurrency/) | 第 13 周**分会话逐步脚本**（初始化/清理 + 实验 1—5 的 A、B 分文件，共 29 个） | 两个查询窗口按 `00-init` → `expN-*` → `99-cleanup` 顺序执行，详见 [`weeks/week13/README.md`](../../../weeks/week13/README.md) |
+| [`run-concurrency-extra.py`](run-concurrency-extra.py) | 补充两例的自动化复现（任务②写入等待 13/15、任务⑥超卖 4） | `project\app\.venv\Scripts\python.exe project\sql\10-transaction\run-concurrency-extra.py` |

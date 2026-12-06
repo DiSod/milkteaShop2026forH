@@ -44,7 +44,7 @@ project/sql/NN-xxx/ 正式脚本
 | 10 | ch9 存储过程与函数 | **阶段二提交 v1.0** + 展示；同时开工第三阶段：3 函数 + 3 过程 + 44 条正反例，任务⑥ 整合完成 | ✅ | `weeks/submissions/v1.0/`、[`week10/`](week10/README.md) |
 | 11 | ch10 触发器与窗口函数 | 4 个集合级触发器（流水不可篡改 ×2 / 规格类型守卫 / 订单状态机守卫）+ 三窗口查询 + 30 条断言 | ✅ | [`week12/`](week12/README.md) → `project/sql/09-programmability/` |
 | 12 | ch11 递归查询与业务事务 | 递归三段（日期补零 / 断档识别 / 临时表多级品类树）+ 四段事务脚本（订单提交回滚 / 补货提交回滚） | ✅ | [`week12/`](week12/README.md) → `project/sql/10-transaction/` |
-| 13 | ch12 并发控制 | 双会话实验：脏读 / 不可重复读 / 幻读 / TOCTOU / 锁等待 / 死锁 1205 / 升序加锁零死锁 | ✅ | `weeks/submissions/v2.0/result/concurrency-experiments.txt` |
+| 13 | ch12 并发控制 | 双会话实验：锁等待（13/15）/ 脏读 / 不可重复读 / 幻读 / TOCTOU / 超卖（最终 4）/ 死锁 1205 与升序加锁零死锁；分会话逐步脚本 29 个 | ✅ | [`week13/`](week13/README.md) · `result/concurrency-experiments.txt` · `result/concurrency-extra-experiments.txt` |
 | 14 | — | **阶段三提交 v2.0** + 展示（第 14 周）：报告与证据目录待补 | 🟡 | `weeks/submissions/v2.0/` |
 | 15 | 数据调用 | 外部程序调用数据库 | ⬜ | — |
 | 16 | 自然语言转 SQL | 提示迭代过程 | ⬜ | — |
