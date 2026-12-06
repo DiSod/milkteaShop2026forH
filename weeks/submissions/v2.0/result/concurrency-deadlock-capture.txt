@@ -1,0 +1,68 @@
+【第 13 周 · 死锁现场取证】
+实例 PTEROSAUR15PRO\SQLEXPRESS | 版本 16.0.1000.6 | RCSI=False | 监视会话 SPID=51
+物料：P(I019)=19（基线 10）、Q(I024)=24（基线 8）
+
+一、正常等待（A 持 P 未提交，B 请求 P 被阻塞）
+  锁表（sys.dm_tran_locks）：
+    SPID | 资源类型 | 资源描述 | 模式 | 状态 | 对象
+    71   | DATABASE |                            | S  | GRANT | 
+    71   | KEY      | (104af604ef9f)             | X  | GRANT | 
+    71   | OBJECT   |                            | IX | GRANT | tbl_ingredient
+    71   | PAGE     | 1:504                      | IX | GRANT | 
+    73   | DATABASE |                            | S  | GRANT | 
+    73   | KEY      | (104af604ef9f)             | X  | WAIT  | 
+    73   | OBJECT   |                            | IX | GRANT | tbl_ingredient
+    73   | PAGE     | 1:504                      | IX | GRANT | 
+  等待链（sys.dm_exec_requests）：
+    等待者 | 阻塞者 | 等待类型 | 已等ms | 等待资源
+    73     | 71     | LCK_M_X   | 831    | KEY: 5:72057594045988864 (104a
+  说明：等待者 SPID 73 被 71 阻塞，wait_type=LCK_M_X、已等 831ms、状态 WAIT —— 这是【正常等待】，不是死锁。
+  A 回滚后 B 放行：成功，B 等待 836.4ms
+
+二、循环等待形成前：双方各持一把锁（此时还没有死锁）
+  锁表：
+    71   | DATABASE |                            | S  | GRANT | 
+    71   | KEY      | (415dea877bb0)             | X  | GRANT | 
+    71   | OBJECT   |                            | IX | GRANT | tbl_ingredient
+    71   | PAGE     | 1:504                      | IX | GRANT | 
+    73   | DATABASE |                            | S  | GRANT | 
+    73   | KEY      | (104af604ef9f)             | X  | GRANT | 
+    73   | OBJECT   |                            | IX | GRANT | tbl_ingredient
+    73   | PAGE     | 1:504                      | IX | GRANT | 
+  等待链：无（双方都在等监视端放行）
+
+三、互相请求后：
+  ✅ 抓到双向等待（A 等 B、B 等 A）：
+    等待者 | 阻塞者 | 等待类型 | 已等ms | 等待资源
+    71     | 73     | LCK_M_X   | 1      | KEY: 5:72057594045988864 (104a
+    73     | 71     | LCK_M_X   | 0      | KEY: 5:72057594045988864 (415d
+  A 结果：deadlock_1205 :: ('40001', '[40001] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]事务(进程 ID 73)与另一个进程被死锁在 锁 资源上，并且已被选作死锁牺牲品。请重新运行该事务。 (1205) (SQLExecDirectW)')
+  B 结果：committed
+
+四、死锁图（临时 XE 会话 dsh_deadlock_capture 捕获的 xml_deadlock_report）
+    牺牲品：process1ead1db5468
+    进程 process1ead1db5468 = SPID 73，等待 KEY: 5:72057594045988864 (415dea877bb0)｜执行：(@P1 int,@P2 int)UPDATE tbl_ingredient SET qty_on_hand = qty_on_hand + @P1 WHERE ingredien
+    进程 process1ead1db04e8 = SPID 71，等待 KEY: 5:72057594045988864 (104af604ef9f)｜执行：(@P1 int,@P2 int)UPDATE tbl_ingredient SET qty_on_hand = qty_on_hand + @P1 WHERE ingredien
+    资源 milktea_shop.dbo.tbl_ingredient（索引 pk_ingredient）：持有 process1ead1db04e8(X) ；等待 process1ead1db5468(X)
+    资源 milktea_shop.dbo.tbl_ingredient（索引 pk_ingredient）：持有 process1ead1db5468(X) ；等待 process1ead1db04e8(X)
+  —— 原始 XML 前 900 字符 ——
+  <deadlock>
+ <victim-list>
+  <victimProcess id="process1ead1db5468"/>
+ </victim-list>
+ 
+  <process-list>
+  <process id="process1ead1db5468" taskpriority="0" logused="264" waitreso
+  urce="KEY: 5:72057594045988864 (415dea877bb0)" waittime="429" ownerId="106321" transaction
+  name="user_transaction" lasttranstarted="2026-12-06T18:43:08.760" XDES="0x1eac193c470" loc
+  kMode="X" schedulerid="7" kpid="14836" status="suspended" spid="73" sbid="0" ecid="0" prio
+  rity="0" trancount="2" lastbatchstarted="2026-12-06T18:43:08.827" lastbatchcompleted="2026
+  -12-06T18:43:08.763" lastattention="1900-01-01T00:00:00.763" clientapp="Python" hostname="
+  PTEROSAUR15PRO" hostpid="34312" loginname="PTEROSAUR15PRO\GRIFFINL" isolationlevel="read c
+  ommitted (2)" xactid="106321" currentdb="5" currentdbname="milktea_shop" lockTimeout="2000
+  0" clientoption1="671088672" clientoption2="128056">
+   <stackFrames>
+      <frame id="0
+
+五、复原核对
+  订单数 1963 | 结存漂移 0 | P=10.000 / Σ流水 10.000 | Q=8.000 / Σ流水 8.000

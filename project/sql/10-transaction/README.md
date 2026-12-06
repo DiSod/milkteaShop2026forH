@@ -2,6 +2,8 @@
 
 本目录存放第 12—13 周的可独立执行脚本（均不纳入 `99-rebuild.sql` 空库重建，重建后按需执行）。设计理由、口径说明与断言复盘见 [`weeks/week12/README.md`](../../../weeks/week12/README.md)。
 
+| [`run-deadlock-capture.py`](run-deadlock-capture.py) | 第 13 周**死锁现场取证**（正常等待锁表 / 双方持锁快照 / 双向等待 / 1205 与 XE 死锁图，自建临时 XE 会话） | `project\app\.venv\Scripts\python.exe project\sql\10-transaction\run-deadlock-capture.py` |
+
 ## 文件清单与执行方式
 
 | 文件 | 用途 | 执行方式 |

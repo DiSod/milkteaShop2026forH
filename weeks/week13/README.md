@@ -43,6 +43,26 @@
 
 所有实验前后都核对：订单数、结存漂移、积分漂移；脚本在 `finally` 里清理，**跑完库回到基线**。
 
+### 死锁现场的取证（补第 3 步）
+
+任务⑤要求「保存 1205 与死锁图，或会话与锁记录」。`concurrency-experiments.txt` 里只有结论行，
+所以另写了 `run-deadlock-capture.py` 做**现场取证**，结果在
+[`../submissions/v2.0/result/concurrency-deadlock-capture.txt`](../submissions/v2.0/result/concurrency-deadlock-capture.txt)。
+
+- **两段式协议**：先让 A 持 P 不提交、B 请求 P —— 此时只有一条等待边，用来证明「正常等待 ≠ 死锁」；
+  再让 A 先锁 P、B 先锁 Q，双方停一拍抓「各持一把锁」的快照，然后同时互相请求形成环。
+- **自建临时 Extended Events 会话**：`system_health` 的 ring_buffer 里虽有 4 MB 数据，但
+  `xml_deadlock_report` 一条都没有（`event_file` 也只有 204 B），所以脚本自建
+  `dsh_deadlock_capture`（`ring_buffer` 目标、`MAX_DISPATCH_LATENCY = 1 SECONDS`），用完 `DROP`。
+- 文件里五段：① 正常等待的锁表与等待链（`LCK_M_X`、阻塞者、已等毫秒、等待资源）
+  ② 形成环前「双方各持一把锁、等待链为空」的快照 ③ 互相请求后抓到的**双向等待**（A 等 B、B 等 A）
+  ④ 牺牲品与解析后的死锁图（进程 = SPID + 执行语句；资源 = 谁持有、谁在等）
+  ⑤ 复原核对（订单 1963 / 结存漂移 0 / P=10、Q=8）。
+- 排错记录（四个都是真问题）：① 上一次异常退出留下的 Python 会话仍持锁，`restore()` 被它挡住 ——
+  脚本现在开头就检测残留会话并中止；② 主线程里多留了一句 B 的 `UPDATE`，把自己卡到 `1222`；
+  ③ `OBJECT_NAME(resource_associated_entity_id)` 遇到 7205759404… 这类分配单元 ID 会 **8115 算术溢出**；
+  ④ 死锁 XML 里的进程 id 是十六进制（`process1eac…`），正则用 `\d+` 匹配不到。
+
 ## 四、为什么同时有「手工脚本」和「自动化脚本」
 
 - **手工脚本**对课程「两个会话、按 A1/B1/A2 步骤、标出暂停与提交位置」的要求 —— 证据是**可回放的步骤**，
@@ -57,5 +77,6 @@
 - **没有在共享库上改 `READ_COMMITTED_SNAPSHOT`** —— 课程明确说不要为实验擅自改共享库选项，
   所以脏读对照是在 RCSI=0 的现状下做的，RCSI=ON 的差异只在脚本注释里说明（用 `READCOMMITTEDLOCK`
   可强制回到"等待"语义）。
-- **没有真死锁图**（图形化 XML 报告）—— 任务⑤允许「死锁图**或**会话/锁记录」，我们用
-  `exp4-lock-report.sql` 的锁表 + 阻塞链 + 1205 原文，并在文件末尾给出文字版持有-等待关系。
+- **死锁图已补上**（第 3 步）—— `run-deadlock-capture.py` 用临时 XE 会话抓到了
+  `xml_deadlock_report` 并解析成「进程 = SPID + 语句；资源 = 谁持有、谁在等」，见上面
+  「死锁现场的取证」一节。仍未做的只有**图形化渲染**（把 XML 画成图），文字版够对照。
