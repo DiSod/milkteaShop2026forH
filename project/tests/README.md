@@ -44,3 +44,39 @@
 - 运行证据（输出文本、截图）与被测脚本放在同一目录
 - 测试文件命名：`NN-<被测对象>-<场景>.md`，如 `01-migration-verification.md`
 - **测试脚本失败必须返回非零退出码**（`THROW` 或 `RAISERROR(...,16,1)` 配合 `sqlcmd -b`），任何断言失败必须立即阻断流水线，绝不允许静默掩盖。
+
+## 变异测试（负控）：让测试先证明自己会红
+
+「全绿」只证明当前没坏，不证明**坏了会被发现**。`mutation-check.ps1` 逐条故意破坏 10 处，
+跑对应套件，期望它变红，然后复原 —— 只有「破坏 → 必然红」才说明断言真的绑住了行为。
+
+```powershell
+# 全跑（约 3 分钟，每条变异后都用 99-rebuild 恢复基线）
+powershell -NoProfile -ExecutionPolicy Bypass -File project\tests\mutation-check.ps1
+
+# 只跑某几条
+powershell -NoProfile -ExecutionPolicy Bypass -File project\tests\mutation-check.ps1 -Only M04,M07
+```
+
+| 编号 | 破坏方式 | 目标 | 期望被哪条断言抓住 |
+| --- | --- | --- | --- |
+| M01 | 多建一张业务表 | `regression.sql` | TC-01 表数 18 → 19 |
+| M02 | 券模板多一行 | `regression.sql` | TC-02 模板数 2 → 3 |
+| M03 | 种子区间多一张券 | `regression.sql` | TC-03 券实例 24 → 25 |
+| M04 | 绕过入口给结存凭空 +5 | `regression.sql` | TC-17 `qty_on_hand ≠ Σ流水` |
+| M05 | 把结存改成负数 | `regression.sql` | TC-12 负库存 > 0 |
+| M06 | 给制作员授会员表读权限 | `regression.sql` | TC-15 授权条数 / 越权被拒 |
+| M07 | 删掉状态机触发器 | `regression.sql` | TC-21 触发器 5 → 4 |
+| M08 | 停用不可变触发器后改流水 | `regression.sql` | TC-21 `ledger_blocked=0` |
+| M09 | 库存统一入口加减写反 | `pytest` | 移动后结存方向错 |
+| M10 | 订单提交路径 `COMMIT` 改 `ROLLBACK` | `order_transaction.sql` | 脚本自检失败 |
+
+**最近一次结果**：注入 10 处 / 被捕获 10 处 / 盲区 0 处（用时 178.6s，2026-12-08）。
+原始输出：[`weeks/submissions/v2.0/result/mutation-check.txt`](../../weeks/submissions/v2.0/result/mutation-check.txt)
+
+**它确实抓到过东西**：第一次跑时 M02 未被捕获 —— TC-02 当时只校验「两个标准模板存在」，
+多插第三个模板不会失败。据此把 TC-02 补成「标准模板 2 个 **且全表恰好 2 行**」，复测才被抓住。
+这条链路（破坏 → 没红 → 说明断言是空的 → 补强 → 复测变红）就是变异测试的价值所在。
+
+> 判定口径：捕获 = 套件退出码非 0，或输出里出现 `失败数: N>0` / `❌` / `[FAIL]`。
+> 未被捕获会以 `exit 2` 结束，提醒补断言，而不是当成「通过」。

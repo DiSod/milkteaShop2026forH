@@ -65,16 +65,19 @@ END;
  * 断言 2：模板表存在性与行数校验
  * ------------------------------------------------------------ */
 PRINT N'【TC-02】 校验 tbl_coupon_template 是否包含 2 个去重券模板 ...';
-DECLARE @tpl_cnt INT;
+-- 变异测试补强（2026-12-08 的 M02）：原来只校验两个标准模板"存在"，
+-- 多插第三个模板不会被发现。改成"标准模板 2 个 + 全表恰好 2 行"。
+DECLARE @tpl_cnt INT, @tpl_all INT;
 SELECT @tpl_cnt = COUNT(*) FROM tbl_coupon_template WHERE template_code IN ('TPL_CAMP_5', 'TPL_POINTS_5');
-IF @tpl_cnt = 2
+SELECT @tpl_all = COUNT(*) FROM tbl_coupon_template;
+IF @tpl_cnt = 2 AND @tpl_all = 2
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 券模板表包含 2 个标准去重模板。');
+    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 券模板表恰好 2 行，且包含 2 个标准去重模板。');
     SET @pass_count = @pass_count + 1;
 END
 ELSE
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ❌ 【FAIL】 券模板数不符！期望 2，实际: %d', @tpl_cnt);
+    PRINT FORMATMESSAGE(N'  --> ❌ 【FAIL】 券模板数不符！期望 标准 2 / 全表 2，实际: %d / %d', @tpl_cnt, @tpl_all);
     SET @fail_count = @fail_count + 1;
 END;
 
