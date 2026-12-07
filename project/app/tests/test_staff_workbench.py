@@ -434,15 +434,23 @@ def test_cashier_creates_guest_order_without_points(client):
     finally:
         if order_id is not None:
             with db.open_session() as s:
-                # 清理：先把这条单扣掉的库存补回去，再按外键逆序删行
-                for ingredient_id, qty in s.query(
-                    "SELECT ingredient_id, qty FROM tbl_stock_ledger WHERE order_id = ?", (order_id,)
-                ):
-                    s.execute(
-                        "UPDATE tbl_ingredient SET qty_on_hand = qty_on_hand - ? WHERE ingredient_id = ?",
-                        (qty, ingredient_id),
+                # 清理：先删这张单的流水，再按流水重算结存 ——
+                # 顺序反了会被 trg_ingredient_qty_audit 记成"未登记结存变更"（ISSUE-027 方案 B）
+                ingredient_ids = [
+                    row[0]
+                    for row in s.query(
+                        "SELECT DISTINCT ingredient_id FROM tbl_stock_ledger WHERE order_id = ?",
+                        (order_id,),
                     )
+                ]
                 s.execute("DELETE FROM tbl_stock_ledger WHERE order_id = ?", (order_id,))
+                for ingredient_id in ingredient_ids:
+                    s.execute(
+                        "UPDATE tbl_ingredient SET qty_on_hand = "
+                        "(SELECT ISNULL(SUM(qty), 0) FROM tbl_stock_ledger WHERE ingredient_id = ?) "
+                        "WHERE ingredient_id = ?",
+                        (ingredient_id, ingredient_id),
+                    )
                 s.execute(
                     "DELETE FROM tbl_order_detail_topping WHERE order_detail_id IN "
                     "(SELECT order_detail_id FROM tbl_order_detail WHERE order_id = ?)",

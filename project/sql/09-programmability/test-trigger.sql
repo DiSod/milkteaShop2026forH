@@ -1,6 +1,6 @@
 ﻿/* ============================================================
  * 脚本：test-trigger.sql
- * 用途：第 11 周触发器正反例自动化验证（18 条断言，测后零漂移）
+ * 用途：第 11 周触发器正反例自动化验证（20 条断言，测后零漂移）
  * 依赖：09-programmability/trigger.sql
  * 阶段：第 11 周（触发器）
  * 作者：何争霖 (hezhlin5)
@@ -16,10 +16,10 @@ USE milktea_shop;
 GO
 
 PRINT N'============================================================';
-PRINT N'【触发器测试】启动第 11 周 4 个触发器正反例验证（18 项断言）...';
+PRINT N'【触发器测试】启动第 11 周 5 个触发器正反例验证（20 项断言）...';
 PRINT N'============================================================';
 
-DECLARE @pass INT = 0, @fail INT = 0, @expected_total INT = 18;
+DECLARE @pass INT = 0, @fail INT = 0, @expected_total INT = 20;
 DECLARE @err INT = 0;
 
 /* 准备测试所需基准主键 */
@@ -335,6 +335,60 @@ BEGIN CATCH
 END CATCH;
 IF @err = 51521 BEGIN PRINT N'  ✅ 【PASS】T18 已取消单复活 CANCELLED->MAKING 被拦截 (51521)'; SET @pass += 1; END
 ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T18 期望 51521，实际 %d', @err); SET @fail += 1; END;
+
+/* ---------- 五、trg_ingredient_qty_audit（T19 ~ T20） ---------- */
+SET @err = 0;
+
+DECLARE @ing5 INT = 54;
+DECLARE @audit_before INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE remark LIKE N'未登记结存变更%');
+DECLARE @ledger_max5 INT = (SELECT MAX(ledger_id) FROM dbo.tbl_stock_ledger);
+
+/* T19：绕过业务入口直接改结存 → 触发器补一条审计流水，且 A6 自愈 */
+BEGIN TRY
+    EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
+    UPDATE dbo.tbl_ingredient SET qty_on_hand = qty_on_hand + 7 WHERE ingredient_id = @ing5;
+END TRY
+BEGIN CATCH
+    SET @err = ERROR_NUMBER();
+END CATCH;
+
+DECLARE @audit_after INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE remark LIKE N'未登记结存变更%');
+DECLARE @audit_qty DECIMAL(12,3) = (SELECT TOP 1 qty FROM dbo.tbl_stock_ledger
+                                     WHERE remark LIKE N'未登记结存变更%' ORDER BY ledger_id DESC);
+DECLARE @drift5 INT = (SELECT COUNT(*) FROM dbo.tbl_ingredient i
+                        WHERE i.ingredient_id = @ing5
+                          AND i.qty_on_hand <> ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger l
+                                                        WHERE l.ingredient_id = @ing5), 0));
+IF @err = 0 AND @audit_after = @audit_before + 1 AND @audit_qty = 7.000 AND @drift5 = 0
+BEGIN PRINT N'  ✅ 【PASS】T19 直接改库被自动记录：新增 1 条审计流水（qty=7.000、remark 含 前→后），且 Σ流水 = 结存（漂移 0）';
+      SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T19 期望新增审计 1 条 / qty=7.000 / 零漂移，实际 err=%d, audit=%d→%d, qty=%s, drift=%d',
+           @err, @audit_before, @audit_after, CAST(@audit_qty AS NVARCHAR(20)), @drift5);
+      SET @fail += 1; END;
+
+/* T20：走业务入口（usp_stock_adjust）改结存 → 不产生审计流水（不重复记账） */
+SET @err = 0;
+DECLARE @audit_before2 INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE remark LIKE N'未登记结存变更%');
+BEGIN TRY
+    EXEC dbo.usp_stock_adjust @ingredient_id = @ing5, @delta = 1,  @reason = N'T20 业务入口验证', @operator_id = 5;
+    EXEC dbo.usp_stock_adjust @ingredient_id = @ing5, @delta = -1, @reason = N'T20 业务入口验证', @operator_id = 5;
+END TRY
+BEGIN CATCH
+    SET @err = ERROR_NUMBER();
+END CATCH;
+DECLARE @audit_after2 INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE remark LIKE N'未登记结存变更%');
+IF @err = 0 AND @audit_after2 = @audit_before2
+BEGIN PRINT N'  ✅ 【PASS】T20 业务入口（usp_stock_adjust）不产生审计流水，未重复记账'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T20 期望审计数不变，实际 err=%d, %d→%d', @err, @audit_before2, @audit_after2);
+      SET @fail += 1; END;
+
+/* 清理 T19/T20 痕迹：删本次新增流水，再按 Σ流水 重算结存（走豁免标记，免得自己再记一条） */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
+DELETE FROM dbo.tbl_stock_ledger WHERE ledger_id > @ledger_max5;
+UPDATE dbo.tbl_ingredient
+   SET qty_on_hand = ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger WHERE ingredient_id = @ing5), 0)
+ WHERE ingredient_id = @ing5;
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
 
 /* 清理全部测试订单，确保零漂移 */
 DELETE FROM dbo.tbl_order_detail WHERE order_id IN (@oid1, @oid2, @oid3);

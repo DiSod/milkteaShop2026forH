@@ -1,6 +1,6 @@
 ﻿/* ============================================================
  * 脚本：trigger.sql
- * 用途：第 11 周 —— 4 个集合级触发器（流水不可篡改 / 规格类型校验 / 订单状态机守卫）
+ * 用途：第 11 周 —— 5 个集合级触发器（流水不可篡改 / 规格类型校验 / 订单状态机守卫 / 库存审计）
  * 依赖：01-schema / 02-constraints / 11-migration（18 张业务表就绪）
  * 阶段：第 11 周（触发器）
  * 作者：何争霖 (hezhlin5)
@@ -198,5 +198,54 @@ BEGIN
 END;
 GO
 
-PRINT N'【触发器】4 个触发器已创建/更新：trg_stock_ledger_immutable、trg_points_ledger_immutable、trg_order_detail_spec_type_guard、trg_order_header_state_guard';
+/* ------------------------------------------------------------
+ * 5. dbo.trg_ingredient_qty_audit
+ *    库存审计（第 12 周补 · ISSUE-027 决策 1「方案 B」：不加表，复用流水表）
+ *    判定标准就是 A6 不变量本身：qty_on_hand 与 Σ流水 对不上 = 有人绕过业务入口改了结存。
+ *    这时补一条 ref_type='MANUAL' 的审计流水（remark 写「前 → 后（变化 x）」），A6 随自愈。
+ *    业务入口（apply_movement / usp_stock_adjust / 事务脚本）改结存前显式声明
+ *    skip_qty_audit = 1，触发器见到标记直接跳过 —— 正常扣料不会被误记成"未登记变更"。
+ * ------------------------------------------------------------ */
+CREATE OR ALTER TRIGGER dbo.trg_ingredient_qty_audit
+ON dbo.tbl_ingredient
+AFTER UPDATE
+AS
+BEGIN
+    IF @@ROWCOUNT = 0
+        RETURN;
+
+    SET NOCOUNT ON;
+
+    /* 业务入口已声明「本次改动由流水解释」，不重复记账 */
+    IF TRY_CONVERT(INT, SESSION_CONTEXT(N'skip_qty_audit')) = 1
+        RETURN;
+
+    INSERT INTO dbo.tbl_stock_ledger
+        (ingredient_id, ledger_type, qty, ref_type, order_id, purchase_order_id,
+         operator_id, ledger_time, remark)
+    SELECT i.ingredient_id,
+           CASE WHEN x.gap > 0 THEN 'PURCHASE_IN' ELSE 'LOSS' END,
+           x.gap,
+           'MANUAL', NULL, NULL,
+           TRY_CONVERT(INT, SESSION_CONTEXT(N'dsh_operator_id')),
+           SYSDATETIME(),
+           N'未登记结存变更：' + CAST(x.before_qty AS NVARCHAR(30))
+             + N' → ' + CAST(i.qty_on_hand AS NVARCHAR(30))
+             + N'（变化 ' + CAST(x.gap AS NVARCHAR(30)) + N'）'
+    FROM inserted AS i
+    JOIN deleted  AS d ON d.ingredient_id = i.ingredient_id
+    CROSS APPLY (
+        SELECT ISNULL((SELECT SUM(l.qty) FROM dbo.tbl_stock_ledger AS l
+                       WHERE l.ingredient_id = i.ingredient_id), 0) AS flow_total
+    ) AS f
+    CROSS APPLY (
+        SELECT i.qty_on_hand - f.flow_total AS gap,
+               f.flow_total                AS before_qty
+    ) AS x
+    WHERE i.qty_on_hand <> d.qty_on_hand
+      AND x.gap <> 0;
+END;
+GO
+
+PRINT N'【触发器】5 个触发器已创建/更新：trg_stock_ledger_immutable、trg_points_ledger_immutable、trg_order_detail_spec_type_guard、trg_order_header_state_guard、trg_ingredient_qty_audit';
 GO

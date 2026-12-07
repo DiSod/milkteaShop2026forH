@@ -135,6 +135,9 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
 
+        /* 本次改结存由流水解释：告知审计触发器跳过（ISSUE-027 决策 1 · 方案 B） */
+        EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
+
         /* 加锁读当前结存：并发下两个会话会排队，不会各读各的 */
         SELECT @before = i.qty_on_hand
         FROM   dbo.tbl_ingredient AS i WITH (UPDLOCK, ROWLOCK)
@@ -169,10 +172,15 @@ BEGIN
         SET @ledger_id = SCOPE_IDENTITY();
 
         COMMIT TRANSACTION;
+
+        /* 清掉标记，避免污染同会话后续语句 */
+        EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
             ROLLBACK TRANSACTION;
+
+        EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
         THROW;                          -- 原样抛出，错误号不丢
     END CATCH
 

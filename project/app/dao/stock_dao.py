@@ -55,6 +55,23 @@ def list_alerts(s) -> list:
     )
 
 
+def begin_business_write(s) -> None:
+    """声明「本次改结存由流水解释」，让审计触发器跳过（ISSUE-027 决策 1 · 方案 B）。
+
+    不这么做的话，``trg_ingredient_qty_audit`` 会把一次正常扣料当成"绕过入口的
+    未登记变更"，在流水表里补一条 MANUAL 审计行。
+    """
+    s.execute("EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;")
+
+
+def end_business_write(s) -> None:
+    """撤掉声明。异常路径下连接可能已不可用，清理失败不掩盖原始异常。"""
+    try:
+        s.execute("EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def apply_movement(s, ingredient_id: int, delta, ledger_type: str,
                    ref_type: str, remark: str = None,
                    purchase_order_id: int = None, order_id: int = None,
@@ -63,18 +80,22 @@ def apply_movement(s, ingredient_id: int, delta, ledger_type: str,
 
     ``delta`` 带符号：入库为正、出库为负；流水里记的就是这个带符号值。
     """
-    s.execute(
-        "UPDATE tbl_ingredient SET qty_on_hand = qty_on_hand + ? WHERE ingredient_id = ?",
-        (delta, ingredient_id),
-    )
-    s.execute(
-        "INSERT INTO tbl_stock_ledger "
-        "    (ingredient_id, ledger_type, qty, ref_type, purchase_order_id, "
-        "     order_id, operator_id, ledger_time, remark) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, SYSDATETIME(), ?)",
-        (ingredient_id, ledger_type, delta, ref_type,
-         purchase_order_id, order_id, operator_id, remark),
-    )
+    begin_business_write(s)
+    try:
+        s.execute(
+            "UPDATE tbl_ingredient SET qty_on_hand = qty_on_hand + ? WHERE ingredient_id = ?",
+            (delta, ingredient_id),
+        )
+        s.execute(
+            "INSERT INTO tbl_stock_ledger "
+            "    (ingredient_id, ledger_type, qty, ref_type, purchase_order_id, "
+            "     order_id, operator_id, ledger_time, remark) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, SYSDATETIME(), ?)",
+            (ingredient_id, ledger_type, delta, ref_type,
+             purchase_order_id, order_id, operator_id, remark),
+        )
+    finally:
+        end_business_write(s)
 
 
 def ledger_drift(s) -> list:

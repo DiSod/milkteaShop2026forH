@@ -65,7 +65,7 @@
 
 ## 4. 三项待拍板
 
-### 决策 1：库存审计触发器要不要破例加一张审计表？
+### 决策 1：库存审计触发器要不要破例加一张审计表？（✅ 已定：方案 B，2026-12-07）
 
 | 方案 | 做法 | 代价 |
 |---|---|---|
@@ -104,3 +104,44 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -h -1 -W -s '|' -Q "SELECT name FRO
 # 事务脚本现状
 Get-ChildItem project\sql\10-transaction\*.sql | Select-Object -ExpandProperty Name
 ```
+
+## 7. 决策 1 的实施记录（方案 B：不加表，用豁免标记区分入口）
+
+**结论**：不新增 `tbl_stock_audit`，18 表保持不变；审计行就写进现有的 `tbl_stock_ledger`（`ref_type='MANUAL'`）。
+
+**判定标准**：A6 不变量本身。`trg_ingredient_qty_audit`（`ON dbo.tbl_ingredient AFTER UPDATE`）比较新结存与 `Σ tbl_stock_ledger.qty`：
+
+- 两者相等 → 这次变更已有流水解释，什么也不做；
+- 两者不等 → 有人绕过入口改了结存，补一条 `MANUAL` 流水（`remark = N'未登记结存变更：前 → 后（变化 x）'`），A6 随自愈。
+
+"前值"由窗口函数精确重建，不需要新增列：
+
+```sql
+SUM(qty) OVER (PARTITION BY ingredient_id ORDER BY ledger_id ROWS UNBOUNDED PRECEDING) - qty
+```
+
+**豁免机制**：业务入口在改结存前声明 `EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;`，触发器见到标记直接 `RETURN`。涉及四处：
+
+| 入口 | 位置 | 做法 |
+| --- | --- | --- |
+| 应用统一入口 | `project/app/dao/stock_dao.py` 的 `begin_business_write()` / `end_business_write()` | `apply_movement()` 用 `try/finally` 包住 |
+| 下单扣料 | `project/app/service/ordering.py` 的 `need.items()` 循环 | 同上，整段包住 |
+| 库存调整过程 | `project/sql/09-programmability/procedure.sql` 的 `usp_stock_adjust` | `BEGIN TRAN` 后设，`COMMIT` 后清、`CATCH` 里也清 |
+| 事务脚本 | `tx1-order-commit.sql`、`tx3-purchase-commit.sql` | 脚本级设一次，文件末尾清 |
+
+**为什么不靠"先写流水、后改结存"的语句顺序**：第一版就是那么做的，`tx1` 每跑一次多出 5 条误记的审计行（13851 → 13856），最小复现却不复现，根因没定位住 —— 依赖隐式顺序的约定在多行 UPDATE、事务脚本、测试清理三条路径上都可能失效，于是改成显式声明。
+
+**验证**（`99-rebuild` 后逐套件）：
+
+| 检查 | 结果 |
+| --- | --- |
+| `pytest` | 58 passed |
+| `test-trigger.sql` | 20 / 20（T19 直改库被记录、T20 业务入口不重复记账） |
+| `regression.sql` | 21 / 21（TC-21 断言 5 个触发器） |
+| 函数 / 过程 / 窗口 / 递归 | 22 / 22 / 30 / 15 |
+| `tx1`—`tx4` | 全 PASS，清理后流水恒为 13851 条、漂移 0 行 |
+| 库终态 | `ledgers=13851, audits=0, drift=0, trg=5` |
+
+**连带改动**：`test-trigger.sql` 的 T19/T20 与清理段、`regression.sql` TC-21、`99-rebuild.sql` 末段文案、`project/app/tests/test_staff_workbench.py` 的 `finally` 清理（改成"先删流水、再按 Σ 重算结存"）、`project/docs/business-rules.md` A6 行、`weeks/submissions/v2.0/report.md` §2.3。
+
+**决策 2、决策 3 仍未定**（见 §4），本轮只做了决策 1。

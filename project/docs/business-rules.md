@@ -139,7 +139,7 @@
 | **A3** | **`order_header` 金额 = Σ 明细 `subtotal`** | 跨行聚合，`CHECK` 不能引用其他行 | 应用计算后写入 | 第 6 周事务/触发器。⚠️ `migration-05` 把单价升到 `DECIMAL(12,4)` 后，`subtotal`(10,2) 在出现 3—4 位单价时会四舍五入，等式只在单价恰为 2 位小数时严格成立（现库全是 2 位，实测偏差 0） |
 | **A4** | **`tbl_member.points_balance` = Σ 积分流水** | 同上（冗余字段，D-12 有意保留） | 事务维护。**第 7 周已补期初流水**（`migration-03` 新增 `OPENING` 类型，80/80 会员现已对账成立） | 仍靠应用维护；`regression.sql` TC-13 兜底 |
 | **A5** | **一券只能用一次** | `status`/`used_time` 有 `CHECK` 保证**取值合法**，但「只能改一次」是**状态转换**约束 | 应用逻辑 | 第 6 周 |
-| **A6** | **`tbl_ingredient.qty_on_hand` = 期初 + Σ 流水** | 同上，跨行聚合 | 造数引擎保证 + 审计查询验证 | v1.0 校准 |
+| **A6** | **`tbl_ingredient.qty_on_hand` = 期初 + Σ 流水** | 同上，跨行聚合 | **第 11 周起由 `trg_ingredient_qty_audit` 自愈**：绕过入口改了结存，触发器补一条 `MANUAL` 审计流水并补足差额，等式不会破；业务入口（`stock_dao.apply_movement`、`usp_stock_adjust`、`tx1`/`tx3`）用 `SESSION_CONTEXT(N'skip_qty_audit')` 声明「本次变更有流水解释」，不重复记账 | v1.0 校准，第 11 周加固 |
 | **A7** | **券核销时间必须落在有效期内** | `used_time` 与 `valid_from/valid_to` 的跨列关系**未建 CHECK** | 应用逻辑 | ✅ **已实施**，见下「第 6 周增补」 |
 | **A8** | **`order_status = 'COMPLETED'` ⇒ `pay_status = 'SUCCESS'`** | 两个字段的**跨列蕴含**没有 `CHECK`；且 `COMPLETED` 与否还受"已取件"这个**库外事件**影响 | 造数程序自觉保证（实测 1,894 单全部满足） | 可补 `CHECK (NOT (order_status='COMPLETED' AND pay_status<>'SUCCESS'))`；**但不建议**——真实业务里"已取件"由店员操作，硬约束会把操作卡死 |
 | **A9** | **退款是整单退，退款额 = `SUM(amount_paid) WHERE pay_status='FAILED'`** | 库里**没有退款表**，也没有退款时间、原因、退款单号；`tbl_order_header` 的 `pay_status` 只有 `SUCCESS`/`FAILED` 两值，无法区分"从未支付"与"已退款" | 造数程序把 `CANCELLED` 单写成 `FAILED` 并保留**退款前原值** | **本轮明确不建退款表**（第 6 周裁定）。退款额只能反推，**不可审计**；写进报告作为已知边界 |

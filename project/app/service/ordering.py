@@ -211,9 +211,13 @@ def place_order(member_id, items, cashier_id=None, coupon_id=None) -> dict:
             for topping_id, t_qty, t_price in p["toppings"]:
                 order_dao.insert_topping(s, detail_id, topping_id, t_qty, t_price)
 
-        for ingredient_id, required in need.items():
-            order_dao.deduct_ingredient(s, ingredient_id, required)
-            order_dao.insert_stock_ledger(s, ingredient_id, -required, order_id)
+        stock_dao.begin_business_write(s)
+        try:
+            for ingredient_id, required in need.items():
+                order_dao.deduct_ingredient(s, ingredient_id, required)
+                order_dao.insert_stock_ledger(s, ingredient_id, -required, order_id)
+        finally:
+            stock_dao.end_business_write(s)
 
         # 消费 1 元累计 1 积分（week1 §3.7）。散客单（member_id 为空）不产生积分：
         # tbl_points_ledger.member_id 是 NOT NULL，积分天然只属于会员。

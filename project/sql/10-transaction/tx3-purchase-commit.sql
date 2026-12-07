@@ -9,6 +9,10 @@
  * ============================================================ */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;
+
+/* 本脚本里所有对 qty_on_hand 的改写都由库存流水解释，
+   先声明让审计触发器（trg_ingredient_qty_audit）跳过，末尾再清标记（ISSUE-027 方案 B） */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
 SET QUOTED_IDENTIFIER ON;
 USE milktea_shop;
 GO
@@ -142,4 +146,8 @@ IF @drift <> 0 OR @po_after <> @po_before OR @pod_after <> @pod_before OR @ledge
 PRINT N'【TX3 结论】✅ PASS —— 五步同一事务正常提交；清理后采购单 '
     + CONVERT(NVARCHAR(10), @po_after) + N' 张、流水 ' + CONVERT(NVARCHAR(10), @ledger_final)
     + N' 条、结存漂移 ' + CONVERT(NVARCHAR(10), @drift) + N' 行。';
+GO
+
+/* 脚本结束：清掉审计豁免标记，恢复默认（直接改库会被记录） */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
 GO

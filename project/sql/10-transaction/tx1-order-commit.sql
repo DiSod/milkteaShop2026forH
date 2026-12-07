@@ -4,7 +4,7 @@
  *       COMMIT 后逐张表校验「五步全有」，末尾再把自己产生的行清干净（幂等）。
  * 对比：应用层的 place_order()（project/app/service/ordering.py）做的是同一件事，
  *       事务由 pyodbc 连接对象管；这里把它摊开成 T-SQL，看清 BEGIN/COMMIT 包住了什么。
- * 依赖：18 表 v1.0 结构 + 4 个触发器（trg_stock_ledger_immutable 等）
+ * 依赖：18 表 v1.0 结构 + 5 个触发器（trg_stock_ledger_immutable 等，含库存审计）
  * 阶段：第 12 周（递归查询与业务事务）
  * 作者：DiSod
  * 日期：2026-11-25
@@ -13,6 +13,10 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
+
+/* 本脚本里所有对 qty_on_hand 的改写都由库存流水解释，
+   先声明让审计触发器（trg_ingredient_qty_audit）跳过，末尾再清标记（ISSUE-027 方案 B） */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
 SET QUOTED_IDENTIFIER ON;   -- 表上有筛选索引 uq_order_header_coupon，INSERT 必须开
 USE milktea_shop;
 GO
@@ -196,4 +200,8 @@ IF @left_head + @left_detail + @left_ledger + @left_point <> 0 OR @drift <> 0
     THROW 52006, N'清理不干净：库里还有残留或结存与流水不一致', 1;
 
 PRINT N'【事务 1 结论】五步全部提交、逐表校验通过、清理后库复原 —— 事务边界正确。';
+GO
+
+/* 脚本结束：清掉审计豁免标记，恢复默认（直接改库会被记录） */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
 GO

@@ -64,7 +64,7 @@ v1.0 定的三层边界（`web/` 不写 SQL、`service/` 不碰 pyodbc、`dao/` 
 
 ## 1.3 触发器：只在「防篡改」的地方用
 
-四个触发器全是**集合级**（`FOR INSERT, UPDATE, DELETE`），没有一行级的：
+五个触发器里有四个是**集合级**（`FOR INSERT, UPDATE, DELETE`），第五个 `trg_ingredient_qty_audit` 是 `AFTER UPDATE` 的库存审计：
 
 | 触发器 | 防什么 |
 |---|---|
@@ -110,7 +110,7 @@ TODO：三个函数各 2—3 段（含实测输出截图）
 
 <!-- 素材出处：result/02-objects/、test-procedure.sql -->
 
-## 2.3 四个触发器
+## 2.3 五个触发器
 
 第 11 周在 `project/sql/09-programmability/trigger.sql` 落地 4 个**纯集合级** `AFTER` 触发器，全部以 `IF @@ROWCOUNT = 0 RETURN;` 早退，禁止游标与逐行变量赋值，单句多行写入/更新时要么整批合法、要么整批原子回滚：
 
