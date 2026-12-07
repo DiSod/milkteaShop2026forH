@@ -7,7 +7,7 @@
    2) 写库用例真的写，然后**清理并复核**：删掉本次新增的流水、按 Σ流水
       重算结存，最后断言"结存与流水行数回到测试前" —— 这就是作业要的
       "未写入不完整数据的验证"
-   3) 用例总数固定 20，漏跑判红
+   3) 用例总数固定 26，漏跑判红
    退出码：任一 FAIL → RAISERROR 16 → 配合 sqlcmd -b 非零退出
    ============================================================ */
 SET NOCOUNT ON;
@@ -256,6 +256,86 @@ SELECT  seq,
 FROM    @r
 ORDER BY seq;
 
+/* ============ 三、usp_complete_order（第 12 周完成事务） ============ */
+
+/* 造一张待取餐（READY）的测试单：一条明细 + 一条 SALES_USE 流水 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'PROC-TEST-COMPLETE', CAST(SYSDATETIME() AS DATE), 991, NULL, 0.00, 4.00,
+        4.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @po1 INT = SCOPE_IDENTITY();
+INSERT INTO dbo.tbl_order_detail
+    (order_id, line_no, product_id, qty, unit_price, cup_spec_id, sugar_spec_id, ice_spec_id, subtotal)
+VALUES (@po1, 1, 1, 1, 4.00, 1, 4, 9, 4.00);
+INSERT INTO dbo.tbl_stock_ledger
+    (ingredient_id, ledger_type, qty, ref_type, order_id, operator_id, ledger_time, remark)
+VALUES (54, 'SALES_USE', -0.500, 'ORDER', @po1, 2, SYSDATETIME(), N'过程测试·完成事务');
+
+/* 23 正常：READY 单被完成，状态变 COMPLETED 且 finish_time 非空 */
+DECLARE @pr1 NVARCHAR(200);
+EXEC dbo.usp_complete_order @order_id = @po1, @result = @pr1 OUTPUT;
+DECLARE @ps1 VARCHAR(20) = (SELECT order_status FROM dbo.tbl_order_header WHERE order_id = @po1);
+DECLARE @pf1 DATETIME2  = (SELECT finish_time  FROM dbo.tbl_order_header WHERE order_id = @po1);
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'完成事务·正常完成（状态 COMPLETED 且 finish_time 非空）', N'COMPLETED/有',
+        CONVERT(NVARCHAR(60), @ps1) + N'/' + CASE WHEN @pf1 IS NULL THEN N'无' ELSE N'有' END,
+        CASE WHEN @ps1 = 'COMPLETED' AND @pf1 IS NOT NULL THEN 1 ELSE 0 END);
+
+/* 24 反例：订单不存在 → 51542 */
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_complete_order @order_id = 999999;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+END CATCH;
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'完成事务·订单不存在（51542）', N'51542', CONVERT(NVARCHAR(60), @code),
+        CASE WHEN @code = 51542 THEN 1 ELSE 0 END);
+
+/* 25 反例：状态不是 READY（PENDING）→ 51543 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'PROC-TEST-PENDING', CAST(SYSDATETIME() AS DATE), 992, NULL, 0.00, 4.00,
+        4.00, 'WECHAT', 'SUCCESS', 'PENDING', SYSDATETIME(), 2);
+DECLARE @po2 INT = SCOPE_IDENTITY();
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_complete_order @order_id = @po2;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+END CATCH;
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'完成事务·只有 READY 可完成（PENDING → 51543）', N'51543', CONVERT(NVARCHAR(60), @code),
+        CASE WHEN @code = 51543 THEN 1 ELSE 0 END);
+
+/* 26 反例：无明细 → 51544 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'PROC-TEST-EMPTY', CAST(SYSDATETIME() AS DATE), 993, NULL, 0.00, 0.00,
+        0.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @po3 INT = SCOPE_IDENTITY();
+SET @code = 0;
+BEGIN TRY
+    EXEC dbo.usp_complete_order @order_id = @po3;
+END TRY
+BEGIN CATCH
+    SET @code = ERROR_NUMBER();
+END CATCH;
+INSERT INTO @r (item, expected, actual, ok)
+VALUES (N'完成事务·无明细不能完成（51544）', N'51544', CONVERT(NVARCHAR(60), @code),
+        CASE WHEN @code = 51544 THEN 1 ELSE 0 END);
+
+/* 清理本段造的三张单与其流水 */
+DECLARE @po_max INT = (SELECT MAX(order_id) FROM dbo.tbl_order_header);
+DELETE FROM dbo.tbl_stock_ledger WHERE order_id IN (@po1, @po2, @po3);
+DELETE FROM dbo.tbl_order_detail WHERE order_id IN (@po1, @po2, @po3);
+DELETE FROM dbo.tbl_order_header WHERE order_id IN (@po1, @po2, @po3);
+
 DECLARE @pass INT, @fail INT, @total INT, @msg NVARCHAR(200), @msg2 NVARCHAR(200);
 
 SELECT  @pass = SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END),
@@ -270,9 +350,9 @@ PRINT N'【过程测试总览】用例数: ' + CAST(@total AS NVARCHAR(10))
     + N' | 失败: ' + CAST(@fail AS NVARCHAR(10));
 PRINT N'============================================================';
 
-IF @total <> 22
+IF @total <> 26
 BEGIN
-    SET @msg2 = N'【过程测试】用例数应为 22，实际 ' + CAST(@total AS NVARCHAR(10)) + N' 条 —— 有用例没跑，按失败处理。';
+    SET @msg2 = N'【过程测试】用例数应为 26，实际 ' + CAST(@total AS NVARCHAR(10)) + N' 条 —— 有用例没跑，按失败处理。';
     RAISERROR(@msg2, 16, 1);
 END
 ELSE IF @fail > 0
@@ -281,5 +361,5 @@ BEGIN
     RAISERROR(@msg, 16, 1);
 END
 ELSE
-    PRINT N'【过程测试结论】22 条用例全部通过。';
+    PRINT N'【过程测试结论】26 条用例全部通过。';
 GO

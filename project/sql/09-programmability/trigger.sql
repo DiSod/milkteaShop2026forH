@@ -130,6 +130,8 @@ GO
  *          PENDING → MAKING | CANCELLED
  *          MAKING  → READY
  *          READY   → COMPLETED | ABANDONED
+ *      - 流转至 COMPLETED 时，先做四条数据完整性校验（ISSUE-027 决策 2）：
+ *          无明细 51523 / 明细数量非正 51524 / 金额与明细不一致 51525 / 无扣料流水 51526；
  *      - 流转至 COMPLETED 且 finish_time 为空时，自动补全 finish_time。
  * ------------------------------------------------------------ */
 CREATE OR ALTER TRIGGER dbo.trg_order_header_state_guard
@@ -168,6 +170,52 @@ BEGIN
           )
     )
         THROW 51522, N'【触发器】非法订单状态流转，已拦截。', 1;
+
+    /* ---- 完成前的数据完整性校验（只在「变成 COMPLETED」这一刻查） ----
+     * 不查「库存还够不够」：本库是下单即扣，完成时再查会把已被后续订单
+     * 消耗掉的原料误判成完成失败（课程允许的简化路径，报告里写明）。 */
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted  AS d ON d.order_id = i.order_id
+        WHERE d.order_status <> 'COMPLETED'
+          AND i.order_status =  'COMPLETED'
+          AND NOT EXISTS (SELECT 1 FROM dbo.tbl_order_detail AS x WHERE x.order_id = i.order_id)
+    )
+        THROW 51523, N'【触发器】订单没有任何明细，不能置为已完成。', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted  AS d ON d.order_id = i.order_id
+        WHERE d.order_status <> 'COMPLETED'
+          AND i.order_status =  'COMPLETED'
+          AND EXISTS (SELECT 1 FROM dbo.tbl_order_detail AS x
+                       WHERE x.order_id = i.order_id AND x.qty <= 0)
+    )
+        THROW 51524, N'【触发器】订单明细存在数量非正的行，不能置为已完成。', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted  AS d ON d.order_id = i.order_id
+        WHERE d.order_status <> 'COMPLETED'
+          AND i.order_status =  'COMPLETED'
+          AND i.amount_due <> ISNULL((SELECT SUM(x.subtotal) FROM dbo.tbl_order_detail AS x
+                                       WHERE x.order_id = i.order_id), 0) - i.discount_amount
+    )
+        THROW 51525, N'【触发器】订单金额与明细合计对不上（amount_due ≠ Σsubtotal − discount_amount），不能置为已完成。', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted AS i
+        JOIN deleted  AS d ON d.order_id = i.order_id
+        WHERE d.order_status <> 'COMPLETED'
+          AND i.order_status =  'COMPLETED'
+          AND NOT EXISTS (SELECT 1 FROM dbo.tbl_stock_ledger AS l
+                           WHERE l.order_id = i.order_id AND l.ledger_type = 'SALES_USE')
+    )
+        THROW 51526, N'【触发器】订单没有 SALES_USE 扣料流水，不能置为已完成。', 1;
 
     IF EXISTS (
         SELECT 1

@@ -252,5 +252,87 @@ BEGIN
 END;
 GO
 
-PRINT N'【过程】三个存储过程已创建/更新：usp_sales_report、usp_stock_adjust、usp_daily_report';
+/* ------------------------------------------------------------
+ * 4. dbo.usp_complete_order
+ *    第 12 周「订单完成事务」：校验 → 推进到 COMPLETED（过程走主路径、触发器兜底）。
+ *    校验四条（与 trg_order_header_state_guard 的 51523—51526 一一对应）：
+ *      ① 至少一条明细 ② 每条 qty > 0 ③ amount_due = Σsubtotal − discount_amount
+ *      ④ 该单已有 SALES_USE 扣料流水
+ *    不校验「库存是否还够」：本库下单即扣，完成时再查会误判。
+ *    返回：@result 输出一句人话；失败一律 THROW（51541—51548）。
+ * ------------------------------------------------------------ */
+CREATE OR ALTER PROCEDURE dbo.usp_complete_order
+    @order_id INT,
+    @result   NVARCHAR(200) = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @order_id IS NULL
+        THROW 51541, N'【完成事务】订单号不能为空。', 1;
+
+    DECLARE @status VARCHAR(20), @due DECIMAL(10,2), @disc DECIMAL(10,2);
+    DECLARE @lines INT, @bad_qty INT, @sum_sub DECIMAL(12,2), @flows INT;
+
+    SELECT @status = h.order_status, @due = h.amount_due, @disc = h.discount_amount
+      FROM dbo.tbl_order_header AS h
+     WHERE h.order_id = @order_id;
+
+    IF @status IS NULL
+        THROW 51542, N'【完成事务】订单不存在。', 1;
+
+    IF @status = 'COMPLETED'
+    BEGIN
+        SET @result = N'订单已是完成状态，无需重复完成。';
+        RETURN;
+    END;
+
+    IF @status <> 'READY'
+        THROW 51543, N'【完成事务】只有「待取餐（READY）」的订单可以完成。', 1;
+
+    SELECT @lines   = COUNT(*),
+           @bad_qty = ISNULL(SUM(CASE WHEN d.qty <= 0 THEN 1 ELSE 0 END), 0),
+           @sum_sub = ISNULL(SUM(d.subtotal), 0)
+      FROM dbo.tbl_order_detail AS d
+     WHERE d.order_id = @order_id;
+
+    IF @lines = 0
+        THROW 51544, N'【完成事务】订单没有任何明细。', 1;
+    IF @bad_qty > 0
+        THROW 51545, N'【完成事务】订单存在数量非正的明细。', 1;
+    IF @due <> @sum_sub - @disc
+        THROW 51546, N'【完成事务】订单金额与明细合计对不上。', 1;
+
+    SELECT @flows = COUNT(*)
+      FROM dbo.tbl_stock_ledger AS l
+     WHERE l.order_id = @order_id AND l.ledger_type = 'SALES_USE';
+
+    IF @flows = 0
+        THROW 51547, N'【完成事务】订单没有 SALES_USE 扣料流水。', 1;
+
+    BEGIN TRANSACTION;
+
+    UPDATE dbo.tbl_order_header
+       SET order_status = 'COMPLETED',
+           finish_time  = CASE
+               WHEN pay_time IS NULL OR SYSDATETIME() >= pay_time THEN SYSDATETIME()
+               ELSE pay_time
+           END
+     WHERE order_id = @order_id
+       AND order_status = 'READY';
+
+    IF @@ROWCOUNT = 0
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 51548, N'【完成事务】订单状态已被其他会话改变，请刷新后重试。', 1;
+    END;
+
+    COMMIT TRANSACTION;
+
+    SET @result = N'订单已完成。';
+END;
+GO
+
+PRINT N'【过程】四个存储过程已创建/更新：usp_sales_report、usp_stock_adjust、usp_daily_report、usp_complete_order';
 GO

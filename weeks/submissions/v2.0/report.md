@@ -91,10 +91,10 @@ COMMIT
 ```
 
 这五步**要么全有、要么全无**。v1.0 时这件事由 Python 的 `with db.open_session() as s:` 保证，
-这一阶段我们用 `tx1-order-commit.sql` / `tx2-order-rollback.sql` 把同一件事摊成 T-SQL，
+这一阶段我们用 `order_transaction.sql` 的前两部分把同一件事摊成 T-SQL，
 让「事务包住了什么」可以直接指着看。
 
-<!-- 素材出处：project/sql/10-transaction/tx1-order-commit.sql、tx2-order-rollback.sql、week12/README.md §8 -->
+<!-- 素材出处：project/sql/10-transaction/order_transaction.sql、week12/README.md §8 -->
 
 # 2. 实现：逐个对象是怎么做出来的
 
@@ -158,10 +158,10 @@ TODO（DiSod）：`tx1`（下单提交五步）+ `tx2`（下单回滚基线比�
 
 | 脚本 | 场景与事务边界 | 实测结果与零漂移校验 |
 |---|---|---|
-| `tx3-purchase-commit.sql` | 预建演示采购单 `TX3-DEMO-PO`（`ORDERED`，订购 100.000，单价 `+0.0200`），事务内对目标原料加 `UPDLOCK, ROWLOCK` 后原子完成 5 步：① 更新实收量（带 `qty_received + @recv <= qty_ordered` 防超收守卫，不满足抛 `51632`）→ ② 加结存 + ③ 按移动加权公式重算 `moving_avg_cost` → ④ 写 `PURCHASE_IN` 库存流水 → ⑤ 采购单结案 `ACCEPTED` | 提交后实测：实收 **100.000**、结存 **`4418.900 → 4518.900`**、移动加权成本 **`0.0620 → 0.0624`**、本单流水 **1 条**、单据状态 `ACCEPTED`；自清理并按 `Σ流水` 重算结存后，采购单 **8 张**、库存流水 **13,851 条**、结存漂移 **0 行** |
-| `tx4-purchase-rollback.sql` | 预建演示采购单 `TX4-DEMO-PO`（订购 50.000），事务内先写结存 `+50.000` 与 `PURCHASE_IN` 流水，随后模拟抽检不合格强制抛出 **`51642`**，在 `CATCH` 中判断 `XACT_STATE() <> 0` 整单 `ROLLBACK` | 捕获 `51642` 后复查：结存仍为 **`4418.900`**、成本仍为 **`0.0620`**、本单流水 **0 条**、明细实收 **`0.000`**；清理演示单头/明细后，采购单 **8 张**、流水 **13,851 条**、结存漂移 **0 行**（全库 7 项基线不变量未受任何污染） |
+| `restock_transaction.sql` 第一部分 | 预建演示采购单 `TX3-DEMO-PO`（`ORDERED`，订购 100.000，单价 `+0.0200`），事务内对目标原料加 `UPDLOCK, ROWLOCK` 后原子完成 5 步：① 更新实收量（带 `qty_received + @recv <= qty_ordered` 防超收守卫，不满足抛 `51632`）→ ② 加结存 + ③ 按移动加权公式重算 `moving_avg_cost` → ④ 写 `PURCHASE_IN` 库存流水 → ⑤ 采购单结案 `ACCEPTED` | 提交后实测：实收 **100.000**、结存 **`4418.900 → 4518.900`**、移动加权成本 **`0.0620 → 0.0624`**、本单流水 **1 条**、单据状态 `ACCEPTED`；自清理并按 `Σ流水` 重算结存后，采购单 **8 张**、库存流水 **13,851 条**、结存漂移 **0 行** |
+| `restock_transaction.sql` 第二部分 | 预建演示采购单 `TX4-DEMO-PO`（订购 50.000），事务内先写结存 `+50.000` 与 `PURCHASE_IN` 流水，随后模拟抽检不合格强制抛出 **`51642`**，在 `CATCH` 中判断 `XACT_STATE() <> 0` 整单 `ROLLBACK` | 捕获 `51642` 后复查：结存仍为 **`4418.900`**、成本仍为 **`0.0620`**、本单流水 **0 条**、明细实收 **`0.000`**；清理演示单头/明细后，采购单 **8 张**、流水 **13,851 条**、结存漂移 **0 行**（全库 7 项基线不变量未受任何污染） |
 
-<!-- 素材出处：project/sql/10-transaction/tx3-purchase-commit.sql、tx4-purchase-rollback.sql -->
+<!-- 素材出处：project/sql/10-transaction/restock_transaction.sql -->
 
 ## 2.7 整合：应用改成只调用（第 10 周任务⑥）
 

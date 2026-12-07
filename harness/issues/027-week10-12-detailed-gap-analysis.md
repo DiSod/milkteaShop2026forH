@@ -47,19 +47,19 @@
 |---|---|---|
 | ① 梳理事务入口与测试数据（订单/明细/库存/补货/审计表关系；商品 P、Q 与初始值） | `tx1`—`tx4` 各自建测试数据并自清理；并发实验用 P=`I019`、Q=`I024` | 🟡 分散在各脚本，缺一份集中说明 |
 | ② 层级递归查询（分类—子分类，根/子/孙/另一分支；查根/中间/叶子/不存在编号） | `recursive_query.sql` R3：三级树 + 祖先-后代汇总，但**树造在 `#tmp_category` 临时表**里，真表 `parent_category_id` 仍全 NULL | 🟡 **可解释，需在报告说清** |
-| ③ **订单完成事务**：输入待完成订单 → 校验状态/明细/数量/库存 → 汇总需求扣库存 → 核算金额 → 改完成 → 提交；不存在/已完成/无明细/库存不足返回明确结果 | `tx1-order-commit.sql` 是**下单事务**（建单 + 扣料 + 积分），下单即扣库存；状态从 `PENDING` 走到 `COMPLETED` 的"完成"时刻**不再动库存**。课程允许「若下单即扣库存，或明确下单即完成」，但我们是"下单即扣、状态不即完成"，两头都不完全对上 | ❌ **缺（语义）** |
-| ④ 模拟补货入库事务（检查商品/数量/单据状态 → 同事务加库存、更新明细与时间与状态 → 提交；重复执行不重复加库存） | `tx3-purchase-commit.sql`（`qty_received + @recv <= qty_ordered`、单据置 `ACCEPTED`）、`tx4` 中途 `THROW 51642` 回滚 | ✅ |
+| ③ **订单完成事务**：输入待完成订单 → 校验状态/明细/数量/库存 → 汇总需求扣库存 → 核算金额 → 改完成 → 提交；不存在/已完成/无明细/库存不足返回明确结果 | `order_transaction.sql` 第一部分是**下单事务**（建单 + 扣料 + 积分，下单即扣库存）；**第三部分补了订单完成事务**：`usp_complete_order` 做状态机 + 明细/数量/金额/流水四项前置校验，改 `COMPLETED` 并补 `finish_time`，`WHERE order_status='READY'` 兜并发；`trg_order_header_state_guard` 用 51523—51526 兜底。口径仍是"下单即扣、完成不再动库存"（课程允许的两条简化路径之一），已在报告写明 | ✅ **已补齐（决策 2 + `usp_complete_order`）** |
+| ④ 模拟补货入库事务（检查商品/数量/单据状态 → 同事务加库存、更新明细与时间与状态 → 提交；重复执行不重复加库存） | `restock_transaction.sql` 第一部分（`qty_received + @recv <= qty_ordered`、单据置 `ACCEPTED`）、第二部分中途 `THROW 51642` 回滚 | ✅ |
 | ⑤ 逐项验证提交 / 回滚 / 重复调用；失败用例要**在写入部分数据之后**触发 | `tx2`（超扣撞 547）、`tx4`（入库后单据完成前失败）；`test-recursive` 15 条 | ✅ |
 | ⑥ 整合任务 | 已随第 10 周完成任务⑥ | ✅ |
-| 作业：`recursive_query.sql`、**`order_transaction.sql`、`restock_transaction.sql`**、验证记录、README 与阶段报告材料 | 递归脚本齐；事务脚本叫 `tx1-order-commit.sql` / `tx2-order-rollback.sql` / `tx3-purchase-commit.sql` / `tx4-purchase-rollback.sql` | ❌ **文件名不符** |
+| 作业：`recursive_query.sql`、**`order_transaction.sql`、`restock_transaction.sql`**、验证记录、README 与阶段报告材料 | 递归脚本齐；两个事务脚本已按课程命名（`order_transaction.sql` 三部分、`restock_transaction.sql` 两部分），`tx1`—`tx4` 合入后删除 | ✅ **已对齐** |
 
 ## 3. 三个缺口的准确位置
 
 | # | 缺口 | 位置 |
 |---|---|---|
 | G1 | 无库存审计触发器 | `project/sql/09-programmability/trigger.sql`（现有 4 个：51501/51502/51503/51504/51511—51513/51521/51522）；`tbl_stock_ledger` 列见 §4 方案 B |
-| G2 | 无订单完成前校验 | 同上 `trg_order_header_state_guard`（只校验流转，不校验明细/数量/金额） |
-| G3 | 缺"订单完成事务"与两个文件名 | `project/sql/10-transaction/tx1…tx4` |
+| G2 | ~~无订单完成前校验~~ → 已补 | `trg_order_header_state_guard` 增 51523—51526 四条完成前校验（见 §8） |
+| G3 | ~~缺"订单完成事务"与两个文件名~~ → 已补 | `project/sql/10-transaction/order_transaction.sql`（含第三部分完成事务）、`restock_transaction.sql` |
 
 补充事实：`tbl_stock_ledger` 现有列 `ledger_id / ingredient_id / ledger_type / qty / ref_type / purchase_order_id / order_id / operator_id / ledger_time / remark` —— 课程的七项里，**"变化数量、时间、类型、人员"都有，只缺"调整前/调整后"**；当前表数 **18**（`ISSUE-021` §3 #4 定的是「不建新表、18 表冻结」）。
 
@@ -127,7 +127,7 @@ SUM(qty) OVER (PARTITION BY ingredient_id ORDER BY ledger_id ROWS UNBOUNDED PREC
 | 应用统一入口 | `project/app/dao/stock_dao.py` 的 `begin_business_write()` / `end_business_write()` | `apply_movement()` 用 `try/finally` 包住 |
 | 下单扣料 | `project/app/service/ordering.py` 的 `need.items()` 循环 | 同上，整段包住 |
 | 库存调整过程 | `project/sql/09-programmability/procedure.sql` 的 `usp_stock_adjust` | `BEGIN TRAN` 后设，`COMMIT` 后清、`CATCH` 里也清 |
-| 事务脚本 | `tx1-order-commit.sql`、`tx3-purchase-commit.sql` | 脚本级设一次，文件末尾清 |
+| 事务脚本 | `order_transaction.sql`、`restock_transaction.sql` | 脚本级设一次，文件末尾清 |
 
 **为什么不靠"先写流水、后改结存"的语句顺序**：第一版就是那么做的，`tx1` 每跑一次多出 5 条误记的审计行（13851 → 13856），最小复现却不复现，根因没定位住 —— 依赖隐式顺序的约定在多行 UPDATE、事务脚本、测试清理三条路径上都可能失效，于是改成显式声明。
 
@@ -144,4 +144,28 @@ SUM(qty) OVER (PARTITION BY ingredient_id ORDER BY ledger_id ROWS UNBOUNDED PREC
 
 **连带改动**：`test-trigger.sql` 的 T19/T20 与清理段、`regression.sql` TC-21、`99-rebuild.sql` 末段文案、`project/app/tests/test_staff_workbench.py` 的 `finally` 清理（改成"先删流水、再按 Σ 重算结存"）、`project/docs/business-rules.md` A6 行、`weeks/submissions/v2.0/report.md` §2.3。
 
-**决策 2、决策 3 仍未定**（见 §4），本轮只做了决策 1。
+## 8. 决策 2 / 决策 3 的实施记录（2026-12-07，用户「就这么做」）
+
+**决策 2：订单完成前校验（四条，不加表）**
+
+`project/sql/09-programmability/trigger.sql` 的 `trg_order_header_state_guard` 在原有 51521/51522 之后新增，仅在 `d.order_status <> 'COMPLETED' AND i.order_status = 'COMPLETED'` 时判定：
+
+| 错误码 | 规则 |
+| --- | --- |
+| 51523 | 该单没有任何明细 |
+| 51524 | 存在 `qty <= 0` 的明细行 |
+| 51525 | `amount_due <> Σsubtotal - discount_amount` |
+| 51526 | 该单没有任何 `SALES_USE` 扣料流水（证明库存没扣过） |
+
+**刻意不校验"库存是否还够"**：下单即扣，完成时再查会把"已被后续订单消耗"误判成"完成失败"。上线前用真实数据核过：`COMPLETED` 单 1,894 张，四类违规 **各 0 条**，不会卡住历史单。
+
+**决策 3：文件名对齐**
+
+| 旧 | 新 |
+| --- | --- |
+| `tx1-order-commit.sql` + `tx2-order-rollback.sql` | `order_transaction.sql` 第一 / 第二部分（+ 新增第三部分「订单完成事务」） |
+| `tx3-purchase-commit.sql` + `tx4-purchase-rollback.sql` | `restock_transaction.sql` 第一 / 第二部分 |
+
+**附带建议已落地**：`project/sql/09-programmability/procedure.sql` 新增第 4 个过程 `usp_complete_order @order_id INT, @result NVARCHAR(200) OUTPUT` —— `51541` 订单号空 / `51542` 不存在 / 已完成则写 `@result` 直接返回（**幂等**）/ `51543` 非 `READY` / `51544`—`51547` 对应四条前置校验；`UPDATE ... WHERE order_status='READY'` 影响 0 行即 `ROLLBACK` + `THROW 51548`（并发保护）；`finish_time` 同时满足 `ck_order_header_finish_after_pay`。过程是主路径、触发器是兜底，两者共用同一套判定口径。
+
+**验证**（`99-rebuild` 后逐套件）：`pytest` 58 passed；`test-trigger` **25/25**（新增 T21—T25）；`test-procedure` **26**（新增 4 条，T23 正常完成并自动补 `finish_time`）；`test-function` 22、`test-window` 30、`test-recursive` 15；`order_transaction.sql` 与 `restock_transaction.sql` 均 exit=0；`regression` 21/21。

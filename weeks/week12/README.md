@@ -125,8 +125,8 @@ COUNT(DISTINCT category_name) = COUNT(*)，去掉分区后只剩 1 行，两个�
 
 | 脚本 | 干什么 | 结果 |
 |---|---|---|
-| project/sql/10-transaction/tx1-order-commit.sql | 一次下单：写头 → 写明细 → 扣结存 → 写流水 → 加积分，五步同一个事务 | [COMMIT] 后逐表校验：头 1 行 / 明细 1 行 / 流水 5 行（=原料种类数）/ 积分 1 行；随后自己清理，残留 0/0/0/0 |
-| project/sql/10-transaction/tx2-order-rollback.sql | 同一流程，第 4 步故意把结存扣成负数 | 捕获 **547**（撞 ck_ingredient_qty_on_hand）→ 整体 ROLLBACK；六项比对（订单/明细/库存流水/积分流水/会员积分合计/结存合计）全部回到事务前 |
+| project/sql/10-transaction/order_transaction.sql（第一部分） | 一次下单：写头 → 写明细 → 扣结存 → 写流水 → 加积分，五步同一个事务 | [COMMIT] 后逐表校验：头 1 行 / 明细 1 行 / 流水 5 行（=原料种类数）/ 积分 1 行；随后自己清理，残留 0/0/0/0 |
+| project/sql/10-transaction/order_transaction.sql（第二部分） | 同一流程，第 4 步故意把结存扣成负数 | 捕获 **547**（撞 ck_ingredient_qty_on_hand）→ 整体 ROLLBACK；六项比对（订单/明细/库存流水/积分流水/会员积分合计/结存合计）全部回到事务前 |
 
 两段都是幂等的：tx1 结尾按 order_id 删掉自己写入的行并按 Σ流水 重算结存，tx2 整体回滚。
 连跑一遍，库的七个指标一个都没变：
@@ -249,7 +249,7 @@ COUNT(DISTINCT category_name) = COUNT(*)，去掉分区后只剩 1 行，两个�
 | 会员价值分层 + 平均复购间隔 | `window_query.sql` **查询 5** | 他的 AQ2：`LAG` 算复购间隔、`NTILE(4)` 四分位 |
 | 原料消耗成本 ABC 帕累托 | `window_query.sql` **查询 6** | 他的 AQ3：累计占比 ≤80% 为 A、≤95% 为 B、其余 C |
 | 多级品类树 + 自底向上汇总 | `recursive_query.sql` **R3** 与 `test-recursive.sql` **12—14** | 他的 AQ5，但**改成临时表造树**，不再往真表 `INSERT`（回滚也不退 `IDENTITY` 号段） |
-| 补货入库事务（成功 / 失败两条路） | `tx3-purchase-commit.sql`、`tx4-purchase-rollback.sql` | 他的 TX-2A / TX-2B：改实收、重算移动加权成本、加结存、写 `PURCHASE_IN`、采购单结案 |
+| 补货入库事务（成功 / 失败两条路） | `restock_transaction.sql`（第一 / 第二部分） | 他的 TX-2A / TX-2B：改实收、重算移动加权成本、加结存、写 `PURCHASE_IN`、采购单结案 |
 | 双会话并发实验 | `concurrency-guide.sql`、`run-concurrency-experiments.py` | **原样复制**（第 13 周内容，实测输出已存档至 `weeks/submissions/v2.0/result/concurrency-experiments.txt`） |
 
 ### 10.2 没吸收的部分

@@ -16,10 +16,10 @@ USE milktea_shop;
 GO
 
 PRINT N'============================================================';
-PRINT N'【触发器测试】启动第 11 周 5 个触发器正反例验证（20 项断言）...';
+PRINT N'【触发器测试】启动第 11 周 5 个触发器的正反例验证（25 项断言）...';
 PRINT N'============================================================';
 
-DECLARE @pass INT = 0, @fail INT = 0, @expected_total INT = 20;
+DECLARE @pass INT = 0, @fail INT = 0, @expected_total INT = 25;
 DECLARE @err INT = 0;
 
 /* 准备测试所需基准主键 */
@@ -254,6 +254,14 @@ ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T13 err=%d before=%d after=%d',
  * 四、trg_order_header_state_guard（T14 ~ T18）
  * ============================================================ */
 -- T14: 正向流转 PENDING -> MAKING -> READY -> COMPLETED 且自动补全 finish_time
+/* 完成前校验（51523—51526）上线后，完成一张单必须先「有明细 + 金额自洽 + 有扣料流水」。
+ * @oid1 已有 1 条 12.00 的明细、amount_due = 12.00，这里补一条 SALES_USE 流水即可。 */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
+UPDATE dbo.tbl_ingredient SET qty_on_hand = qty_on_hand - 0.500 WHERE ingredient_id = 54;
+INSERT INTO dbo.tbl_stock_ledger
+    (ingredient_id, ledger_type, qty, ref_type, order_id, operator_id, ledger_time, remark)
+VALUES (54, 'SALES_USE', -0.500, 'ORDER', @oid1, 2, SYSDATETIME(), N'T14 状态机用例');
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
 SET @err = 0;
 BEGIN TRY
     UPDATE dbo.tbl_order_header SET order_status = 'MAKING'    WHERE order_id = @oid1;
@@ -389,6 +397,138 @@ UPDATE dbo.tbl_ingredient
    SET qty_on_hand = ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger WHERE ingredient_id = @ing5), 0)
  WHERE ingredient_id = @ing5;
 EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
+
+/* ---------- 六、完成前四条校验（T21 ~ T25，ISSUE-027 决策 2） ---------- */
+SET @err = 0;
+
+/* T21 无明细 → 51523 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'TRG-TEST-04', CAST(SYSDATETIME() AS DATE), 994, NULL, 0.00, 4.00,
+        4.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @o4 INT = SCOPE_IDENTITY();
+SET @err = 0;
+BEGIN TRY
+    UPDATE dbo.tbl_order_header SET order_status = 'COMPLETED' WHERE order_id = @o4;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    SET @err = ERROR_NUMBER();
+END CATCH;
+IF @err = 51523 BEGIN PRINT N'  ✅ 【PASS】T21 无明细订单置完成被拦截 (51523)'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T21 期望 51523，实际 %d', @err); SET @fail += 1; END;
+
+/* T22 明细数量非正 → 51524
+ * qty > 0 平时由 ck_order_detail_qty 兜着，这里临时关掉约束才造得出坏行；
+ * 造完立刻删坏行、重新启用约束（WITH CHECK），不留后患。 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'TRG-TEST-05', CAST(SYSDATETIME() AS DATE), 995, NULL, 0.00, 0.00,
+        0.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @o5 INT = SCOPE_IDENTITY();
+ALTER TABLE dbo.tbl_order_detail NOCHECK CONSTRAINT ck_order_detail_qty;
+INSERT INTO dbo.tbl_order_detail
+    (order_id, line_no, product_id, qty, unit_price, cup_spec_id, sugar_spec_id, ice_spec_id, subtotal)
+VALUES (@o5, 1, 1, 0, 4.00, 1, 4, 9, 0.00);
+SET @err = 0;
+BEGIN TRY
+    UPDATE dbo.tbl_order_header SET order_status = 'COMPLETED' WHERE order_id = @o5;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    SET @err = ERROR_NUMBER();
+END CATCH;
+DELETE FROM dbo.tbl_order_detail WHERE order_id = @o5;
+ALTER TABLE dbo.tbl_order_detail WITH CHECK CHECK CONSTRAINT ck_order_detail_qty;
+IF @err = 51524 BEGIN PRINT N'  ✅ 【PASS】T22 明细数量为 0 的订单置完成被拦截 (51524)'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T22 期望 51524，实际 %d', @err); SET @fail += 1; END;
+
+/* T23 金额与明细合计对不上 → 51525 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'TRG-TEST-06', CAST(SYSDATETIME() AS DATE), 996, NULL, 0.00, 99.00,
+        99.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @o6 INT = SCOPE_IDENTITY();
+INSERT INTO dbo.tbl_order_detail
+    (order_id, line_no, product_id, qty, unit_price, cup_spec_id, sugar_spec_id, ice_spec_id, subtotal)
+VALUES (@o6, 1, 1, 1, 4.00, 1, 4, 9, 4.00);
+SET @err = 0;
+BEGIN TRY
+    UPDATE dbo.tbl_order_header SET order_status = 'COMPLETED' WHERE order_id = @o6;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    SET @err = ERROR_NUMBER();
+END CATCH;
+IF @err = 51525 BEGIN PRINT N'  ✅ 【PASS】T23 金额与明细对不上的订单置完成被拦截 (51525)'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T23 期望 51525，实际 %d', @err); SET @fail += 1; END;
+
+/* T24 没有 SALES_USE 扣料流水 → 51526 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_status, order_time, cashier_id)
+VALUES (N'TRG-TEST-07', CAST(SYSDATETIME() AS DATE), 997, NULL, 0.00, 4.00,
+        4.00, 'WECHAT', 'SUCCESS', 'READY', SYSDATETIME(), 2);
+DECLARE @o7 INT = SCOPE_IDENTITY();
+INSERT INTO dbo.tbl_order_detail
+    (order_id, line_no, product_id, qty, unit_price, cup_spec_id, sugar_spec_id, ice_spec_id, subtotal)
+VALUES (@o7, 1, 1, 1, 4.00, 1, 4, 9, 4.00);
+SET @err = 0;
+BEGIN TRY
+    UPDATE dbo.tbl_order_header SET order_status = 'COMPLETED' WHERE order_id = @o7;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    SET @err = ERROR_NUMBER();
+END CATCH;
+IF @err = 51526 BEGIN PRINT N'  ✅ 【PASS】T24 没有扣料流水的订单置完成被拦截 (51526)'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T24 期望 51526，实际 %d', @err); SET @fail += 1; END;
+
+/* T25 四条都满足 → 允许完成，且 finish_time 自动补全 */
+INSERT INTO dbo.tbl_order_header
+    (order_no, business_date, pickup_no, member_id, discount_amount, amount_due,
+     amount_paid, pay_method, pay_status, order_time, cashier_id, order_status)
+VALUES (N'TRG-TEST-08', CAST(SYSDATETIME() AS DATE), 998, NULL, 0.00, 4.00,
+        4.00, 'WECHAT', 'SUCCESS', SYSDATETIME(), 2, 'READY');
+DECLARE @o8 INT = SCOPE_IDENTITY();
+INSERT INTO dbo.tbl_order_detail
+    (order_id, line_no, product_id, qty, unit_price, cup_spec_id, sugar_spec_id, ice_spec_id, subtotal)
+VALUES (@o8, 1, 1, 1, 4.00, 1, 4, 9, 4.00);
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
+UPDATE dbo.tbl_ingredient SET qty_on_hand = qty_on_hand - 0.500 WHERE ingredient_id = 54;
+INSERT INTO dbo.tbl_stock_ledger
+    (ingredient_id, ledger_type, qty, ref_type, order_id, operator_id, ledger_time, remark)
+VALUES (54, 'SALES_USE', -0.500, 'ORDER', @o8, 2, SYSDATETIME(), N'T25 完成用例');
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
+SET @err = 0;
+BEGIN TRY
+    UPDATE dbo.tbl_order_header SET order_status = 'COMPLETED' WHERE order_id = @o8;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    SET @err = ERROR_NUMBER();
+END CATCH;
+DECLARE @st8 VARCHAR(20) = (SELECT order_status FROM dbo.tbl_order_header WHERE order_id = @o8);
+DECLARE @ft8 DATETIME2  = (SELECT finish_time  FROM dbo.tbl_order_header WHERE order_id = @o8);
+IF @err = 0 AND @st8 = 'COMPLETED' AND @ft8 IS NOT NULL
+BEGIN PRINT N'  ✅ 【PASS】T25 四条都满足时允许完成，且 finish_time 自动补全'; SET @pass += 1; END
+ELSE BEGIN PRINT FORMATMESSAGE(N'  ❌ 【FAIL】T25 期望成功且 finish_time 非空，实际 err=%d, status=%s, finish=%s',
+           @err, ISNULL(@st8, N'(NULL)'), ISNULL(CONVERT(NVARCHAR(30), @ft8, 120), N'(NULL)')); SET @fail += 1; END;
+
+/* 清理 T21 ~ T25 造的单与流水 */
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
+DELETE FROM dbo.tbl_stock_ledger WHERE order_id IN (@oid1, @o4, @o5, @o6, @o7, @o8);
+UPDATE i
+   SET i.qty_on_hand = ISNULL((SELECT SUM(l.qty) FROM dbo.tbl_stock_ledger AS l
+                                WHERE l.ingredient_id = i.ingredient_id), 0)
+  FROM dbo.tbl_ingredient AS i
+ WHERE i.ingredient_id = 54;
+EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
+DELETE FROM dbo.tbl_order_detail WHERE order_id IN (@o4, @o5, @o6, @o7, @o8);
+DELETE FROM dbo.tbl_order_header WHERE order_id IN (@o4, @o5, @o6, @o7, @o8);
 
 /* 清理全部测试订单，确保零漂移 */
 DELETE FROM dbo.tbl_order_detail WHERE order_id IN (@oid1, @oid2, @oid3);
