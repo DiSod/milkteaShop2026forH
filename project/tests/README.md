@@ -36,6 +36,9 @@
 | [`01-migration-verification.sql`](01-migration-verification.sql) | 迁移专项正反例 | 针对核销有效区间 `ck_coupon_used_time_range` 与外键 `fk_coupon_template` 5 项测试 | 失败触发 `THROW 51000`，`sqlcmd -b` 退出码 1 |
 | [`01-migration-verification.md`](01-migration-verification.md) | 测试报告与记录 | 迁移测试输入输出、执行日志与全链路证据 | 文档归档 |
 | [`baseline/`](baseline/README.md) | 迁移基线对比 | 迁移前后明细（S1）、销售（S2）、库存（S3）无损比对 | 人工与快照比对（0 差异） |
+| [`mutation-check.ps1`](mutation-check.ps1) | 变异测试（负控） | 故意破坏 10 处（结构/行数/台账/权限/触发器/事务），验证套件真的会红 | 有盲区时 `exit 2`；每条变异后 `99-rebuild` 复原 |
+| [`02-manual-recalc.sql`](02-manual-recalc.sql) | 抽样手算复核 | 不用视图/不用应用 SQL，从明细正向构造金额，与库内与视图三方对撞 | 任一差额 ≠ 0 → `THROW 52001` |
+| [`02-manual-recalc.md`](02-manual-recalc.md) | 抽样手算记录 | 5 单分层抽样、逐行手算、逐日与区间三方对照，附本次发现的三处过期文档 | 文档归档 |
 
 ## 约定
 

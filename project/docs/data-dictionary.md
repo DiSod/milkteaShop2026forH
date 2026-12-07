@@ -979,12 +979,19 @@ PK      : purchase_order_detail_id
 
 | 视图 | 口径 | 实测合计 | 与主口径的关系 |
 |---|---|---|---|
-| `vw_daily_business_summary.net_revenue` | `SUM(amount_paid)`，**无 WHERE** | 24,208.00 | = 主口径 23,762.00 **+ 退款 446.00**，**不可直接当收入** |
-| `vw_member_consumption_profile` | 带 `order_status = 'COMPLETED'` | — | 走 B 口径，与主口径也不一致 |
+| `vw_daily_business_summary.net_revenue` | 各金额列均带 `pay_status = 'SUCCESS' AND order_status <> 'CANCELLED'` | **23,762.00** | **等于 D 口径**，可直接当收入 |
+| `vw_member_consumption_profile` | 带 `order_status = 'COMPLETED'` | — | 走 B 口径，与主口径不一致 |
 
-两者都在 [`../sql/07-view/view.sql`](../sql/07-view/view.sql)（分别约 L169 / L227），**本轮未改视图**，只统一文档口径。
-`regression.sql` 应断言 `视图合计 = 销售额 + 退款额`（`24,208.00 = 23,762.00 + 446.00`）——
-断言的是**已知偏差**，谁把视图改坏了就立刻失败。
+> ⚠️ **本节曾在第 6—8 周写错，第 14 周修正。** 当时视图确实是"`SUM(amount_paid)` 无 WHERE"，
+> §5.4 据此写了"视图 = 24,208.00 = 主口径 + 退款 446.00"。第 9 周提交 `7a9c8f5`
+> （"修复经营日报视图 `vw_daily_business_summary` 的 D 口径过滤与刷卡渠道统计"）把视图
+> 改成按 D 口径过滤，**但文档没有跟着改**；`regression.sql` 的 TC-18 一直是按新口径断言的
+> （`净实收 23,762.00 / 2,579 杯 / 刷卡 507.00`），所以测试是绿的、文档是错的。
+> 第 14 周做抽样手算时三方对撞（构造口径 / 实付口径 / 视图口径）才把它照出来。
+
+一个仍然成立的细节：`total_orders` 用 `COUNT(h.order_id)`，**统计全部接单（1,963，含 37 张取消单）**，
+而营收类列只统计 D 口径（1,926 单）——同一行里分子分母口径不同，看报表时要分清
+"接单流量"与"有效销售"。
 
 ### 5.5 其他指标的取数口径
 
