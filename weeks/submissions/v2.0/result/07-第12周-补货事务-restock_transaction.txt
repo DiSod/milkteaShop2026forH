@@ -1,7 +1,7 @@
 ﻿证据：第12周 补货事务 restock_transaction
 周次：第 12 周
 命令：sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\restock_transaction.sql
-时间：2026-12-08 20:24:40
+时间：2026-12-08 21:10:12
 退出码：0
 
 ========================================================================
