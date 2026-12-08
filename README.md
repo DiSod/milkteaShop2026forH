@@ -187,11 +187,12 @@ flowchart TD
 | **ER 图与实体↔表映射** | [`project/docs/er-diagram.md`](project/docs/er-diagram.md)（18 实体 / 31 联系） |
 | **业务规则 A1—A15 与实现层对照** | [`project/docs/business-rules.md`](project/docs/business-rules.md) |
 | **范式判定与七段迁移** | [`project/docs/normalization.md`](project/docs/normalization.md) |
+| **现在到哪了、还差什么（协同说明）** | [`COLLABORATION.md`](COLLABORATION.md) ← 开工前先看这个 |
 | **怎么用这个系统（操作手册）** | [`project/docs/manual.md`](project/docs/manual.md) ← 新同学先看这个 |
 | **应用分层与启动** | [`project/app/README.md`](project/app/README.md) |
 | **v1.0 阶段报告** | [`weeks/submissions/v1.0/report.md`](weeks/submissions/v1.0/report.md) |
 | **v1.0 结果证据（37 图 + 20 原始输出）** | [`weeks/submissions/v1.0/result/README.md`](weeks/submissions/v1.0/result/README.md) |
-| 与搭档的技术裁决记录 | [`harness/issues/`](harness/issues/README.md)（15 条已闭环） |
+| 与搭档的技术裁决记录 | [`harness/issues/`](harness/issues/README.md)（27 条：24 已闭环 / 1 在途 / 2 存档） |
 | 怎么协作、怎么提交 | [`harness/README.md`](harness/README.md) |
 
 ## 仓库

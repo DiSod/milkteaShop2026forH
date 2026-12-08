@@ -44,7 +44,7 @@
 | [**024**](024-week10-integration.md) | ⭐ **第 10 周任务⑥「整合」**：五处应用侧统计/折扣改调库内对象（`usp_daily_report` / `fn_sales_summary` / `fn_replenish_qty` / `usp_stock_adjust` / `fn_discount_amount`），新增 `09-programmability/grants.sql` 授 8 条程序对象权限；先对账后替换 | 功能落地 / 架构收口 | 核心工程 (DiSod) | 🟢 **已解决** | [`09-programmability/grants.sql`](../../project/sql/09-programmability/grants.sql) |
 | [**025**](025-v2.0-report-hezhlin5-handoff.md) | 📄 **v2.0 报告 hezhlin5 主责章节交接与统稿勘误提醒**：已补齐 `§2.3` 触发器 / `§2.4` 窗口 5–6 / `§2.6` 补货事务 / `§2.8` 第 13 周并发实测，提醒 4 处统稿小勘误，并预告开启 P-2 分支 | 交付协同 / 文档一致性 | 文档主编 (DiSod) | 🟢 **已解决** | [`weeks/submissions/v2.0/report.md`](../../weeks/submissions/v2.0/report.md) |
 | [**026**](026-p2-order-cancel-procedures.md) | ⭐ **P-2 下单与取消下沉存储过程**：新增 `usp_create_order` / `usp_cancel_order`（`EXECUTE AS OWNER` + 升序 `UPDLOCK` + 尊重手动停卖），应用层改走受限角色调用，断言追加至 `test-procedure.sql` | 架构落地 / 并发安全 | 核心工程 (hezhlin5) / DiSod 复核 | 🟡 **进行中** | [`09-programmability/procedure.sql`](../../project/sql/09-programmability/procedure.sql) |
-| [**027**](027-week10-12-detailed-gap-analysis.md) | ✅ **第 10—12 周「详细版」对照**：三处缺口（库存审计触发器 / 订单完成前校验 / 完成事务语义与两个文件名）**已全部补齐**，18 表未破 / `restock_transaction.sql` 两个文件名；含 3 项待拍板（是否破例加审计表 / 完成校验哪几条 / 是否改名） | 范围裁定 / 课程对照 | 核心工程 (DiSod) | 🟡 **进行中** | [`weeks/week13/README.md`](../../weeks/week13/README.md) |
+| [**027**](027-week10-12-detailed-gap-analysis.md) | ✅ **第 10—12 周「详细版」对照**：三处缺口（库存审计触发器 / 订单完成前校验 / 完成事务语义与两个文件名）**已全部补齐**，18 表未破 / `restock_transaction.sql` 两个文件名；含 3 项待拍板（是否破例加审计表 / 完成校验哪几条 / 是否改名） | 范围裁定 / 课程对照 | 核心工程 (DiSod) | 🟢 **已解决** | [`weeks/week13/README.md`](../../weeks/week13/README.md) |
 
 > **闭环进度**：🟢 已解决 **24** 条（001—015、018—025、027）· 🟡 进行中 **1** 条（026 —— 第 13 周交付物清单，v2.0 打包前核对）· 🔴 待处理 **0** 条· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
 >
