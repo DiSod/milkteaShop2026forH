@@ -1,0 +1,44 @@
+﻿干净克隆复现（clean-clone reproduction）
+运行时间：2026-12-08 09:31:07
+克隆来源：git@github.com:DiSod/milkteaShop2026forH.git（main，--depth 1）
+克隆目录：C:\Users\GRIFFINL\AppData\Local\Temp\milktea-repro-20261208-093107
+
+目的：只使用仓库里已提交的内容，在空目录里从零重建数据库并跑全部测试，
+      验证「结果不依赖本机的未入库文件（.env / 临时脚本 / 手工改动）」。
+
+== [1/4] git clone ==
+Cloning into 'C:\Users\GRIFFINL\AppData\Local\Temp\milktea-repro-20261208-093107'...
+clone exit=0
+
+== [2/4] 入库文件清点（确认没有 .env 之类未入库依赖） ==
+project/app/.env 是否存在：False（仓库中未提交，应用需能在无 .env 时启动）
+git ls-files 跟踪文件数：467
+
+== [3/4] 99-rebuild.sql（cwd = project\sql，只按仓库内容重建库） ==
+【过程】四个存储过程已创建/更新：usp_sales_report、usp_stock_adjust、usp_daily_report、usp_complete_order
+【重建】=== 09-programmability / 触发器（第 11 周）===
+已将数据库上下文更改为 "milktea_shop"。
+【触发器】5 个触发器已创建/更新：trg_stock_ledger_immutable、trg_points_ledger_immutable、trg_order_detail_spec_type_guard、trg_order_header_state_guard、trg_ingredient_qty_audit
+【重建】=== 09-programmability / 程序对象授权（第 10 周整合）===
+已将数据库上下文更改为 "milktea_shop"。
+【授权】程序对象授权条数：8（应为 8）
+【重建】完成 —— 数据库已从空库重建完毕（含 18 表、约束、索引、种子数据、6 视图、4 安全角色、第 6 周券表拆分、第 7 周登录凭据列与积分期初流水、时间序约束与单价精度对齐、第 9 周订单取消的流水类型与券核销约束、第 10 周三个函数与三个存储过程、程序对象授权、第 11 周五个触发器（含库存审计 trg_ingredient_qty_audit））；CHECK 共 49 条（第 9 周 +1）。
+表           字段          外键          CHECK       业务索引        业务视图        安全角色       
+----------- ----------- ----------- ----------- ----------- ----------- -----------
+         18         139          31          49          22           6           4
+
+rebuild exit=0
+
+== [3b/4] regression.sql ==
+【回归测试总览】总用例数: 22 | 通过数: 22 | 失败数: 0
+【回归测试结论】🎉 22 项自动化断言全绿通过！模式演进、数据完整性与基线语义 100% 保持！
+regression exit=0
+
+== [4/4] pytest（cwd = project\app，不导入任何本机配置） ==
+..............................................................           [100%]
+62 passed in 5.74s
+pytest exit=0
+
+== 结论 ==
+clone=0  rebuild=0  regression=0  pytest=0
+判定：✅ 只用仓库自带内容即可从零复现全部结果（不依赖任何未入库文件）

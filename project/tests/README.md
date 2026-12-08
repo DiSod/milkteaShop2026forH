@@ -133,5 +133,27 @@ python project\tests\audit-assertions.py
 | 库存统一入口 | `apply_movement` 后结存 +2.5、Σ流水 +2.5、A6 恒等；回滚后复原 | 只有真库能验"改结存与写流水同时发生" |
 | 订单完成事务 | `usp_complete_order` 主路径 → COMPLETED + `finish_time`；PENDING 单被 51543 拒 | 触发器与过程都在库里，mock 不到 |
 
-三条用例自己也被负控过：把期望值改坏后三条全部变红（见 `weeks/submissions/v2.0/result/`）。
+三条用例自己也被负控过：把期望值改坏后三条全部变红（见
+[`db-live-negative-control.txt`](../../weeks/submissions/v2.0/result/db-live-negative-control.txt)）。
+
+## 干净克隆复现：证明结果不依赖本机的临时文件
+
+以上所有结论都可能在一种情况下失真：它们是在**我的机器**上跑出来的，而我的机器上有
+未入库的 `.env`、临时脚本、手工改过的库。所以最后一道验证是「换一个空目录，只用
+仓库里提交的东西，从零再跑一遍」：
+
+```powershell
+git clone --depth 1 git@github.com:DiSod/milkteaShop2026forH.git $tmp
+cd $tmp\project\sql;    sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -i 99-rebuild.sql
+cd $tmp\project\tests;  sqlcmd -S '.\SQLEXPRESS' -E -C -d milktea_shop -b -f 65001 -i regression.sql
+cd $tmp\project\app;    python -X utf8 -m pytest -q
+```
+
+**最近一次结果**（2026-12-08）：`rebuild=0 / regression=0（22/22）/ pytest=0（62 passed）`，
+克隆目录里没有 `project/app/.env`（该文件被 `.gitignore` 排除，应用必须能在无 `.env` 时
+用默认配置启动）。原始输出：
+[`clean-clone-repro.txt`](../../weeks/submissions/v2.0/result/clean-clone-repro.txt)。
+
+> 这一条抓的是「在我这儿能跑」这类问题。它证明的是**仓库自足**，不证明代码正确——
+> 正确性由上面的回归、变异测试与直连库用例负责，两者不能互相替代。
 
