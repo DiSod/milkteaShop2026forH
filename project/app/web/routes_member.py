@@ -60,7 +60,7 @@ def place_order():
     coupon_raw = (request.form.get("coupon_id") or "").strip()
     coupon_id = int(coupon_raw) if coupon_raw.isdigit() else None
     result = ordering.place_order(
-        member["member_id"], _parse_items(request.form), coupon_id=coupon_id
+        member["member_id"], _parse_items(request.form), coupon_id=coupon_id, role="MEMBER"
     )
     log.info(
         "下单成功 member_id=%s order_no=%s coupon_id=%s",
@@ -95,7 +95,9 @@ def orders():
 def cancel_order(order_id):
     """会员自助取消 —— 只允许自己的、还没开始做的单。"""
     member = current_member()
-    result = ordering.cancel_order(order_id, member_id=member["member_id"])
+    result = ordering.cancel_order(
+        order_id, member_id=member["member_id"], role="MEMBER"
+    )
     log.info("订单取消 member_id=%s order_no=%s", member["member_id"], result["order_no"])
     flash(
         "订单 %s 已取消：回冲 %d 种原料%s%s"

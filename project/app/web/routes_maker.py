@@ -48,7 +48,7 @@ def advance(order_id: int):
 def cancel_order(order_id: int):
     """店员代取消 —— 散客单没有会员账号，只能由这里撤掉。"""
     staff = current_staff()
-    result = ordering.cancel_order(order_id)
+    result = ordering.cancel_order(order_id, role=staff["role"])
     log.info(
         "订单取消（店员） order_id=%s order_no=%s by=%s",
         order_id,

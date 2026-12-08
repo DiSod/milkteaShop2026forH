@@ -24,7 +24,7 @@
  *                              视图 / 函数 / 过程三方交叉对撞，改一处必红
  *   2,579 杯 / 507.00 元刷卡 —— 同上
  *   60 原料 / 5 计量单位 / 80 会员 / 5 员工 —— 种子数据规模
- *   83 / 29 条授权，3 函数 / 4 过程，49 CHECK / 31 FK，5 触发器 —— 结构规模
+ *   85 / 31 条授权，3 函数 / 6 过程，49 CHECK / 31 FK，5 触发器 —— 结构规模
  * 新增绝对值前先问：能不能写成两个对象互相对撞？能，就不要写第二个魔数。
  * ============================================================ */
 
@@ -498,10 +498,10 @@ BEGIN CATCH
     THROW;
 END CATCH;
 
-IF @perm_mgr = 83 AND @obj_mgr = 29
-   AND @perm_cash = 21 AND @obj_cash = 14
+IF @perm_mgr = 85 AND @obj_mgr = 31
+   AND @perm_cash = 23 AND @obj_cash = 16
    AND @perm_stock = 12 AND @obj_stock = 8
-   AND @perm_maker = 9 AND @obj_maker = 8
+   AND @perm_maker = 10 AND @obj_maker = 9
    AND @schema_grants = 0
    AND ISNULL(@deny_maker_member, 1) = 0
    AND ISNULL(@deny_cashier_product, 1) = 0
@@ -509,7 +509,7 @@ IF @perm_mgr = 83 AND @obj_mgr = 29
    AND ISNULL(@deny_stocker_order, 1) = 0
    AND ISNULL(@allow_manager_product, 0) = 1
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 83/29、收银 21/14、库管 12/8、制作 9/8；架构级授权 0；4 组越权均被拒、店长改商品为允许）。');
+    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 85/31、收银 23/16、库管 12/8、制作 10/9；架构级授权 0；4 组越权均被拒、店长改商品为允许）。');
     SET @pass_count = @pass_count + 1;
 END
 ELSE
