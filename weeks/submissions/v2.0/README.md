@@ -12,9 +12,9 @@
 | 1 | 提交说明 | 本文件 | ✅ |
 | 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 4 过程 + 5 触发器 + `grants.sql` + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
 | 3 | 运行结果 | `result/`（8 份原始输出：五套断言、两段事务、整合对账、并发三份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
-| 4 | 阶段报告 | [`report.md`](report.md) | 🟡 主体已成，仍有 18 处 TODO |
-| 5 | AI 使用记录 | `ai-log.md` | ⬜ 待写 |
-| 6 | 组内分工 | `contributions.md` | ⬜ 待写（继承 v1.0，补第 10—13 周） |
+| 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（18 处 TODO 全部填实） |
+| 5 | AI 使用记录 | [`ai-log.md`](ai-log.md) | ✅ 14 条记录 / 8 个纠错案例 |
+| 6 | 组内分工 | [`contributions.md`](contributions.md) | 🟡 DiSod 已定稿；hezhlin5 部分待确认 |
 
 ## 二、与 v1.0 比，多了什么
 
@@ -87,8 +87,7 @@ weeks/submissions/v2.0/
 
 ## 六、这一版还没做（如实登记）
 
-1. **`ai-log.md` 与 `contributions.md` 未写**（`contributions.md` 需 hezhlin5 确认第 10—13 周分工）。
-2. **`report.md` 还有 18 处 TODO**（§2 逐对象细节、§3 验证矩阵、§4 八个坑的完整复述）。
+1. **`contributions.md` 的 hezhlin5 部分待本人确认**（当前是按提交记录整理的观察稿，见其 §4）。
 3. **docx 与打包未做**：v1.0 有 `docx/` 四份与 zip，v2.0 尚未生成。
 4. **P-2 下单与取消下沉未合**：在分支 `feat/week13-p2-order-procedures` 上开发（ISSUE-026），
    `main` 上 `ordering.py` 仍走应用层事务；合入后才会调 `usp_create_order` / `usp_cancel_order`。
