@@ -9,7 +9,7 @@
 
 | # | 交付物 | 落点 | 状态 |
 |---|---|---|---|
-| 1 | 提交说明 | 本文件 | ✅ |
+| 1 | 提交说明 | [`提交说明.md`](提交说明.md)（包入口）+ 本文件（完整版） | ✅ |
 | 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 4 过程 + 5 触发器 + `grants.sql` + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
 | 3 | 运行结果 | `result/`（8 份原始输出：五套断言、两段事务、整合对账、并发三份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
 | 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（18 处 TODO 全部填实） |
@@ -74,7 +74,8 @@ cd project\app; python -m pytest -q
 
 ```
 weeks/submissions/v2.0/
-├── README.md            ← 本文件
+├── 提交说明.md          ← 提交包入口（导航 + 复算命令）
+├── README.md            ← 本文件（完整版交付说明）
 ├── report.md            ← 阶段报告
 ├── ai-log.md            ← AI 使用记录
 ├── contributions.md     ← 组内分工
@@ -90,7 +91,7 @@ weeks/submissions/v2.0/
 
 | 包内 | 内容 |
 |---|---|
-| 顶层 | 四份 md（README / report / ai-log / contributions） |
+| 顶层 | 五份 md（提交说明 / README / report / ai-log / contributions） |
 | `result/` | 全部运行结果证据 |
 | `code/sql/` | 整库脚本快照 `00-bootstrap` → `11-migration` + `99-rebuild.sql` |
 | `code/tests/` | `regression.sql`、`mutation-check.ps1`、断言审计 |
