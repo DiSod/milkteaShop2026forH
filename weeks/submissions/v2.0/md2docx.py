@@ -12,6 +12,7 @@
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -22,7 +23,7 @@ from docx.shared import Cm, Pt, RGBColor
 BASE = pathlib.Path("weeks/submissions/v2.0")
 OUT = BASE / "docx"
 PANDOC = r"D:\PROGARMMING\python-anaconda\Scripts\pandoc.exe"
-WORK = pathlib.Path("harness/logs")
+WORK = pathlib.Path(tempfile.mkdtemp(prefix="md2docx-"))  # 中间件不进仓库
 
 FILES = [
     ("report.md", "阶段报告-v2.0.docx"),
