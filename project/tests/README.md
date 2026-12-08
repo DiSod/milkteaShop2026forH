@@ -106,7 +106,7 @@ python project\tests\audit-assertions.py
 | `test-trigger.sql` | 49 | 0 |
 | `test-window.sql` | 29 | 2（1 有效 / 1 误报） |
 | `test-recursive.sql` | 22 | 1（误报） |
-| pytest 10 个文件 | 236 | 8（均误报） |
+| pytest 9 个文件 | 236 | 8（均误报） |
 | **合计** | **421** | **14，人工判定后 0 条恒真** |
 
 **审计结论**：没有一条恒真断言；机器标记的 14 条全是误报（逐条理由见
