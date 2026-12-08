@@ -1,7 +1,7 @@
 ﻿证据：第10周 整合对账 recon-integration
 周次：第 10 周
 命令：sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\recon-integration.sql
-时间：2026-12-08 21:10:12
+时间：2026-12-08 22:26:13
 退出码：0
 
 ========================================================================

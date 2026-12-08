@@ -41,6 +41,8 @@
 | [`02-manual-recalc.md`](02-manual-recalc.md) | 抽样手算记录 | 5 单分层抽样、逐行手算、逐日与区间三方对照，附本次发现的三处过期文档 | 文档归档 |
 | [`audit-assertions.py`](audit-assertions.py) | 断言审计（机器扫描） | 抽取 421 个断言点按形状分类，标出恒真嫌疑 | 只产出报告，不阻断；结论交人工 |
 | [`assertion-audit.md`](assertion-audit.md) | 断言审计报告 | 机器汇总表 + 14 条标记的人工逐条判定（全部误报） | 文档归档 |
+| [`env-baseline.sql`](env-baseline.sql) | 第 13 周环境基线取证 | 实例/版本、排序规则、`RCSI` 与快照隔离、兼容级别、本会话隔离级别、对象计数 | 只读；由 `capture.ps1` 第 11 步调用 |
+| [`object-calls.sql`](object-calls.sql) | 第 13 周对象调用取证 | 3 函数 + 4 过程的正常与异常入参、触发器单行/多行/豁免三场景，全部包事务回滚 | 异常错误码逐条打印；由 `capture.ps1` 第 12 步调用 |
 
 ## 约定
 

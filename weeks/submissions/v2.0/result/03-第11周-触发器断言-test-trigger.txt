@@ -1,7 +1,7 @@
 ﻿证据：第11周 触发器断言 test-trigger
 周次：第 11 周
 命令：sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\09-programmability\test-trigger.sql
-时间：2026-12-08 21:10:08
+时间：2026-12-08 22:26:09
 退出码：0
 
 ========================================================================

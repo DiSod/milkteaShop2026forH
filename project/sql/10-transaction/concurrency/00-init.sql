@@ -18,7 +18,18 @@ SELECT  @@SERVERNAME                        AS 实例,
         CAST(SERVERPROPERTY('Edition')        AS VARCHAR(60)) AS 版本类型,
         (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = DB_NAME()) AS RCSI,
         (SELECT snapshot_isolation_state_desc FROM sys.databases WHERE name = DB_NAME()) AS 快照隔离,
-        @@SPID                              AS 本会话SPID;
+        @@SPID                              AS 本会话SPID,
+        /* 真实隔离级别只能从 sys.dm_exec_sessions 读；
+           SESSIONPROPERTY('transaction_isolation') 不是受支持的属性，恒为 NULL */
+        s.transaction_isolation_level       AS 本会话隔离级别代码,
+        CASE s.transaction_isolation_level
+             WHEN 2 THEN 'READ COMMITTED'
+             WHEN 4 THEN 'SERIALIZABLE'
+             WHEN 5 THEN 'SNAPSHOT'
+             ELSE '其他'
+        END                                 AS 本会话隔离级别
+FROM    sys.dm_exec_sessions AS s
+WHERE   s.session_id = @@SPID;
 
 /* ---- 2. P、Q 结存设成 10 / 8：用调整流水把 Σ流水 顶到目标值，A6 始终成立 ---- */
 DECLARE @P INT = (SELECT ingredient_id FROM tbl_ingredient WHERE ingredient_code = 'I019');

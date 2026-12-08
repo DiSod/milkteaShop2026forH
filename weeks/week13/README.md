@@ -7,7 +7,7 @@
 
 | # | 课程任务 | 手工脚本（`project/sql/10-transaction/concurrency/`） | 自动化 | 证据 |
 |---|---|---|---|---|
-| ① | 独立会话与实验基线（`@@SPID`、版本、隔离级别、RCSI、P=10 / Q=8） | `00-init.sql` | 脚本首段打印 | 控制台输出 |
+| ① | 独立会话与实验基线（`@@SPID`、版本、隔离级别、RCSI、P=10 / Q=8） | `00-init.sql`；独立取证见 `project/tests/env-baseline.sql` | 脚本首段打印 | 控制台输出 / `result/11-第13周-环境基线-env-baseline.txt` |
 | ② | 同一库存的写入等待：提交 → P=13；回滚 → P=15 | `exp1-a1` → `exp1-b1` → `exp1-a2-commit` / `exp1-a2-rollback` → `exp1-b2-finish` | `run-concurrency-extra.py` Exp1 | `result/concurrency-extra-experiments.txt` |
 | ③ | 脏读 vs 已提交读（含 RCSI 与 `READCOMMITTEDLOCK` 说明） | `exp2-a1` → `exp2-b1-read-uncommitted` / `exp2-b2-read-committed` → `exp2-a2-rollback` | `run-concurrency-experiments.py` Exp1A | `result/concurrency-experiments.txt` |
 | ④ | 不可重复读 vs 可重复读 | `exp3-a1-read1-rc` → `exp3-b1-restock-commit` → `exp3-a2-read2-rc`；`exp3-a1-read1-rr` → `exp3-b1-restock-wait` → `exp3-a2-read2-rr` | Exp1B | 同上 |

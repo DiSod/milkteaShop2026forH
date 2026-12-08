@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 1 | 提交说明 | [`提交说明.md`](提交说明.md)（包入口）+ 本文件（完整版） | ✅ |
 | 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 4 过程 + 5 触发器 + `grants.sql` + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
-| 3 | 运行结果 | `result/`（8 份原始输出：五套断言、两段事务、整合对账、并发三份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
+| 3 | 运行结果 | `result/`（21 份：13 组自动采证——重建基线、五套断言、两段事务、整合对账、22 项回归、pytest、环境基线、对象调用取证；8 份手工证据——并发四份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
 | 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（18 处 TODO 全部填实） |
 | 5 | AI 使用记录 | [`ai-log.md`](ai-log.md) | ✅ 14 条记录 / 8 个纠错案例 |
 | 6 | 组内分工 | [`contributions.md`](contributions.md) | 🟡 DiSod 已定稿；hezhlin5 部分待确认 |
@@ -80,7 +80,7 @@ weeks/submissions/v2.0/
 ├── ai-log.md            ← AI 使用记录
 ├── contributions.md     ← 组内分工
 ├── capture.ps1          ← 一键采证（重跑全部套件，写 result/）
-├── result/              ← 运行结果证据（19 份）
+├── result/              ← 运行结果证据（21 份）
 └── 第三阶段作业 胡博锐 何争霖.zip   ← 提交包
 ```
 

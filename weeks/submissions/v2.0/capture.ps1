@@ -43,6 +43,8 @@ $StepDefs = @(
     [pscustomobject]@{ Id = '08'; Name = '第10周 整合对账 recon-integration'; Kind = 'sql'; Path = '10-transaction\recon-integration.sql'; Week = '10' }
     [pscustomobject]@{ Id = '09'; Name = '全库回归 regression（22 项）'; Kind = 'sql'; Path = '..\tests\regression.sql'; Week = '全库' }
     [pscustomobject]@{ Id = '10'; Name = '应用层 pytest（62 条）'; Kind = 'pytest'; Path = ''; Week = '应用' }
+    [pscustomobject]@{ Id = '11'; Name = '第13周 环境基线 env-baseline'; Kind = 'sql'; Path = '..\tests\env-baseline.sql'; Week = '13' }
+    [pscustomobject]@{ Id = '12'; Name = '第13周 对象调用取证 object-calls'; Kind = 'sql'; Path = '..\tests\object-calls.sql'; Week = '13' }
 )
 
 if ($SkipRebuild) { $StepDefs = @($StepDefs | Where-Object { $_.Kind -ne 'rebuild' }) }
