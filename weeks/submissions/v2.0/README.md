@@ -79,29 +79,24 @@ weeks/submissions/v2.0/
 ├── ai-log.md            ← AI 使用记录
 ├── contributions.md     ← 组内分工
 ├── capture.ps1          ← 一键采证（重跑全部套件，写 result/）
-├── md2docx.py           ← Markdown → DOCX（pandoc + python-docx 后处理）
 ├── result/              ← 运行结果证据（19 份）
-├── docx/                ← 四份 DOCX
 └── 第三阶段作业 胡博锐 何争霖.zip   ← 提交包
 ```
 
-四份 DOCX（Word 统计）：阶段报告 **21 页**、提交说明 **5 页**、AI 使用记录 **10 页**、组内分工 **6 页**。
+作业**以 Markdown 交付**，不再生成 DOCX：四份文档就是上面四个 `.md`，在编辑器或 GitHub 上直接读；
+需要 Word/PDF 时用任意 Markdown 工具按需导出，仓库里不保留中间产物。
 
-提交包 `第三阶段作业 胡博锐 何争霖.zip`（104 项，0.58 MB）：
+提交包 `第三阶段作业 胡博锐 何争霖.zip`：
 
 | 包内 | 内容 |
 |---|---|
 | 顶层 | 四份 md（README / report / ai-log / contributions） |
-| `docx/` | 四份 docx |
 | `result/` | 全部运行结果证据 |
 | `code/sql/` | 整库脚本快照 `00-bootstrap` → `11-migration` + `99-rebuild.sql` |
 | `code/tests/` | `regression.sql`、`mutation-check.ps1`、断言审计 |
-| `code/scripts/` | `capture.ps1`、`md2docx.py` |
+| `code/scripts/` | `capture.ps1` |
 
-解压后进 `code\sql` 直接 `sqlcmd -i 99-rebuild.sql` 即可复挂；改过 md 就重跑 `python md2docx.py` 再重新打包。
-
-代码在 `project/sql/09-programmability/` 与 `project/sql/10-transaction/`，
-报告里引用的数字都能用第四节第 1—4 步重算。
+解压后进 `code\sql` 直接 `sqlcmd -i 99-rebuild.sql` 即可复挂；改过 md 直接重新打包即可，没有 DOCX 转换步骤。
 
 ## 六、这一版还没做（如实登记）
 
