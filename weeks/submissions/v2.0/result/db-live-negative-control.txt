@@ -1,0 +1,92 @@
+﻿# 直连库用例 · 负控记录（P1）
+# 做法：把 test_db_live.py 的期望值改坏三处，三条用例必须全部变红。
+# 变异 1：汇总·订单数期望 +1；变异 2：库存·结存期望 +9.9；变异 3：完成事务·期望状态 PENDING
+# 命令：python -m pytest tests/test_db_live_mut.py -q   （在 project/app 下）
+# 结论：3 failed —— 三条断言都真的能失败。
+#
+
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+__________________ test_sales_report_matches_independent_sql __________________
+
+    def test_sales_report_matches_independent_sql():
+        """过程算出来的区间汇总，必须等于测试里另写一套聚合的结果。"""
+        start, end = "2026-09-17", "2026-09-23"
+    
+        with db.open_session() as s:
+            row = report_dao.sales_report(s, start, end)
+            # 过程返回一行六列：开始 / 结束 / 订单数 / 销售数量 / 销售金额 / 会员单数 / 客单价
+            _, _, proc_orders, proc_cups, proc_amount = row[0][:5]
+    
+            # 另一套写法：直接从基表聚，刻意不复用过程的任何片段
+            ind = s.query_one(
+                """
+                SELECT COUNT(*),
+                       ISNULL(SUM(d.cup), 0),
+                       ISNULL(SUM(h.amount_paid), 0)
+                FROM tbl_order_header AS h
+                LEFT JOIN (
+                    SELECT order_id, SUM(qty) AS cup
+                    FROM tbl_order_detail GROUP BY order_id
+                ) AS d ON d.order_id = h.order_id
+                WHERE h.business_date BETWEEN ? AND ?
+                  AND h.pay_status = 'SUCCESS'
+                  AND h.order_status <> 'CANCELLED'
+                """,
+                (start, end),
+            )
+    
+>       assert proc_orders == ind[0] + 1, "订单数与独立聚合不一致"
+E       AssertionError: 订单数与独立聚合不一致
+E       assert 1926 == (1926 + 1)
+
+tests\test_db_live_mut.py:52: AssertionError
+_______________ test_apply_movement_writes_ledger_and_keeps_a6 ________________
+
+    def test_apply_movement_writes_ledger_and_keeps_a6():
+        """库存统一入口：改结存 + 写流水必须同时发生，A6 恒等；不提交则自动回滚。"""
+        ing = 1
+        with db.open_session() as s:
+            before_qty = float(s.query_one(
+                "SELECT qty_on_hand FROM tbl_ingredient WHERE ingredient_id = ?", (ing,))[0])
+            before_sum = float(s.query_one(
+                "SELECT ISNULL(SUM(qty), 0) FROM tbl_stock_ledger WHERE ingredient_id = ?", (ing,))[0])
+    
+            stock_dao.apply_movement(
+                s, ing, 2.5, "PURCHASE_IN", "MANUAL",
+                remark="test_db_live：直连库用例（不提交，退出即回滚）",
+            )
+    
+            after_qty = float(s.query_one(
+                "SELECT qty_on_hand FROM tbl_ingredient WHERE ingredient_id = ?", (ing,))[0])
+            after_sum = float(s.query_one(
+                "SELECT ISNULL(SUM(qty), 0) FROM tbl_stock_ledger WHERE ingredient_id = ?", (ing,))[0])
+    
+>           assert abs(after_qty - (before_qty + 9.9)) < 0.005, "结存没有按 delta 变化"
+E           AssertionError: 结存没有按 delta 变化
+E           assert 7.399999999999636 < 0.005
+E            +  where 7.399999999999636 = abs((4421.4 - (4418.9 + 9.9)))
+
+tests\test_db_live_mut.py:76: AssertionError
+__________________ test_complete_order_procedure_end_to_end ___________________
+
+    def test_complete_order_procedure_end_to_end():
+        """过程主路径真的完成订单；非 READY 的单被 51543 拒绝。"""
+        with db.open_session() as s:
+            oid = _make_order(s, "READY", "LIVE-TEST-READY")
+            s.execute("EXEC dbo.usp_complete_order @order_id = ?", (oid,))
+            row = s.query_one(
+                "SELECT order_status, finish_time FROM tbl_order_header WHERE order_id = ?", (oid,))
+>           assert row[0] == "PENDING", "过程没有把订单推到 COMPLETED"
+E           AssertionError: 过程没有把订单推到 COMPLETED
+E           assert 'COMPLETED' == 'PENDING'
+E             
+E             - PENDING
+E             + COMPLETED
+
+tests\test_db_live_mut.py:136: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_db_live_mut.py::test_sales_report_matches_independent_sql
+FAILED tests/test_db_live_mut.py::test_apply_movement_writes_ledger_and_keeps_a6
+FAILED tests/test_db_live_mut.py::test_complete_order_procedure_end_to_end - ...
+3 failed in 0.62s

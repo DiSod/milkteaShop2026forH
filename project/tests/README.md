@@ -39,6 +39,8 @@
 | [`mutation-check.ps1`](mutation-check.ps1) | 变异测试（负控） | 故意破坏 10 处（结构/行数/台账/权限/触发器/事务），验证套件真的会红 | 有盲区时 `exit 2`；每条变异后 `99-rebuild` 复原 |
 | [`02-manual-recalc.sql`](02-manual-recalc.sql) | 抽样手算复核 | 不用视图/不用应用 SQL，从明细正向构造金额，与库内与视图三方对撞 | 任一差额 ≠ 0 → `THROW 52001` |
 | [`02-manual-recalc.md`](02-manual-recalc.md) | 抽样手算记录 | 5 单分层抽样、逐行手算、逐日与区间三方对照，附本次发现的三处过期文档 | 文档归档 |
+| [`audit-assertions.py`](audit-assertions.py) | 断言审计（机器扫描） | 抽取 421 个断言点按形状分类，标出恒真嫌疑 | 只产出报告，不阻断；结论交人工 |
+| [`assertion-audit.md`](assertion-audit.md) | 断言审计报告 | 机器汇总表 + 14 条标记的人工逐条判定（全部误报） | 文档归档 |
 
 ## 约定
 
@@ -83,3 +85,52 @@ powershell -NoProfile -ExecutionPolicy Bypass -File project\tests\mutation-check
 
 > 判定口径：捕获 = 套件退出码非 0，或输出里出现 `失败数: N>0` / `❌` / `[FAIL]`。
 > 未被捕获会以 `exit 2` 结束，提醒补断言，而不是当成「通过」。
+
+## 断言审计：把「断言本身能不能失败」扫一遍
+
+变异测试证明的是「**抽样**的破坏会被抓」，断言审计回答的是「**整体**里有没有
+一开始就写空的断言」。脚本 [`audit-assertions.py`](audit-assertions.py) 把六个 SQL 套件
+与 10 个 pytest 文件的断言点全抽出来，按形状分类（对撞式 / 区间存在式 / 成员真值式），
+并标出恒真嫌疑（`1=1`、`@x=@x`、`COUNT(*)=COUNT(*)`、`>= 0`、只断言非空）。
+
+```powershell
+python project\tests\audit-assertions.py
+# → 写出 project/tests/assertion-audit.md（机器部分 + 保留人工复核段）
+```
+
+| 套件 | 断言点 | 恒真嫌疑 |
+| --- | ---: | ---: |
+| `regression.sql` | 33 | 2（均误报） |
+| `test-function.sql` | 23 | 1（可接受） |
+| `test-procedure.sql` | 29 | 0 |
+| `test-trigger.sql` | 49 | 0 |
+| `test-window.sql` | 29 | 2（1 有效 / 1 误报） |
+| `test-recursive.sql` | 22 | 1（误报） |
+| pytest 10 个文件 | 236 | 8（均误报） |
+| **合计** | **421** | **14，人工判定后 0 条恒真** |
+
+**审计结论**：没有一条恒真断言；机器标记的 14 条全是误报（逐条理由见
+[`assertion-audit.md`](assertion-audit.md) 的人工复核段）。误报率 100% 说明这类扫描器
+只能当过滤器，不能当结论——真正的证据仍然是变异测试。
+
+**审计顺手修掉 3 处真问题**（都在验证器自己身上）：
+
+1. `test_layering.py` 的 SQL 探测器正则末尾多了个 `\b`，导致 `SELECT *`（关键字后接
+   非单词字符）**永远匹配不上**，探测器一半失效；
+2. 新增 `test_detectors_actually_detect`：喂样本给三个探测器，必须都命中——没有这条，
+   扫描器写坏也会全绿（第 1 条就是这么潜伏下来的）；
+3. 新增动态导入扫描：`__import__('pyodbc')` / `importlib.import_module(...)` 原本能绕过检查。
+
+## 直连库用例：不 mock、不打 `test_client`
+
+[`project/app/tests/test_db_live.py`](../app/tests/test_db_live.py) 三条用例开真连接、
+跑真 SQL，且**全程不提交**（退出即回滚，跑完整库仍与基线一致）：
+
+| 用例 | 断言方式 | 为什么不能 mock |
+| --- | --- | --- |
+| 区间汇总 | 过程结果 vs 测试内**另写一套**聚合，双向对撞 | mock 掉 DAO 只能证明"调用形状对" |
+| 库存统一入口 | `apply_movement` 后结存 +2.5、Σ流水 +2.5、A6 恒等；回滚后复原 | 只有真库能验"改结存与写流水同时发生" |
+| 订单完成事务 | `usp_complete_order` 主路径 → COMPLETED + `finish_time`；PENDING 单被 51543 拒 | 触发器与过程都在库里，mock 不到 |
+
+三条用例自己也被负控过：把期望值改坏后三条全部变红（见 `weeks/submissions/v2.0/result/`）。
+
