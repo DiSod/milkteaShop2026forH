@@ -43,7 +43,7 @@
 ## 四、复现
 
 ```powershell
-# 1) 从零重建（约 21 秒）：18 表 + 139 字段 + 49 CHECK + 9 个可编程对象
+# 1) 从零重建（约 21 秒）：18 表 + 139 字段 + 31 外键 + 49 CHECK + 22 索引 / 6 视图 / 4 角色，外加 3 函数 + 4 过程 + 5 触发器
 cd project\sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i 99-rebuild.sql
 
@@ -70,17 +70,35 @@ cd project\app; python -m pytest -q
 `99-rebuild.sql` 里挂的是**对象**（`09-programmability/{function,procedure,trigger}.sql`）；
 `test-*.sql`、`window_query.sql`、`recursive_query.sql`、两段事务脚本、`recon-integration.sql` 都是**查询与断言**，不进重建，重建后直接跑。
 
-## 五、目录
+## 五、目录与提交包
 
 ```
 weeks/submissions/v2.0/
-├── README.md          ← 本文件
-├── report.md          ← 阶段报告
-├── capture.ps1        ← 一键采证（重跑全部套件，写 result/）
-├── result/            ← 运行结果证据
-├── ai-log.md          ← AI 使用记录
-└── contributions.md   ← 组内分工
+├── README.md            ← 本文件
+├── report.md            ← 阶段报告
+├── ai-log.md            ← AI 使用记录
+├── contributions.md     ← 组内分工
+├── capture.ps1          ← 一键采证（重跑全部套件，写 result/）
+├── md2docx.py           ← Markdown → DOCX（pandoc + python-docx 后处理）
+├── result/              ← 运行结果证据（19 份）
+├── docx/                ← 四份 DOCX
+└── 第三阶段作业 胡博锐 何争霖.zip   ← 提交包
 ```
+
+四份 DOCX（Word 统计）：阶段报告 **21 页**、提交说明 **5 页**、AI 使用记录 **10 页**、组内分工 **6 页**。
+
+提交包 `第三阶段作业 胡博锐 何争霖.zip`（104 项，0.58 MB）：
+
+| 包内 | 内容 |
+|---|---|
+| 顶层 | 四份 md（README / report / ai-log / contributions） |
+| `docx/` | 四份 docx |
+| `result/` | 全部运行结果证据 |
+| `code/sql/` | 整库脚本快照 `00-bootstrap` → `11-migration` + `99-rebuild.sql` |
+| `code/tests/` | `regression.sql`、`mutation-check.ps1`、断言审计 |
+| `code/scripts/` | `capture.ps1`、`md2docx.py` |
+
+解压后进 `code\sql` 直接 `sqlcmd -i 99-rebuild.sql` 即可复挂；改过 md 就重跑 `python md2docx.py` 再重新打包。
 
 代码在 `project/sql/09-programmability/` 与 `project/sql/10-transaction/`，
 报告里引用的数字都能用第四节第 1—4 步重算。
@@ -88,10 +106,9 @@ weeks/submissions/v2.0/
 ## 六、这一版还没做（如实登记）
 
 1. **`contributions.md` 的 hezhlin5 部分待本人确认**（当前是按提交记录整理的观察稿，见其 §4）。
-3. **docx 与打包未做**：v1.0 有 `docx/` 四份与 zip，v2.0 尚未生成。
-4. **P-2 下单与取消下沉未合**：在分支 `feat/week13-p2-order-procedures` 上开发（ISSUE-026），
+2. **P-2 下单与取消下沉未合**：在分支 `feat/week13-p2-order-procedures` 上开发（ISSUE-026），
    `main` 上 `ordering.py` 仍走应用层事务；合入后才会调 `usp_create_order` / `usp_cancel_order`。
-5. **收货仍在应用层**：语义与「调整结存」不同（要改采购明细、重算移动加权成本、置单 `ACCEPTED`），
+3. **收货仍在应用层**：语义与「调整结存」不同（要改采购明细、重算移动加权成本、置单 `ACCEPTED`），
    有意保留（见 ISSUE-024 §2）。
-6. **品类树的真实数据仍是平的**：`parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
+4. **品类树的真实数据仍是平的**：`parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
    不补数据是为了不改 18 表冻结线之外的数据语义。
