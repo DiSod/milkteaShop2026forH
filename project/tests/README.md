@@ -32,7 +32,7 @@
 
 | 文件 | 类型 | 用途 | 退出码机制 |
 |---|---|---|---|
-| [`regression.sql`](regression.sql) | 全库自动化回归入口 | 覆盖 18 表结构、券模板、销售额 D 口径、明细不变量、积分台账对账、登录凭据质量、可编程对象、触发器体系等 21 项硬断言 | 失败触发 `THROW 51000`，`sqlcmd -b` 退出码 1 |
+| [`regression.sql`](regression.sql) | 全库自动化回归入口 | 覆盖 18 表结构、券模板、销售额 D 口径、明细不变量、积分台账对账、登录凭据质量、可编程对象、触发器体系、跨对象口径一致性等 22 项硬断言 | 失败触发 `THROW 51000`，`sqlcmd -b` 退出码 1 |
 | [`01-migration-verification.sql`](01-migration-verification.sql) | 迁移专项正反例 | 针对核销有效区间 `ck_coupon_used_time_range` 与外键 `fk_coupon_template` 5 项测试 | 失败触发 `THROW 51000`，`sqlcmd -b` 退出码 1 |
 | [`01-migration-verification.md`](01-migration-verification.md) | 测试报告与记录 | 迁移测试输入输出、执行日志与全链路证据 | 文档归档 |
 | [`baseline/`](baseline/README.md) | 迁移基线对比 | 迁移前后明细（S1）、销售（S2）、库存（S3）无损比对 | 人工与快照比对（0 差异） |
@@ -75,8 +75,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File project\tests\mutation-check
 | M08 | 停用不可变触发器后改流水 | `regression.sql` | TC-21 `ledger_blocked=0` |
 | M09 | 库存统一入口加减写反 | `pytest` | 移动后结存方向错 |
 | M10 | 订单提交路径 `COMMIT` 改 `ROLLBACK` | `order_transaction.sql` | 脚本自检失败 |
+| M11 | `fn_sales_summary` 杯数 `+1`（函数口径漂移） | `regression.sql` | TC-22 基表 / 视图 / 函数 / 过程四处口径不一致 |
 
-**最近一次结果**：注入 10 处 / 被捕获 10 处 / 盲区 0 处（用时 178.6s，2026-12-08）。
+**最近一次结果**：注入 11 处 / 被捕获 11 处 / 盲区 0 处（用时 204.4s，2026-12-08）。
 原始输出：[`weeks/submissions/v2.0/result/mutation-check.txt`](../../weeks/submissions/v2.0/result/mutation-check.txt)
 
 **它确实抓到过东西**：第一次跑时 M02 未被捕获 —— TC-02 当时只校验「两个标准模板存在」，

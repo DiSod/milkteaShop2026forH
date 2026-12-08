@@ -245,6 +245,40 @@ UPDATE dbo.tbl_stock_ledger SET remark = N'mutation' WHERE ledger_id = @lid;
         New  = "    ROLLBACK TRANSACTION;`n    PRINT CONCAT(N'  [MUTATION-ROLLBACK] 订单 '"
         Expect = '脚本自检失败（数据未回滚）'
     }
+    [pscustomobject]@{
+        Id = 'M11'; Desc = '函数口径漂移：fn_sales_summary 杯数 +1（跨对象一致性）'
+        Kind = 'sql'; Target = 'project\tests\regression.sql'
+        Apply = @"
+GO
+CREATE OR ALTER FUNCTION dbo.fn_sales_summary
+(
+    @start_date DATE,
+    @end_date   DATE
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    SELECT  d.product_id                        AS product_id,
+            p.product_name                      AS product_name,
+            SUM(d.qty) + 1                      AS qty,
+            CAST(SUM(d.subtotal) AS DECIMAL(12,2)) AS amount,
+            COUNT(DISTINCT h.order_id)          AS order_count
+    FROM    dbo.tbl_order_detail AS d
+    JOIN    dbo.tbl_order_header AS h ON h.order_id  = d.order_id
+    JOIN    dbo.tbl_product      AS p ON p.product_id = d.product_id
+    WHERE   @start_date IS NOT NULL
+      AND   @end_date   IS NOT NULL
+      AND   @start_date <= @end_date
+      AND   h.pay_status   = 'SUCCESS'
+      AND   h.order_status <> 'CANCELLED'
+      AND   h.business_date >= @start_date
+      AND   h.business_date <= @end_date
+    GROUP BY d.product_id, p.product_name
+);
+"@
+        Expect = 'TC-22 基表 / 视图 / 函数 / 过程四处口径不一致'
+    }
 )
 
 if ($Only) {
@@ -339,7 +373,7 @@ if (-not $SkipBaseline) {
     if ($final.Caught) {
         Write-Host '        收尾不绿，说明有变异没还原干净，请检查！' -ForegroundColor Red
     } else {
-        Write-Host '        收尾 OK：21/21 全绿，库已复原' -ForegroundColor Green
+        Write-Host '        收尾 OK：回归全绿，库已复原' -ForegroundColor Green
     }
 }
 

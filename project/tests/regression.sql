@@ -15,6 +15,17 @@
  *
  *   若所有断言通过：退出码 0，打印成功摘要；
  *   若任意断言失败：抛出 THROW 51000，sqlcmd -b 捕获后立即返回非零退出码（Non-zero Exit Code），机器可判定！
+ *
+ * 【基线锚点登记（P2：绝对值只保留单点，其余靠不变量交叉约束）】
+ *   18 表            —— project/sql/00-bootstrap/create-tables.sql
+ *   2 券模板         —— project/sql/11-migration/migration-01
+ *   24 种子券        —— 同上（valid_from < 2026-10-01 的种子区间）
+ *   1,926 单 / 23,762.00 元 —— v2.0 报告 §2.2 销售额 D 口径；TC-22 负责与
+ *                              视图 / 函数 / 过程三方交叉对撞，改一处必红
+ *   2,579 杯 / 507.00 元刷卡 —— 同上
+ *   60 原料 / 5 计量单位 / 80 会员 / 5 员工 —— 种子数据规模
+ *   83 / 29 条授权，3 函数 / 4 过程，49 CHECK / 31 FK，5 触发器 —— 结构规模
+ * 新增绝对值前先问：能不能写成两个对象互相对撞？能，就不要写第二个魔数。
  * ============================================================ */
 
 USE milktea_shop;
@@ -32,7 +43,7 @@ GO
 
 DECLARE @pass_count INT = 0;
 DECLARE @fail_count INT = 0;
-DECLARE @total_tests INT = 21;
+DECLARE @total_tests INT = 22;
 
 -- 测试辅助变量
 DECLARE @test_member_id INT;
@@ -749,6 +760,80 @@ ELSE
 BEGIN
     PRINT FORMATMESSAGE(N'  --> ❌ 【FAIL】触发器异常！启用数=%d/5, ledger_blocked=%d, state_blocked=%d',
         @trg_cnt, @tc21_ledger_blocked, @tc21_state_blocked);
+    SET @fail_count = @fail_count + 1;
+END;
+
+/* ------------------------------------------------------------
+ * TC-22 跨对象口径一致性（不变量）：四处独立实现必须互相对齐
+ *
+ *   ① 基表        tbl_order_header 直接聚合（TC-10 已算）
+ *   ② 视图        vw_daily_business_summary 求和
+ *   ③ 表值函数    dbo.fn_sales_summary（明细侧，Σsubtotal）
+ *   ④ 存储过程    dbo.usp_sales_report
+ *
+ * 设计意图：绝对值锚点只在 TC-10 出现一次；本用例负责让"改错其中一处"
+ * 无法通过 —— 少一个魔数，多一层互相牵制。
+ * 第三条等式是真正的业务不变量：Σ明细原价 − Σ折扣 = Σ实收（A3 的抽样版）。
+ * ------------------------------------------------------------ */
+PRINT N'【TC-22】跨对象口径一致性：基表 / 视图 / 函数 / 过程四处互相对撞 ...';
+DECLARE @x_start DATE, @x_end DATE;
+DECLARE @x_a_cups INT, @x_disc DECIMAL(12,2);
+DECLARE @x_b_amt DECIMAL(12,2), @x_b_cups INT;
+DECLARE @x_c_amt DECIMAL(12,2), @x_c_cups INT;
+DECLARE @x_p_orders INT, @x_p_cups INT, @x_p_amt DECIMAL(12,2);
+
+SELECT @x_start = MIN(business_date), @x_end = MAX(business_date)
+FROM tbl_order_header WHERE business_date < @baseline_cutoff;
+
+SELECT @x_a_cups = ISNULL(SUM(d.qty), 0),
+       @x_disc   = (
+           SELECT ISNULL(SUM(discount_amount), 0) FROM tbl_order_header
+           WHERE pay_status = 'SUCCESS' AND order_status <> 'CANCELLED'
+             AND business_date < @baseline_cutoff)
+FROM tbl_order_detail AS d
+JOIN tbl_order_header AS h ON h.order_id = d.order_id
+WHERE h.pay_status = 'SUCCESS' AND h.order_status <> 'CANCELLED'
+  AND h.business_date < @baseline_cutoff;
+
+SELECT @x_b_amt = ISNULL(SUM(net_revenue), 0), @x_b_cups = ISNULL(SUM(total_cups), 0)
+FROM vw_daily_business_summary WHERE business_date < @baseline_cutoff;
+
+SELECT @x_c_amt = ISNULL(SUM(amount), 0), @x_c_cups = ISNULL(SUM(qty), 0)
+FROM dbo.fn_sales_summary(@x_start, @x_end);
+
+DECLARE @x_proc TABLE (
+    d1 DATE, d2 DATE, orders INT, cups INT,
+    amount DECIMAL(12,2), members INT, avg_amount DECIMAL(10,2)
+);
+INSERT INTO @x_proc EXEC dbo.usp_sales_report @x_start, @x_end;
+SELECT @x_p_orders = orders, @x_p_cups = cups, @x_p_amt = amount FROM @x_proc;
+
+PRINT FORMATMESSAGE(
+    N'      基表 %d 单/%s 元；视图 %s 元；函数 %s 元（Σ原价，折扣 %s）；过程 %d 单/%s 元',
+    @sales_orders, CAST(@sales_amt AS VARCHAR(20)), CAST(@x_b_amt AS VARCHAR(20)),
+    CAST(@x_c_amt AS VARCHAR(20)), CAST(@x_disc AS VARCHAR(20)),
+    @x_p_orders, CAST(@x_p_amt AS VARCHAR(20)));
+
+IF @sales_amt = @x_b_amt
+   AND @sales_amt = @x_p_amt
+   AND @sales_orders = @x_p_orders
+   AND @x_a_cups = @x_b_cups
+   AND @x_a_cups = @x_c_cups
+   AND @x_a_cups = @x_p_cups
+   AND @x_c_amt - @x_disc = @sales_amt
+   AND @x_disc > 0
+BEGIN
+    PRINT N'  --> ✅ 【PASS】四处口径完全对齐，且 Σ明细原价 − Σ折扣 = Σ实收 成立。';
+    SET @pass_count = @pass_count + 1;
+END
+ELSE
+BEGIN
+    PRINT FORMATMESSAGE(
+        N'  --> ❌ 【FAIL】口径不一致！基表 %s / 视图 %s / 过程 %s；杯数 %d/%d/%d/%d；Σ原价 %s − 折扣 %s ≠ %s',
+        CAST(@sales_amt AS VARCHAR(20)), CAST(@x_b_amt AS VARCHAR(20)),
+        CAST(@x_p_amt AS VARCHAR(20)), @x_a_cups, @x_b_cups, @x_c_cups, @x_p_cups,
+        CAST(@x_c_amt AS VARCHAR(20)), CAST(@x_disc AS VARCHAR(20)),
+        CAST(@sales_amt AS VARCHAR(20)));
     SET @fail_count = @fail_count + 1;
 END;
 
