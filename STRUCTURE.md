@@ -93,7 +93,7 @@ databaseExp/
 │  │  ├─ 06-query/                    #   多表连接查询
 │  │  ├─ 07-view/                     #   统计视图
 │  │  ├─ 08-security/                 #   角色与权限
-│  │  ├─ 09-programmability/          #   3 函数 + 3 过程 + 4 触发器 + grants.sql（8 条程序对象授权）
+│  │  ├─ 09-programmability/          #   3 函数 + 6 过程 + 5 触发器 + grants.sql（13 条程序对象授权）
 │  │  ├─ 10-transaction/              #   递归查询 / tx1—tx4 / 并发实验 / 整合对账
 │  │  ├─ 11-migration/                #   ⭐ 七段迁移脚本（接入 99-rebuild 保持单一真源，支持独立重放）
 │  │  └─ 99-rebuild.sql               #   一键重建入口

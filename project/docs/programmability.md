@@ -1,10 +1,12 @@
-# 第 10 周可编程对象：三个存储过程 + 三个函数
+# 可编程对象：六个存储过程 + 三个函数
 
-> 本文件记录第 10 周（《数据库编程与事务处理》第一周）在库内实现的五个对象：
-> 它们各管什么、为什么是过程而不是函数（或反过来）、以及 44 条正反例的实测结果。
+> 本文件记录库内可编程对象：各管什么、为什么是过程而不是函数（或反过来）。
+> **§1 的表是 v2.0 终态的九个对象；§2—§5 的逐个说明仍覆盖第 10 周落地的五个**，
+> 后四个（`usp_daily_report` / `usp_complete_order` / `usp_create_order` / `usp_cancel_order`）
+> 的说明见 `weeks/submissions/v2.0/report.md` §2.6 与 §2.10。
 > 全量用例在 `project/sql/09-programmability/test-function.sql` 与 `test-procedure.sql`，两个脚本失败即非零退出。
 
-## 1. 五个对象一览
+## 1. 九个对象一览
 
 | 对象 | 类型 | 签名 | 一句话职责 |
 |---|---|---|---|
@@ -13,6 +15,10 @@
 | `fn_sales_summary` | 内联表值函数 | `(@start_date DATE, @end_date DATE)` | 按商品汇总销量与销售额，可在 `SELECT` 里直接用 |
 | `fn_replenish_qty` | 标量函数 | `(@ingredient_id INT)` | 按当前结存 / 补货点 / 目标水位算建议补货量 |
 | `fn_discount_amount` | 标量函数 | `(@member_id INT, @amount DECIMAL(10,2), @coupon_id INT)` | 算这一单能减多少钱（券 / 满减 / 会员） |
+| `usp_daily_report` | 存储过程 | `(@start_date DATE, @end_date DATE)` | 按日汇总（9 列），口径与 `vw_daily_business_summary` 对齐 |
+| `usp_complete_order` | 存储过程 | `(@order_id INT, @result NVARCHAR(200) OUTPUT)` | 把 `READY` 单置 `COMPLETED`，含四条完成前校验（51541—51548） |
+| `usp_create_order` | 存储过程 | `(@member_id INT, @cashier_id INT, @coupon_id INT, @items_json NVARCHAR(MAX))` | P-2：解析明细 → 升序锁原料 → 扣料 / 用券 / 计积分 |
+| `usp_cancel_order` | 存储过程 | `(@order_id INT, @member_id INT = NULL)` | P-2：取消 `PENDING` 单，回冲库存、退券、扣回积分 |
 
 返回值：两个标量函数各返回一个数值（`DECIMAL(12,3)` / `DECIMAL(10,2)`），表值函数返回一张表。
 

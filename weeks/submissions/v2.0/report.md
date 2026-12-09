@@ -24,7 +24,7 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 | 并发与死锁实验 | 7 组 | `concurrency-guide.sql`、`concurrency/`（29 个分会话脚本）、3 个 Python 套件 |
 | 库内断言 | **118 条** | 五个 `test-*.sql`（22 + 26 + 25 + 30 + 15） |
 | 回归断言 | **22 项** | `project/tests/regression.sql` |
-| 应用层测试 | **62 条** | `project/app/tests/` |
+| 应用层测试 | **65 条** | `project/app/tests/` |
 
 规模没有膨胀：**还是 18 张表 / 139 字段 / 49 CHECK / 31 外键 / 22 索引 / 6 视图 / 4 角色**，
 第 10—13 周**一张表都没加**（ISSUE-021 §3 定的冻结线，ISSUE-027 决策 1 又确认了一次）。
@@ -34,7 +34,7 @@ v1.0 交完时，我们的库是「18 张表 + 4 个角色 + 一个能跑的应�
 | 结构规模 | `SQL_REBUILD_VERIFY()` | 18 表 / 139 字段 / 31 外键 / 49 CHECK / 22 索引 / 6 视图 / 4 角色 |
 | 全库回归 | `project/tests/regression.sql` | **22/22** |
 | 库内断言 | 五个 `test-*.sql` | **118/118** |
-| 应用层 | `pytest` | **62 passed** |
+| 应用层 | `pytest` | **65 passed** |
 | 负控 | `project/tests/mutation-check.ps1` | 注入 11 / 捕获 11 / 盲区 0 |
 
 # 1. 设计：什么留在应用层，什么搬进库
@@ -146,7 +146,7 @@ dbo.fn_discount_amount(NULL,  20.00, NULL)  -- 0.000  （不到门槛、非会�
 > 这里踩过一个坑：我一开始以为"55 元 + 5 元券"应该折 5，实际是 8 —— 满减 50 减 8 比 5 元券更优。
 > **实现对、测试错**（见 §4.4）。
 
-## 2.2 三个存储过程（第四个见 §2.6）
+## 2.2 六个存储过程（前三个本节，第四个见 §2.6，P-2 两个见 §2.10）
 
 `usp_sales_report` 只返回**一个**结果集（7 列：起止日期、订单数、销售数量、销售金额、会员单数、客单价）；
 `usp_stock_adjust` 六种拒绝（51411—51416）覆盖空参、非正数量、类型非法、原料不存在、结存不足与并发冲突；
@@ -155,7 +155,7 @@ dbo.fn_discount_amount(NULL,  20.00, NULL)  -- 0.000  （不到门槛、非会�
 三者共同的写法：空参/起止颠倒/超 366 天在**过程入口**先拦（函数里拦不了），
 写库的用 `SET XACT_ABORT ON` + `TRY/CATCH` + `UPDLOCK` 读结存。
 
-错误号实测见 `test-procedure.sql` 26 条输出（22 → 26，新增的 4 条给 `usp_complete_order`）。
+错误号实测见 `test-procedure.sql` **38** 条输出（22 → 26 补 `usp_complete_order`，26 → 38 补 P-2 两个过程）。
 
 ## 2.3 五个触发器
 
@@ -332,7 +332,7 @@ dbo.fn_discount_amount(NULL,  20.00, NULL)  -- 0.000  （不到门槛、非会�
 | ⑤ | `service/ordering.py` 手写取小 | `SELECT dbo.fn_discount_amount(?, ?, ?)` |
 
 **没有换的两处**：收货（过程是"调整结存"，收货要改采购明细、重算移动加权成本、置单为
-`ACCEPTED`，语义不同）；下单整体下沉（那是 ISSUE-021 的 P-2，另开一批）。
+`ACCEPTED`，语义不同）；下单与取消整体下沉（ISSUE-021 的 P-2）当时另开一批，已在 v2.0 收尾合入（见 §2.10）。
 
 新增 `09-programmability/grants.sql` 授 8 条程序对象权限 —— 应用是 `EXECUTE AS USER` 跑的，
 没授权就撞 229。**踩到一个真限制**：标量函数只能 `GRANT EXECUTE`，`SELECT` 会报
@@ -367,14 +367,14 @@ dbo.fn_discount_amount(NULL,  20.00, NULL)  -- 0.000  （不到门槛、非会�
 ## 2.9 环境基线与对象调用取证（第 13 周补证）
 
 课程第 13 周要求记录「SQL Server 版本、各会话隔离级别、`READ_COMMITTED_SNAPSHOT` 设置」，
-并要求结果目录里能看到四个过程、三个函数的正常与异常调用，以及触发器的单行 / 多行结果。
+并要求结果目录里能看到各个过程、函数的正常与异常调用，以及触发器的单行 / 多行结果。
 先前这些信息散在 `concurrency/00-init.sql` 的打印和各测试脚本里，没有独立取证；
 本阶段补两个脚本，纳入 `capture.ps1` 的第 11、12 步：
 
 | 脚本 | 取证内容 | 实测输出 |
 |---|---|---|
 | `project/tests/env-baseline.sql` | 实例与版本、数据库选项、本会话隔离级别、对象计数 | **SQL Server 2022 Express 16.0.1000.6**、排序规则 `Chinese_PRC_CI_AS`、**`RCSI=0`、快照隔离 `OFF`**、兼容级别 `160`、会话 **`READ COMMITTED`** |
-| `project/tests/object-calls.sql` | 3 个函数 + 4 个过程 + 触发器的正常与异常入参 | 见下 |
+| `project/tests/object-calls.sql` | 3 个函数 + 6 个过程 + 触发器的正常与异常入参 | 见下 |
 
 对象调用结果（`result/12-第13周-对象调用取证-object-calls.txt`）：
 
@@ -394,9 +394,32 @@ dbo.fn_discount_amount(NULL,  20.00, NULL)  -- 0.000  （不到门槛、非会�
    `sql_variant` 被 sqlcmd 按 8000 字符宽排版，读出来是一片空白。
 2. `RCSI=0` 是并发实验成立的前提：`READ COMMITTED` 下读要拿共享锁，所以 Exp 1A 的读会被未提交的写
    阻塞 `251ms`；若开了 RCSI，脏读实验的现象会完全不同。
-3. 升序加锁的改进目前只在实验脚本和 P-2 分支（`usp_create_order` 按 `ingredient_id` 升序 `UPDLOCK`）
-   里，**没有回灌**第 12 周的 `order_transaction.sql` 与应用层手动扣料 —— 这是有意的：等 P-2 合入后
-   由过程统一承担，避免两处各写一套顺序。
+3. 升序加锁已落在 P-2 的 `usp_create_order`（按 `ingredient_id` 升序 `UPDLOCK`，见 §2.10），
+   但**没有回灌**第 12 周的 `order_transaction.sql` 演示脚本（那里是单原料扣料，一套顺序够用），
+   避免同一件事写两遍。
+
+## 2.10 P-2：下单与取消下沉（第 13 周收尾合入）
+
+第 7 周登记的 P-2（下单与取消的写入跨越多张表，单个岗位角色权限不够）在 v2.0 收尾落地：
+`project/sql/09-programmability/procedure.sql` 补到第 5、6 个过程，应用层改成「只调用、不写 SQL」。
+
+| 过程 | 签名 | 关键写法 |
+|---|---|---|
+| `usp_create_order` | `(@member_id INT, @cashier_id INT, @coupon_id INT, @items_json NVARCHAR(MAX))` | `WITH EXECUTE AS OWNER`；解析 JSON 明细 → 锁 `tbl_order_header` → `tbl_coupon` → `tbl_ingredient`（**按 id 升序** `UPDLOCK`）→ `tbl_member`；返回单结果集（订单号 / 流水号 / 实付 / 积分 / 行数 / 折扣 / 券） |
+| `usp_cancel_order` | `(@order_id INT, @member_id INT = NULL)` | 同样的锁序，回冲库存（`ledger_type='CANCEL_BACK'`）、退券、扣回积分；返回回冲原料数 / 扣回积分 / 是否退券 |
+
+错误码（供应用层映射 HTTP 状态）：`51431` 明细为空或 JSON 非法、`51436` 散客单用会员券、
+`51441` 订单不存在、`51442` 非本人订单、`51448` 状态已变（非 `PENDING`）、`51449` 积分不足以扣回。
+
+三处配套改动：
+
+1. **授权**：三个岗位只拿 `EXECUTE`，不给表级写权限；`grants.sql` 的程序对象授权从 8 条增到 **13 条**。
+2. **应用层**：`service/ordering.py` 的 `place_order` / `cancel_order` 改为调用过程，不再自己拼扣料与回冲 SQL，
+   分层断言仍全绿。
+3. **回归**：`regression.sql` 的权限基线同步为店长 **85/31**、收银 **23/16**、库管 **12/8**、制作 **10/9**。
+
+验证：`test-procedure.sql` 26 → **38** 条（新增 12 条覆盖受限角色直调、缺货、停卖、券越权、重复取消、
+并发状态已变等），`pytest` 62 → **65** 条，`object-calls.sql` 的取证段从 8 段增到 **9 段**。
 
 # 3. 测试：这一阶段的「证明」长什么样
 
@@ -446,7 +469,7 @@ DAO 符号变异 / 事务改回滚 / 函数结果 +1），每条必须让某条�
 
 | 层 | 手段 | 命令 | 本期结果 |
 |---|---|---|---|
-| ① 静态 | 分层约束（`web` 不写 SQL / `service` 不碰 pyodbc / `dao` 唯一拼 SQL）+ 单元测试 | `pytest -q` | **62 passed** |
+| ① 静态 | 分层约束（`web` 不写 SQL / `service` 不碰 pyodbc / `dao` 唯一拼 SQL）+ 单元测试 | `pytest -q` | **65 passed** |
 | ② 库内 | 五个 `test-*.sql` 正反例 | `sqlcmd -b -i …` | **118/118** |
 | ③ 回归 | 结构 + 口径 + 权限 + 触发器 22 项 | `regression.sql` | **22/22** |
 | ④ 负控 | 故意破坏，断言必须变红 | `mutation-check.ps1` | **11/11 捕获，0 盲区** |
@@ -465,7 +488,7 @@ DAO 符号变异 / 事务改回滚 / 函数结果 +1），每条必须让某条�
 现象：想用 `INSERT INTO @t EXEC dbo.usp_sales_report …` 收结果，报**消息 213：列名或所提供值的数目与表定义不匹配**。
 根因：该过程当时同时返回汇总行与明细行，**SQL Server 不支持从多结果集过程里"取第一个"**。
 修法：`usp_sales_report` 只返回汇总（7 列），明细交给 `fn_sales_summary`（内联 TVF 可直接 `SELECT`）。
-证明：`test-procedure.sql` 的 26 条里有一条就是用 `INSERT … EXEC` 收这个单结果集的，22/22 → 26/26 全绿。
+证明：`test-procedure.sql` 里有用 `INSERT … EXEC` 收单结果集的用例，用例数从 22 一路涨到 38 条，全绿。
 
 ## 4.2 用例会「悄悄消失」——少一条反而全绿
 
@@ -536,14 +559,14 @@ DAO 符号变异 / 事务改回滚 / 函数结果 +1），每条必须让某条�
 | 12 | 递归查询 | 3 段（补零 / 断档 / 三级树） | `test-recursive.sql` 15/15 |
 | 12 | 事务脚本及提交/回滚 | `order_transaction.sql`、`restock_transaction.sql`（含完成事务） | 脚本自检 + 零漂移 |
 | 13 | 并发与死锁 | 7 组实验 + 29 个分会话脚本 + 死锁取证 | `result/concurrency-*.txt` |
-| 全期 | 测试与结论 | 118 条库内断言 + 22 项回归 + 11 条变异 + 62 条 pytest | `capture.ps1` 一条命令重跑 |
+| 全期 | 测试与结论 | 130 条库内断言 + 22 项回归 + 11 条变异 + 65 条 pytest | `capture.ps1` 一条命令重跑 |
 
 ## 5.2 还没做到的和下一步
 
 并发与死锁已完成（第 13 周，hezhlin5 主责，见 `result/concurrency-experiments.txt`）；
-环境基线与 8 个对象的正常 / 异常调用已单独取证（见 §2.9）；
-应用层五处已切到库内对象（见 §2.7），仍留在应用层的是**收货**与**下单整体下沉**（P-2，
-分支 `feat/week13-p2-order-procedures` 已实测全绿但未合）；
+环境基线与 9 段对象的正常 / 异常调用已单独取证（见 §2.9）；
+应用层五处已切到库内对象（见 §2.7），下单与取消也已下沉（P-2 于 2026-12-09 合入，见 §2.10），
+仍留在应用层的是**收货**（语义不同，见 ISSUE-024 §2）；
 品类树真实数据仍是平的，多级展示靠临时表演示。
 
 如实登记的已知边界另有 6 条，见 [`README.md`](README.md) 的「还没做」。

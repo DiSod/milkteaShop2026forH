@@ -42,7 +42,7 @@
 | [`audit-assertions.py`](audit-assertions.py) | 断言审计（机器扫描） | 抽取 421 个断言点按形状分类，标出恒真嫌疑 | 只产出报告，不阻断；结论交人工 |
 | [`assertion-audit.md`](assertion-audit.md) | 断言审计报告 | 机器汇总表 + 14 条标记的人工逐条判定（全部误报） | 文档归档 |
 | [`env-baseline.sql`](env-baseline.sql) | 第 13 周环境基线取证 | 实例/版本、排序规则、`RCSI` 与快照隔离、兼容级别、本会话隔离级别、对象计数 | 只读；由 `capture.ps1` 第 11 步调用 |
-| [`object-calls.sql`](object-calls.sql) | 第 13 周对象调用取证 | 3 函数 + 4 过程的正常与异常入参、触发器单行/多行/豁免三场景，全部包事务回滚 | 异常错误码逐条打印；由 `capture.ps1` 第 12 步调用 |
+| [`object-calls.sql`](object-calls.sql) | 第 13 周对象调用取证 | 3 函数 + 6 过程的正常与异常入参、触发器单行/多行/豁免三场景，全部包事务回滚 | 异常错误码逐条打印；由 `capture.ps1` 第 12 步调用 |
 
 ## 约定
 
@@ -151,7 +151,7 @@ cd $tmp\project\tests;  sqlcmd -S '.\SQLEXPRESS' -E -C -d milktea_shop -b -f 650
 cd $tmp\project\app;    python -X utf8 -m pytest -q
 ```
 
-**最近一次结果**（2026-12-08）：`rebuild=0 / regression=0（22/22）/ pytest=0（62 passed）`，
+**最近一次结果**（2026-12-09）：`rebuild=0 / regression=0（22/22）/ pytest=0（65 passed）`，
 克隆目录里没有 `project/app/.env`（该文件被 `.gitignore` 排除，应用必须能在无 `.env` 时
 用默认配置启动）。原始输出：
 [`clean-clone-repro.txt`](../../weeks/submissions/v2.0/result/clean-clone-repro.txt)。

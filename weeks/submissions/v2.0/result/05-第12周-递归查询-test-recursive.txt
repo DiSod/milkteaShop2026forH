@@ -1,7 +1,7 @@
 ﻿证据：第12周 递归查询 test-recursive
 周次：第 12 周
 命令：sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\test-recursive.sql
-时间：2026-12-08 22:26:11
+时间：2026-12-09 10:45:18
 退出码：0
 
 ========================================================================

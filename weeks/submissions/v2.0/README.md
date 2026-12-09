@@ -10,7 +10,7 @@
 | # | 交付物 | 落点 | 状态 |
 |---|---|---|---|
 | 1 | 提交说明 | [`提交说明.md`](提交说明.md)（包入口）+ 本文件（完整版） | ✅ |
-| 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 4 过程 + 5 触发器 + `grants.sql` + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
+| 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 6 过程 + 5 触发器 + `grants.sql` 13 条授权 + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
 | 3 | 运行结果 | `result/`（21 份：13 组自动采证——重建基线、五套断言、两段事务、整合对账、22 项回归、pytest、环境基线、对象调用取证；8 份手工证据——并发四份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
 | 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（18 处 TODO 全部填实） |
 | 5 | AI 使用记录 | [`ai-log.md`](ai-log.md) | ✅ 14 条记录 / 8 个纠错案例 |
@@ -27,7 +27,7 @@
 | 分析查询 | 0（只有 1 处 `ROW_NUMBER`） | **窗口 6 段 + 递归 3 段**（30 + 15 条断言） |
 | 业务事务脚本 | 0（事务在 Python 里） | **2 段 T-SQL**（`order_transaction.sql` 三部分含订单完成事务 / `restock_transaction.sql` 两段） |
 | 库内断言 | 16 项回归 | **22 项回归 + 118 条可编程对象断言** |
-| 应用层测试 | 46 条 | **62 条**（含 3 条不 mock 的直连库用例） |
+| 应用层测试 | 46 条 | **65 条**（含 P-2 直调过程的 3 条、不 mock 的直连库 3 条） |
 | 负控 | 无 | **变异测试 11 条**（注入 11 / 捕获 11 / 盲区 0）+ 断言审计 421 点 + 干净克隆复现 |
 
 ## 三、这一版立了什么不变量
@@ -43,7 +43,7 @@
 ## 四、复现
 
 ```powershell
-# 1) 从零重建（约 21 秒）：18 表 + 139 字段 + 31 外键 + 49 CHECK + 22 索引 / 6 视图 / 4 角色，外加 3 函数 + 4 过程 + 5 触发器
+# 1) 从零重建（约 21 秒）：18 表 + 139 字段 + 31 外键 + 49 CHECK + 22 索引 / 6 视图 / 4 角色，外加 3 函数 + 6 过程 + 5 触发器
 cd project\sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i 99-rebuild.sql
 
@@ -59,7 +59,7 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-trans
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\order_transaction.sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\restock_transaction.sql
 
-# 4) 回归（22 项）与应用层（62 条）
+# 4) 回归（22 项）与应用层（65 条）
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\tests\regression.sql
 cd project\app; python -m pytest -q
 ```
@@ -101,10 +101,10 @@ weeks/submissions/v2.0/
 
 ## 六、这一版还没做（如实登记）
 
-1. **`contributions.md` 的 hezhlin5 部分待本人确认**（当前是按提交记录整理的观察稿，见其 §4）。
-2. **P-2 下单与取消下沉未合**：在分支 `feat/week13-p2-order-procedures` 上开发（ISSUE-026），
-   `main` 上 `ordering.py` 仍走应用层事务；合入后才会调 `usp_create_order` / `usp_cancel_order`。
-3. **收货仍在应用层**：语义与「调整结存」不同（要改采购明细、重算移动加权成本、置单 `ACCEPTED`），
+> P-2（下单与取消下沉）已于 2026-12-09 合入 `main`（`68ebaf3`），`contributions.md` 也由
+> hezhlin5 本人确认（`e142bdf`），原先的头两条已从本清单移出。
+
+1. **收货仍在应用层**：语义与「调整结存」不同（要改采购明细、重算移动加权成本、置单 `ACCEPTED`），
    有意保留（见 ISSUE-024 §2）。
-4. **品类树的真实数据仍是平的**：`parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
+2. **品类树的真实数据仍是平的**：`parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
    不补数据是为了不改 18 表冻结线之外的数据语义。

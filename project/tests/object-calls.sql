@@ -2,9 +2,10 @@
  * 脚本：tests/object-calls.sql
  * 用途：第 10—11 周「可编程对象」逐个调用取证 —— 每个对象都给
  *       正常入参 + 异常入参，打印入参、返回值 / 结果集 / 错误号；
+ *       P-2 的下单 / 取消过程单独一段（需要造单，正常路径包事务回滚）。
  *       末尾演示触发器在「单行更新」与「多行更新」下的行为。
  * 依赖：00-bootstrap ~ 11-migration（全库就绪），建议先跑 99-rebuild
- * 阶段：第 13 周阶段整理（课程要求结果目录含「四个过程/函数对象的
+ * 阶段：第 13 周阶段整理（课程要求结果目录含「过程 / 函数对象的
  *       正常与异常调用结果」与「触发器的单行/多行结果」）
  * 幂等：是（异常用例只读；正常用例包在外层事务里，结束即回滚）
  * 用法：sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i tests\object-calls.sql
@@ -215,4 +216,88 @@ GO
 PRINT N'';
 PRINT N'=== 逐个调用取证结束：库已回滚到调用前状态 ===';
 PRINT N'';
-PRINT N'结论：8 个可编程对象的正常与异常调用已逐个取证，库已回滚。';
+/* ---------- 9. P-2 过程：下单 / 取消（第 13 周合入） ---------- */
+PRINT N'';
+PRINT N'[9] dbo.usp_create_order / dbo.usp_cancel_order（P-2；需要造单）';
+
+/* 异常用例放在事务外：两个过程都是 XACT_ABORT ON，在外层事务里抛错会让事务变
+   不可提交（3903），后面的正常用例就跑不完。这两个用例本身不写数据，独立跑更干净。 */
+PRINT N'  异常：items_json 不是合法 JSON → 应抛 51431';
+BEGIN TRY
+    EXEC dbo.usp_create_order @items_json = N'{bad}';
+    PRINT N'  ✗ 未抛出（与预期不符）';
+END TRY
+BEGIN CATCH
+    PRINT CONCAT(N'  ✅ 捕获 ', ERROR_NUMBER(), N'：', ERROR_MESSAGE());
+END CATCH;
+GO
+
+PRINT N'  异常：取消不存在的订单 → 应抛 51441';
+BEGIN TRY
+    EXEC dbo.usp_cancel_order @order_id = 99999999;
+    PRINT N'  ✗ 未抛出（与预期不符）';
+END TRY
+BEGIN CATCH
+    PRINT CONCAT(N'  ✅ 捕获 ', ERROR_NUMBER(), N'：', ERROR_MESSAGE());
+END CATCH;
+GO
+
+BEGIN TRANSACTION;
+
+DECLARE @p_member INT = 1;
+DECLARE @p_prod INT, @p_cup INT, @p_sugar INT, @p_ice INT;
+DECLARE @p_json NVARCHAR(MAX);
+DECLARE @p_res TABLE (
+    order_id      INT,
+    order_no      VARCHAR(30),
+    pickup_no     INT,
+    amount_paid   DECIMAL(10,2),
+    earned_points INT,
+    lines         INT,
+    discount      DECIMAL(10,2),
+    coupon_id     INT
+);
+DECLARE @p_new_oid INT, @p_paid DECIMAL(10,2), @p_earned INT;
+
+SELECT TOP (1)
+       @p_prod = v.product_id,
+       @p_cup  = v.cup_spec_id
+  FROM dbo.vw_product_stock_availability AS v
+ WHERE v.product_status         = 'ON_SALE'
+   AND v.is_ingredient_sold_out = 0
+   AND v.theor_makeable_cups   >= 5
+ ORDER BY v.product_id, v.cup_spec_id;
+
+SELECT TOP (1) @p_sugar = spec_option_id FROM dbo.tbl_spec_option WHERE spec_type = 'SUGAR' ORDER BY spec_option_id;
+SELECT TOP (1) @p_ice   = spec_option_id FROM dbo.tbl_spec_option WHERE spec_type = 'ICE'   ORDER BY spec_option_id;
+
+SET @p_json = N'[{"product_id":' + CAST(@p_prod AS NVARCHAR(10))
+            + N',"cup_spec_id":' + CAST(@p_cup AS NVARCHAR(10))
+            + N',"sugar_spec_id":' + CAST(@p_sugar AS NVARCHAR(10))
+            + N',"ice_spec_id":' + CAST(@p_ice AS NVARCHAR(10))
+            + N',"qty":2}]';
+
+PRINT N'  正常：会员单 2 杯（过程内扣料、写单、计积分）';
+INSERT INTO @p_res
+    EXEC dbo.usp_create_order
+         @member_id  = @p_member,
+         @cashier_id = NULL,
+         @coupon_id  = NULL,
+         @items_json = @p_json;
+SELECT TOP (1) @p_new_oid = order_id, @p_paid = amount_paid, @p_earned = earned_points FROM @p_res;
+SELECT N'下单' AS 场景, @p_new_oid AS 新订单号, @p_paid AS 实付金额,
+       @p_earned AS 获得积分, (SELECT COUNT(*) FROM @p_res) AS 结果行数;
+
+PRINT N'  正常：取消刚下的单（回冲库存 + 扣回积分）';
+EXEC dbo.usp_cancel_order @order_id = @p_new_oid, @member_id = @p_member;
+SELECT N'取消后' AS 场景, h.order_status AS 订单状态,
+       (SELECT COUNT(*) FROM dbo.tbl_stock_ledger
+         WHERE order_id = h.order_id AND ledger_type = 'CANCEL_BACK') AS 回冲流水条数
+  FROM dbo.tbl_order_header AS h
+ WHERE h.order_id = @p_new_oid;
+
+ROLLBACK TRANSACTION;
+PRINT N'  已回滚：订单、库存与积分回到调用前状态。';
+GO
+
+PRINT N'结论：9 个可编程对象的正常与异常调用已逐个取证，库已回滚。';
