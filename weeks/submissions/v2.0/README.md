@@ -14,19 +14,19 @@
 | 3 | 运行结果 | `result/`（21 份：13 组自动采证——重建基线、五套断言、两段事务、整合对账、22 项回归、pytest、环境基线、对象调用取证；8 份手工证据——并发四份、抽样手算、变异测试、直连库负控、干净克隆复现） | ✅ |
 | 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（18 处 TODO 全部填实） |
 | 5 | AI 使用记录 | [`ai-log.md`](ai-log.md) | ✅ 14 条记录 / 8 个纠错案例 |
-| 6 | 组内分工 | [`contributions.md`](contributions.md) | 🟡 DiSod 已定稿；hezhlin5 部分待确认 |
+| 6 | 组内分工 | [`contributions.md`](contributions.md) | ✅ 双方均已确认（见 §6 确认记录） |
 
 ## 二、与 v1.0 比，多了什么
 
 | 维度 | v1.0（第 8—9 周） | v2.0（第 10—13 周） |
 |---|---|---|
 | 表 / 字段 / CHECK | 18 / 139 / 49 | **一样**（冻结） |
-| 存储过程 | 0 | **4**（`usp_sales_report`、`usp_stock_adjust`、整合时新增 `usp_daily_report`、`usp_complete_order`） |
+| 存储过程 | 0 | **6**（`usp_sales_report`、`usp_stock_adjust`、整合时新增 `usp_daily_report`、`usp_complete_order`，以及 P-2 的 `usp_create_order`、`usp_cancel_order`） |
 | 函数 | 0 | **3**（2 个标量 + 1 个内联表值） |
 | 触发器 | 0 | **5**（2 个流水不可篡改 + 规格类型守卫 + 订单状态机守卫含**完成前四条校验** + **库存审计** `trg_ingredient_qty_audit`） |
 | 分析查询 | 0（只有 1 处 `ROW_NUMBER`） | **窗口 6 段 + 递归 3 段**（30 + 15 条断言） |
 | 业务事务脚本 | 0（事务在 Python 里） | **2 段 T-SQL**（`order_transaction.sql` 三部分含订单完成事务 / `restock_transaction.sql` 两段） |
-| 库内断言 | 16 项回归 | **22 项回归 + 118 条可编程对象断言** |
+| 库内断言 | 16 项回归 | **22 项回归 + 130 条可编程对象断言** |
 | 应用层测试 | 46 条 | **65 条**（含 P-2 直调过程的 3 条、不 mock 的直连库 3 条） |
 | 负控 | 无 | **变异测试 11 条**（注入 11 / 捕获 11 / 盲区 0）+ 断言审计 421 点 + 干净克隆复现 |
 
@@ -38,7 +38,7 @@
 | 流水不可改不可删 | `trg_stock_ledger_immutable`、`trg_points_ledger_immutable` | TC-21、变异 M08 |
 | 订单状态单向流转 + 完成前四项校验 | `trg_order_header_state_guard`（51521—51526）、主路径 `usp_complete_order` | `test-trigger` T21—T25、变异 M07 |
 | 销售口径四对象一致 | `regression.sql` TC-22 用基表 / 视图 / 函数 / 过程对撞 | TC-22、变异 M11 |
-| 权限按岗位最小化 | 22 条逐对象授权 + `grants.sql` 8 条 | TC-15、变异 M06 |
+| 权限按岗位最小化 | 22 条逐对象授权 + `grants.sql` 13 条 | TC-15、变异 M06 |
 
 ## 四、复现
 
@@ -47,10 +47,10 @@
 cd project\sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i 99-rebuild.sql
 
-# 2) 可编程对象断言（118 条）
+# 2) 可编程对象断言（130 条）
 cd ..\..
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-function.sql   # 22
-sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-procedure.sql  # 26
+sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-procedure.sql  # 38
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-trigger.sql    # 25
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\09-programmability\test-window.sql     # 30
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\test-recursive.sql      # 15
