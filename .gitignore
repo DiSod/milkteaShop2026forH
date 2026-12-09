@@ -55,3 +55,6 @@ project/app/.env
 weeks/submissions/**/*.pptx
 # ---- 演示辅助脚本（含本机绝对路径，只在本机用）----
 demo-checks.ps1
+
+# docx 管线的中间产物（pandoc 参考样式）
+harness/logs/ref-*.docx
