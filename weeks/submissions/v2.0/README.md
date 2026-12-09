@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 1 | 提交说明 | [`提交说明.md`](提交说明.md)（包入口）+ 本文件（完整版） | ✅ |
 | 2 | SQL 代码 | `project/sql/09-programmability/`（3 函数 + 6 过程 + 5 触发器 + `grants.sql` 13 条授权 + 窗口查询）、`project/sql/10-transaction/`（递归、`order_transaction.sql`、`restock_transaction.sql`、整合对账、并发实验 29 个分步脚本） | ✅ |
-| 3 | 运行结果 | `result/`（21 个文件：13 组自动采证——重建基线、五套断言、两段事务、整合对账、22 项回归、pytest、环境基线、对象调用取证；7 份手工证据——并发三份、死锁取证、抽样手算、变异测试、直连库负控与干净克隆复现；外加索引 `README.md`） | ✅ |
+| 3 | 运行结果 | `result/`（23 个文件：13 组自动采证——重建基线、五套断言、两段事务、整合对账、22 项回归、pytest、环境基线、对象调用取证；7 份手工证据——并发三份、死锁取证、抽样手算、变异测试、直连库负控与干净克隆复现；外加索引 `README.md`、`index.html`、`index.pdf`） | ✅ |
 | 4 | 阶段报告 | [`report.md`](report.md) | ✅ 已完成（叙述体，结构对齐 v1.0） |
 | 5 | AI 使用记录 | [`ai-log.md`](ai-log.md) | ✅ 14 条记录 / 8 个纠错案例 |
 | 6 | 组内分工 | [`contributions.md`](contributions.md) | ✅ 双方均已确认（见 §6 确认记录） |
@@ -80,12 +80,15 @@ weeks/submissions/v2.0/
 ├── ai-log.md            ← AI 使用记录
 ├── contributions.md     ← 组内分工
 ├── capture.ps1          ← 一键采证（重跑全部套件，写 result/）
-├── result/              ← 运行结果证据（21 份）
+├── md2docx.py           ← 把四份 md 转成 docx（pandoc + python-docx 后处理）
+├── build-result-html.py ← 把 result/ 的 13 个 txt 渲染成一页 HTML
+├── result/              ← 运行结果证据（23 份，含 index.html / index.pdf）
+├── docx/                ← 四份 Word 版：阶段报告 / 提交说明 / AI 使用记录 / 组内分工
 └── 第三阶段作业 胡博锐 何争霖.zip   ← 提交包
 ```
 
-作业**以 Markdown 交付**，不再生成 DOCX：四份文档就是上面四个 `.md`，在编辑器或 GitHub 上直接读；
-需要 Word/PDF 时用任意 Markdown 工具按需导出，仓库里不保留中间产物。
+正文以 Markdown 为准，`docx/` 是按 md 生成的排版稿，改内容只改 md 再重跑 `md2docx.py`。
+重跑要先回到仓库根目录，它按相对路径找 `weeks/submissions/v2.0`。
 
 提交包 `第三阶段作业 胡博锐 何争霖.zip`：
 
@@ -95,9 +98,10 @@ weeks/submissions/v2.0/
 | `result/` | 全部运行结果证据 |
 | `code/sql/` | 整库脚本快照 `00-bootstrap` → `11-migration` + `99-rebuild.sql` |
 | `code/tests/` | `regression.sql`、`mutation-check.ps1`、断言审计 |
-| `code/scripts/` | `capture.ps1` |
+| `code/scripts/` | `capture.ps1`、`build-result-html.py`、`md2docx.py` |
+| `docx/` | 四份 Word 版（阶段报告 / 提交说明 / AI 使用记录 / 组内分工） |
 
-解压后进 `code\sql` 直接 `sqlcmd -i 99-rebuild.sql` 即可复挂；改过 md 直接重新打包即可，没有 DOCX 转换步骤。
+解压后进 `code\sql` 直接 `sqlcmd -i 99-rebuild.sql` 即可复挂；改过 md 就重跑 `md2docx.py` 和 `capture.ps1`。
 
 ## 六、这一版还没做（如实登记）
 
