@@ -131,9 +131,17 @@ foreach ($r in $rows) {
     $idx += ('| {0} | {1} | {2} | [`{3}`]({3}) | {4} | {5} |' -f $r.Id, $r.Week, $r.Name, $r.File, $r.Exit, ($r.Key -replace '\|', '\|'))
 }
 $idx += ''
+$idx += '> 想看排版后的版本：打开 [`index.html`](index.html)（同目录，由 `build-result-html.py` 生成）。'
+$idx += ''
 $idx += '> 判定口径：**以退出码为准**，不看输出里有没有 PASS 字样。'
 $idx += '> 其余手工/脚本类证据（并发实验、死锁取证、抽样手算、变异测试、负控、干净克隆复现）见同目录各文件。'
 [System.IO.File]::WriteAllLines((Join-Path $resDir 'README.md'), $idx, (New-Object System.Text.UTF8Encoding($true)))
+
+# 顺手把 13 个 txt 渲染成一页 HTML，评审不用逐个翻纯文本
+$builder = Join-Path $here 'build-result-html.py'
+if (Test-Path $builder) {
+    & $py $builder | Out-Null
+}
 
 $fail = @($rows | Where-Object { $_.Exit -ne 0 }).Count
 Write-Host ''

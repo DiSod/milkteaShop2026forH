@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v2.0 运行结果证据</title>
+<style>
+  :root {
+    --ink: #1b1c1e; --dim: #5f6368; --line: #e3e6ea;
+    --bg: #ffffff; --soft: #f6f8fa;
+    --ok: #146b56; --okbg: #e6f4ef;
+    --bad: #b3261e; --badbg: #fdeceb;
+    --accent: #146b56;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.65 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  header {
+    padding: 40px 40px 26px; border-bottom: 1px solid var(--line);
+    background: var(--soft);
+  }
+  h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: .3px; }
+  .sub { color: var(--dim); font-size: 13px; }
+  .verdict {
+    display: inline-block; margin-top: 14px; padding: 6px 14px;
+    border-radius: 999px; font-size: 13px; font-weight: 600;
+  }
+  .verdict.ok { background: var(--okbg); color: var(--ok); }
+  .verdict.bad { background: var(--badbg); color: var(--bad); }
+  nav {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap;
+    gap: 6px; padding: 12px 40px; background: rgba(255,255,255,.94);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+  }
+  nav a {
+    font-size: 12.5px; color: var(--dim); text-decoration: none;
+    padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line);
+  }
+  nav a:hover { color: var(--accent); border-color: var(--accent); }
+  main { padding: 8px 40px 80px; max-width: 1180px; }
+  section { padding: 30px 0 10px; border-bottom: 1px dashed var(--line); }
+  h2 {
+    font-size: 18px; margin: 0 0 10px; display: flex; align-items: center; gap: 10px;
+  }
+  h2 .no {
+    font: 600 12px/1 ui-monospace, Consolas, monospace; color: #fff;
+    background: var(--accent); padding: 5px 7px; border-radius: 5px;
+  }
+  h2 .wk { font-size: 12px; color: var(--dim); font-weight: 400; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    font-size: 12.5px; color: var(--dim); margin-bottom: 8px;
+  }
+  .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+  .badge.ok { background: var(--okbg); color: var(--ok); }
+  .badge.bad { background: var(--badbg); color: var(--bad); }
+  code {
+    font: 12.5px/1.5 ui-monospace, Consolas, "Cascadia Mono", monospace;
+    background: var(--soft); padding: 2px 5px; border-radius: 4px;
+  }
+  .cmd { margin: 6px 0 14px; }
+  .cmd code { display: inline-block; padding: 6px 10px; word-break: break-all; }
+  .out { font-size: 13.5px; }
+  details { margin: 10px 0; }
+  details summary {
+    cursor: pointer; font-size: 12.5px; color: var(--dim);
+    padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--soft); list-style-position: inside;
+  }
+  details[open] summary { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  details pre { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+  pre {
+    background: var(--soft); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    font: 12.5px/1.6 ui-monospace, Consolas, monospace; margin: 10px 0;
+  }
+  .tw { overflow-x: auto; margin: 12px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td {
+    border: 1px solid var(--line); padding: 6px 9px; text-align: left;
+    vertical-align: top;
+  }
+  th { background: var(--soft); font-weight: 600; white-space: nowrap; }
+  tbody tr:nth-child(even) { background: #fafbfc; }
+  td { font-family: ui-monospace, Consolas, monospace; }
+  tr.pass td { color: var(--ink); }
+  tr.pass td:last-child { color: var(--ok); font-weight: 700; }
+  tr.fail td { background: var(--badbg); }
+  tr.fail td:last-child { color: var(--bad); font-weight: 700; }
+  footer { padding: 30px 40px; color: var(--dim); font-size: 12.5px; }
+  @media print {
+    nav { display: none; }
+    section { break-inside: avoid; }
+    body { font-size: 11pt; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>v2.0 运行结果证据</h1>
+  <div class="sub">
+    课程《数据库编程与事务处理》第 10—13 周　·　13 组自动采证　·　生成时间 2026-12-09 14:56:17
+  </div>
+  <div class="verdict ok">全部通过：13 组里失败 0 组</div>
+</header>
+<nav><a href="#s00">99-rebuild</a><a href="#s01">第10周 函数断言 test-function</a><a href="#s02">第10周 过程断言 test-procedure</a><a href="#s03">第11周 触发器断言 test-trigger</a><a href="#s04">第11周 窗口查询 test-window</a><a href="#s05">第12周 递归查询 test-recursive</a><a href="#s06">第12周 订单事务 order_transaction</a><a href="#s07">第12周 补货事务 restock_transaction</a><a href="#s08">第10周 整合对账 recon-integration</a><a href="#s09">全库回归 regression</a><a href="#s10">应用层 pytest</a><a href="#s11">第13周 环境基线 env-baseline</a><a href="#s12">第13周 对象调用取证 object-calls</a></nav>
+<main>
+
+<section id="s00">
+  <h2><span class="no">00</span>99-rebuild（干净基线）<span class="wk">第 前置 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>00-99-rebuild-干净基线-.txt</code>
+    <span class="t">2026-12-09 10:44:52</span>
+  </div>
+  <div class="cmd"><code>cd project\sql; sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i 99-rebuild.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;master&quot;。
+【重建】DROP 已存在的 milktea_shop（含全部数据）...
+【重建】=== 00-bootstrap ===
+已将数据库上下文更改为 &quot;master&quot;。
+【建库】 创建数据库 milktea_shop ...
+【建库】 校正排序规则一致性检查 ...
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【建库】 完成。当前设置：</pre>
+<div class="tw"><table><thead><tr><th>数据库</th><th>排序规则</th><th>兼容级别</th><th>恢复模式</th><th>自动收缩</th></tr></thead><tbody><tr><td>milktea_shop</td><td>Chinese_PRC_CI_AS</td><td>160</td><td>SIMPLE</td><td>0</td></tr></tbody></table></div>
+<pre>
+(1 行受影响)
+【重建】=== 01-schema ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【建表】旧表已清理，开始建表 ...
+【建表】完成。共建立 17 张表：</pre>
+<div class="tw"><table><thead><tr><th>表名</th><th>字段数</th><th>主码</th></tr></thead><tbody><tr><td>tbl_coupon</td><td>11</td><td>1</td></tr><tr><td>tbl_employee</td><td>6</td><td>1</td></tr><tr><td>tbl_ingredient</td><td>11</td><td>1</td></tr><tr><td>tbl_member</td><td>6</td><td>1</td></tr><tr><td>tbl_order_detail</td><td>10</td><td>1</td></tr><tr><td>tbl_order_detail_topping</td><td>5</td><td>1</td></tr><tr><td>tbl_order_header</td><td>17</td><td>1</td></tr><tr><td>tbl_points_ledger</td><td>7</td><td>1</td></tr><tr><td>tbl_product</td><td>6</td><td>1</td></tr><tr><td>tbl_product_category</td><td>6</td><td>1</td></tr><tr><td>tbl_purchase_order</td><td>8</td><td>1</td></tr><tr><td>tbl_purchase_order_detail</td><td>6</td><td>1</td></tr><tr><td>tbl_recipe</td><td>6</td><td>1</td></tr><tr><td>tbl_spec_option</td><td>6</td><td>1</td></tr><tr><td>tbl_stock_ledger</td><td>10</td><td>1</td></tr><tr><td>tbl_supplier</td><td>4</td><td>1</td></tr><tr><td>tbl_topping</td><td>7</td><td>1</td></tr></tbody></table></div>
+<pre>【建表】下一步：执行 02-constraints/constraints.sql 添加外键 / 候选码 / 域约束。
+【重建】=== 02-constraints ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【约束】开始添加候选码 / CHECK / 外键 ...
+【约束】候选码 17 个已添加。
+【约束】域约束已添加 —— 15 个域（DOM-01 ~ DOM-15）合成为 13 条 CHECK（DOM-11/12/13 三种规格维度合成一条）。
+【约束】值域 CHECK 已添加。
+【约束】跨列 CHECK 已添加。
+【约束】外键 30 个已添加。
+【约束】完成。清点：</pre>
+<div class="tw"><table><thead><tr><th>约束类型</th><th>数量</th></tr></thead><tbody><tr><td>检查 CHECK</td><td>43</td></tr><tr><td>外键 FK</td><td>30</td></tr><tr><td>默认 DEFAULT</td><td>28</td></tr><tr><td>唯一 UNIQUE</td><td>17</td></tr><tr><td>主键 PK</td><td>17</td></tr></tbody></table></div>
+<pre>【约束】下一步：执行 03-indexes/indexes.sql 建索引，然后 04-seed 装载种子数据。
+【重建】=== 03-indexes ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【索引】开始建索引 ...
+【索引】21 个已创建。
+【索引】完成。当前索引清单：</pre>
+<div class="tw"><table><thead><tr><th>表</th><th>索引</th><th>类型</th><th>列数</th></tr></thead><tbody><tr><td>tbl_coupon</td><td>ix_coupon_member_status</td><td>NONCLUSTERED</td><td>2</td></tr><tr><td>tbl_order_detail</td><td>ix_order_detail_order</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_detail</td><td>ix_order_detail_product</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_detail_topping</td><td>ix_order_detail_topping_order_detail</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_detail_topping</td><td>ix_order_detail_topping_topping</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_header</td><td>ix_order_header_business_date</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_header</td><td>ix_order_header_cashier</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_order_header</td><td>ix_order_header_member</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_points_ledger</td><td>ix_points_ledger_member</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_points_ledger</td><td>ix_points_ledger_order</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_product</td><td>ix_product_category</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_purchase_order</td><td>ix_purchase_order_supplier</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_purchase_order_detail</td><td>ix_purchase_order_detail_ingredient</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_purchase_order_detail</td><td>ix_purchase_order_detail_purchase_order</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_recipe</td><td>ix_recipe_ingredient</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_recipe</td><td>ix_recipe_product</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_stock_ledger</td><td>ix_stock_ledger_ingredient</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_stock_ledger</td><td>ix_stock_ledger_ledger_time</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_stock_ledger</td><td>ix_stock_ledger_order</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_stock_ledger</td><td>ix_stock_ledger_purchase_order</td><td>NONCLUSTERED</td><td>1</td></tr><tr><td>tbl_topping</td><td>ix_topping_ingredient</td><td>NONCLUSTERED</td><td>1</td></tr></tbody></table></div>
+<pre>【索引】下一步：执行 04-seed/seed_data.sql 装载种子数据。
+【重建】=== 04-seed ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【重建】=== 07-view ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【视图】开始创建 / 更新 5 个业务统计视图 ...
+【视图】1/5 vw_product_stock_availability 创建完成。
+【视图】2/5 vw_ingredient_reorder_alert 创建完成。
+【视图】3/5 vw_daily_business_summary 创建完成。
+【视图】4/5 vw_member_consumption_profile 创建完成。
+【视图】5/5 vw_order_detail_full 创建完成。
+【视图】=== 视图 1 样例：商品库存可做杯数（前 3 条） ===</pre>
+<div class="tw"><table><thead><tr><th>category_name</th><th>product_name</th><th>cup_spec_name</th><th>selling_price</th><th>theor_makeable_cups</th><th>sale_status</th></tr></thead><tbody><tr><td>季节限定</td><td>芋泥波波奶茶</td><td>大杯</td><td>14.00</td><td>8</td><td>紧张预警</td></tr><tr><td>水果茶</td><td>草莓啵啵</td><td>大杯</td><td>12.00</td><td>8</td><td>紧张预警</td></tr><tr><td>经典奶茶</td><td>布丁奶茶</td><td>大杯</td><td>11.00</td><td>9</td><td>紧张预警</td></tr></tbody></table></div>
+<pre>【视图】=== 视图 2 样例：原料缺料与补货建议（前 3 条） ===</pre>
+<div class="tw"><table><thead><tr><th>ingredient_code</th><th>ingredient_name</th><th>qty_on_hand</th><th>reorder_point</th><th>suggested_order_qty</th><th>alert_level</th></tr></thead><tbody><tr><td>I019</td><td>布丁粉</td><td>260.000</td><td>1000.000</td><td>3740.000</td><td>严重不足</td></tr><tr><td>I024</td><td>啵啵脆</td><td>224.000</td><td>600.000</td><td>2276.000</td><td>严重不足</td></tr><tr><td>I054</td><td>纯净水</td><td>37640.000</td><td>50000.000</td><td>162360.000</td><td>触及补货点</td></tr></tbody></table></div>
+<pre>【视图】=== 视图 3 样例：每日经营日报（前 3 天） ===</pre>
+<div class="tw"><table><thead><tr><th>business_date</th><th>total_orders</th><th>completed_orders</th><th>total_cups</th><th>net_revenue</th><th>avg_order_amount</th></tr></thead><tbody><tr><td>2026-09-17</td><td>255</td><td>246</td><td>334</td><td>3070.00</td><td>12.18</td></tr><tr><td>2026-09-18</td><td>248</td><td>236</td><td>335</td><td>3074.00</td><td>12.76</td></tr><tr><td>2026-09-19</td><td>373</td><td>365</td><td>494</td><td>4631.00</td><td>12.52</td></tr></tbody></table></div>
+<pre>【视图】=== 视图 4 样例：会员消费画像与分级（前 3 位） ===</pre>
+<div class="tw"><table><thead><tr><th>member_code</th><th>member_name</th><th>total_orders</th><th>total_spent</th><th>member_tier</th><th>activity_level</th></tr></thead><tbody><tr><td>M022</td><td>高超</td><td>19</td><td>279.00</td><td>黄金会员</td><td>高频活跃</td></tr><tr><td>M046</td><td>吴芳</td><td>20</td><td>277.00</td><td>黄金会员</td><td>高频活跃</td></tr><tr><td>M041</td><td>李洋</td><td>18</td><td>274.00</td><td>黄金会员</td><td>高频活跃</td></tr></tbody></table></div>
+<pre>【视图】=== 视图 5 样例：订单明细全景平铺（前 3 条） ===</pre>
+<div class="tw"><table><thead><tr><th>order_no</th><th>customer_name</th><th>product_name</th><th>cup_spec</th><th>sugar_spec</th><th>ice_spec</th><th>topping_summary</th><th>subtotal</th></tr></thead><tbody><tr><td>20260923-0248</td><td>非会员散客</td><td>葡萄冻冻</td><td>中杯</td><td>五分糖</td><td>热饮</td><td>无加料</td><td>9.00</td></tr><tr><td>20260923-0247</td><td>徐勇</td><td>乌龙茶</td><td>大杯</td><td>七分糖</td><td>少冰</td><td>无加料</td><td>8.00</td></tr><tr><td>20260923-0247</td><td>徐勇</td><td>红豆奶茶</td><td>中杯</td><td>三分糖</td><td>正常冰</td><td>布丁*1</td><td>11.00</td></tr></tbody></table></div>
+<pre>【视图】5 个视图已全部创建并校验成功！
+【重建】=== 08-security ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【安全】开始部署 4 岗位 RBAC 权限体系与安全角色 ...
+【安全】旧角色与测试用户清理完毕。
+【安全】4 大岗位角色已创建。
+【安全】4 大角色权限矩阵配置完毕。
+【安全】测试用户已建立并成功加入对应角色。
+【安全】=== 开始执行 3 组越权拦截负例测试 ===
+【负例 1】当前身份：usr_test_cashier，正在尝试篡改配方表 tbl_recipe ...
+✅ 负例 1 成功拦截：拒绝了对对象 &#x27;tbl_recipe&#x27; (数据库 &#x27;milktea_shop&#x27;，架构 &#x27;dbo&#x27;)的 SELECT 权限。 (错误码: 229)
+【负例 2】当前身份：usr_test_maker，正在尝试窥探会员隐私表 tbl_member ...
+✅ 负例 2 成功拦截：拒绝了对对象 &#x27;tbl_member&#x27; (数据库 &#x27;milktea_shop&#x27;，架构 &#x27;dbo&#x27;)的 SELECT 权限。 (错误码: 229)
+【负例 3】当前身份：usr_test_stocker，正在尝试删除订单单头表 tbl_order_header ...
+✅ 负例 3 成功拦截：拒绝了对对象 &#x27;tbl_order_header&#x27; (数据库 &#x27;milktea_shop&#x27;，架构 &#x27;dbo&#x27;)的 SELECT 权限。 (错误码: 229)
+【安全】=== 每角色授权条数（对象级展开后计数） ===</pre>
+<div class="tw"><table><thead><tr><th>角色名称</th><th>授权条数</th></tr></thead><tbody><tr><td>role_cashier</td><td>18</td></tr><tr><td>role_maker</td><td>9</td></tr><tr><td>role_manager</td><td>73</td></tr><tr><td>role_stocker</td><td>10</td></tr></tbody></table></div>
+<pre>【安全】=== 数据库自定义角色权限清单汇总 ===</pre>
+<div class="tw"><table><thead><tr><th>角色名称</th><th>授权对象</th><th>授予权限</th><th>权限状态</th></tr></thead><tbody><tr><td>role_cashier</td><td>tbl_coupon</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_coupon</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_member</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_member</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_member</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_detail</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_detail</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_detail_topping</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_detail_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_header</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_header</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_order_header</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_product</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_product_category</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_spec_option</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>tbl_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>vw_order_detail_full</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_cashier</td><td>vw_product_stock_availability</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_order_detail</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_order_detail_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_order_header</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_order_header</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_product</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_recipe</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_spec_option</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>tbl_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_maker</td><td>vw_product_stock_availability</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_coupon</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_coupon</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_coupon</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_coupon</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_employee</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_employee</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_employee</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_employee</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_ingredient</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_ingredient</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_ingredient</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_ingredient</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_member</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_member</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_member</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_member</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail_topping</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail_topping</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_detail_topping</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_header</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_header</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_header</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_order_header</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_points_ledger</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_points_ledger</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_points_ledger</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_points_ledger</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product_category</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product_category</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product_category</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_product_category</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order_detail</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order_detail</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order_detail</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_purchase_order_detail</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_recipe</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_recipe</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_recipe</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_recipe</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_spec_option</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_spec_option</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_spec_option</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_spec_option</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_stock_ledger</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_stock_ledger</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_stock_ledger</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_stock_ledger</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_supplier</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_supplier</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_supplier</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_supplier</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_topping</td><td>DELETE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_topping</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_topping</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>tbl_topping</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_manager</td><td>vw_daily_business_summary</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>vw_ingredient_reorder_alert</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>vw_member_consumption_profile</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>vw_order_detail_full</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_manager</td><td>vw_product_stock_availability</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_ingredient</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_ingredient</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_purchase_order</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_purchase_order</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_purchase_order_detail</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_purchase_order_detail</td><td>UPDATE</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_stock_ledger</td><td>INSERT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_stock_ledger</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>tbl_supplier</td><td>SELECT</td><td>GRANT</td></tr><tr><td>role_stocker</td><td>vw_ingredient_reorder_alert</td><td>SELECT</td><td>GRANT</td></tr></tbody></table></div>
+<pre>【安全】第 4 周 RBAC 权限体系与越权拦截负例测试全部通过！
+【重建】=== 11-migration / 01 券表拆分 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+============================================================
+【迁移】开始执行第 6 周模式演进与优惠券规范化拆分 (ch7 迁移 6 要素) ...
+============================================================
+【要素 1/6】正在创建优惠券模板实体表 tbl_coupon_template ...
+  --&gt; ✅ tbl_coupon_template 创建成功（包含 PK, UQ, CHECK, DEFAULT 约束）。
+【要素 2/6】正在为 tbl_coupon 添加外键列 template_id ...
+  --&gt; ✅ 列 template_id 已成功添加到 tbl_coupon。
+【要素 4/6】正在从 tbl_coupon 抽取去重模板并注入 tbl_coupon_template ...
+  --&gt; ✅ 成功抽取并生成 2 个独立券模板记录。
+【要素 4/6】正在回填 tbl_coupon.template_id 关联关系 ...
+  --&gt; ✅ 券实例 template_id 回填完成。
+【要素 5/6】正在执行迁移后数据完整性与约束合规性断言校验 ...
+  --&gt; ✅ 数据完整性断言通过：0 孤儿券，核销时间窗口 100% 合规。
+【要素 3/6】正在强化外键、索引与域完整性约束 ...
+  --&gt; ✅ 外键约束 fk_coupon_template 添加成功。
+  --&gt; ✅ 外键覆盖索引 ix_coupon_template_id 创建成功。
+  --&gt; ✅ 核销有效区间检查约束 ck_coupon_used_time_range 添加成功。
+【要素 2/6(后置)】正在清理原表旧约束并安全移除 4 个冗余模板列 ...
+  --&gt; ✅ 成功移除旧列 coupon_name, source, discount_amount, min_order_amount。
+【迁移成功】核心 DDL 变更与数据迁移事务已成功提交！
+【要素 6/6】正在创建向后兼容全景视图 vw_coupon_legacy 并同步 RBAC 权限 ...
+  --&gt; ✅ role_cashier 权限已同步（SELECT ON tbl_coupon_template, vw_coupon_legacy）。
+  --&gt; ✅ role_manager 权限已同步。
+============================================================
+【迁移成果统计】第 6 周规范化拆分迁移完成，状态概览：
+============================================================</pre>
+<div class="tw"><table><thead><tr><th>模板表总行数</th><th>优惠券实例总行数</th><th>兼容视图可用行数</th><th>全库业务表数(应为18)</th></tr></thead><tbody><tr><td>2</td><td>24</td><td>24</td><td>18</td></tr><tr><td>模板ID</td><td>模板编码</td><td>模板名</td><td>称                 券来源              抵扣金额         使用门槛         启用状态</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>模板ID</th><th>模板编码</th><th>模板名称</th><th>券来源</th><th>抵扣金额</th><th>使用门槛</th><th>启用状态</th></tr></thead><tbody><tr><td>1</td><td>TPL_CAMP_5</td><td>5元无门槛券</td><td>CAMPAIGN</td><td>5.00</td><td>.00</td><td>1</td></tr><tr><td>2</td><td>TPL_POINTS_5</td><td>5元无门槛券</td><td>POINTS_EXCHANGE</td><td>5.00</td><td>.00</td><td>1</td></tr></tbody></table></div>
+<pre>【重建】=== 11-migration / 02 登录凭据 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移02】开始 —— 补充登录凭据列
+【迁移02】tbl_member.password_hash 已创建。
+【迁移02】tbl_employee.password_hash 已创建。
+【迁移02】tbl_member 回填 80 行。
+【迁移02】tbl_employee 回填 5 行。
+【迁移02】ck_member_password_hash_format 已创建。
+【迁移02】ck_employee_password_hash_format 已创建。
+【迁移02】自证通过：全部会员与员工凭据非空且格式合法。
+【迁移02】事务提交成功。
+【迁移02】凭据覆盖情况：</pre>
+<div class="tw"><table><thead><tr><th>表</th><th>行数</th><th>未设凭据</th><th>哈希样例</th></tr></thead><tbody><tr><td>tbl_member</td><td>80</td><td>0</td><td>0042FF95C33F3D3012E7605759F5C1E9922F4C7A003B5D65BDD0AAE228FAC980</td></tr><tr><td>tbl_employee</td><td>5</td><td>0</td><td>1FDA4233D61D73C77040E7E9EEC0AA7429785521A260186BCACFB65E364B3C5A</td></tr></tbody></table></div>
+<pre>【迁移02】约束状态：</pre>
+<div class="tw"><table><thead><tr><th>约束名</th><th>所属表</th><th>已禁用</th></tr></thead><tbody><tr><td>ck_employee_password_hash_format</td><td>tbl_employee</td><td>0</td></tr><tr><td>ck_member_password_hash_format</td><td>tbl_member</td><td>0</td></tr></tbody></table></div>
+<pre>【迁移02】完成 —— 18 表不变，字段 137 → 139，CHECK 44 → 46。
+【重建】=== 11-migration / 03 积分期初结转 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移03】=== 积分台账期初结转（OPENING）===
+【迁移03】迁移前：80 位会员余额与流水不符，缺口合计 10823 分。
+【迁移03】已移除旧的 ck_points_ledger_point_type。
+【迁移03】已重建 ck_points_ledger_point_type —— 允许 EARN / REDEEM / OPENING。
+【迁移03】已移除旧的 ck_points_ledger_target。
+【迁移03】已重建 ck_points_ledger_target —— OPENING 强制两端外键为空。
+【迁移03】已回填 80 条期初流水。
+【迁移03】自证通过：全部会员 balance = Σ point_change（缺口 0）。
+【迁移03】事务提交成功。
+【迁移03】积分台账覆盖情况：</pre>
+<div class="tw"><table><thead><tr><th>类型</th><th>条数</th><th>变动合计</th></tr></thead><tbody><tr><td>OPENING</td><td>80</td><td>10823</td></tr><tr><td>EARN</td><td>1179</td><td>14401</td></tr></tbody></table></div>
+<pre>【迁移03】对账结果（余额 vs 流水）：</pre>
+<div class="tw"><table><thead><tr><th>会员数</th><th>余额合计</th><th>流水合计</th><th>缺口合计</th><th>不符会员数</th></tr></thead><tbody><tr><td>80</td><td>25224</td><td>25224</td><td>0</td><td>0</td></tr></tbody></table></div>
+<pre>【迁移03】约束状态：</pre>
+<div class="tw"><table><thead><tr><th>约束名</th><th>定义</th><th>已禁用</th></tr></thead><tbody><tr><td>ck_points_ledger_change_nonzero</td><td>([point_change]&lt;&gt;(0))</td><td>0</td></tr><tr><td>ck_points_ledger_point_type</td><td>([point_type]=&#x27;OPENING&#x27; OR [point_type]=&#x27;REDEEM&#x27; OR [point_type]=&#x27;EARN&#x27;)</td><td>0</td></tr><tr><td>ck_points_ledger_target</td><td>([point_type]=&#x27;EARN&#x27; AND [order_id] IS NOT NULL OR [point_type]=&#x27;REDEEM&#x27; AND ([coupon_id] IS NOT NULL OR [order_id] IS NOT NULL) OR [point_type]=&#x27;OPENING&#x27; AND [order_id] IS NULL AND [coupon_id] IS NULL)</td><td>0</td></tr></tbody></table></div>
+<pre>【重建】=== 11-migration / 04 订单头时间序约束 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移04】=== 订单头时间序约束（pay_time / finish_time）===
+【迁移04】迁移前体检：付款早于下单 0 单；完成早于付款 0 单。
+【迁移04】已建立 ck_order_header_pay_time —— pay_time 不得早于 order_time。
+【迁移04】已建立 ck_order_header_finish_after_pay —— finish_time 不得早于 pay_time。
+【迁移04】自证通过：两条约束均已建立，未禁用且可信。
+【迁移04】事务提交成功。</pre>
+<div class="tw"><table><thead><tr><th>约束</th><th>定义</th><th>已禁用</th><th>未经校验</th></tr></thead><tbody><tr><td>ck_order_header_amount_due</td><td>([amount_due]&gt;=(0))</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_amount_paid</td><td>([amount_paid]&gt;=(0))</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_discount_amount</td><td>([discount_amount]&gt;=(0))</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_finish_after_pay</td><td>([finish_time] IS NULL OR [pay_time] IS NULL OR [finish_time]&gt;=[pay_time])</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_finish_time</td><td>([finish_time] IS NULL OR [finish_time]&gt;=[order_time])</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_order_status</td><td>([order_status]=&#x27;CANCELLED&#x27; OR [order_status]=&#x27;ABANDONED&#x27; OR [order_status]=&#x27;COMPLETED&#x27; OR [order_status]=&#x27;READY&#x27; OR [order_status]=&#x27;MAKING&#x27; OR [order_status]=&#x27;PENDING&#x27;)</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_pay_method</td><td>([pay_method] IS NULL OR ([pay_method]=&#x27;CARD&#x27; OR [pay_method]=&#x27;ALIPAY&#x27; OR [pay_method]=&#x27;WECHAT&#x27; OR [pay_method]=&#x27;CASH&#x27;))</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_pay_status</td><td>([pay_status] IS NULL OR ([pay_status]=&#x27;FAILED&#x27; OR [pay_status]=&#x27;SUCCESS&#x27;))</td><td>0</td><td>0</td></tr><tr><td>ck_order_header_pay_time</td><td>([pay_time] IS NULL OR [pay_time]&gt;=[order_time])</td><td>0</td><td>0</td></tr></tbody></table></div>
+<pre>【重建】=== 11-migration / 05 单价成本精度对齐 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移05】=== 单价 / 成本精度对齐 DECIMAL(12,4) ===</pre>
+<div class="tw"><table><thead><tr><th>列</th><th>精度</th><th>小数位</th></tr></thead><tbody><tr><td>tbl_ingredient.moving_avg_cost</td><td>10</td><td>4</td></tr><tr><td>tbl_order_detail.unit_price</td><td>10</td><td>2</td></tr><tr><td>tbl_order_detail_topping.unit_extra_price</td><td>10</td><td>2</td></tr><tr><td>tbl_product.base_price</td><td>10</td><td>2</td></tr><tr><td>tbl_spec_option.extra_price</td><td>10</td><td>2</td></tr><tr><td>tbl_topping.extra_price</td><td>10</td><td>2</td></tr></tbody></table></div>
+<pre>【迁移05】已移除 ck_product_base_price。
+【迁移05】已移除 ck_spec_option_extra_price。
+【迁移05】已移除 ck_topping_extra_price。
+【迁移05】已移除 ck_order_detail_unit_price。
+【迁移05】已移除 ck_order_detail_topping_unit_extra_price。
+【迁移05】已移除 ck_ingredient_moving_avg_cost。
+【迁移05】6 列精度已对齐 DECIMAL(12,4)。
+【迁移05】6 条 CHECK 已重建（WITH CHECK，is_not_trusted = 0）。
+【迁移05】6 个视图的元数据已刷新。
+【迁移05】自证通过：6 列精度均为 (12,4)，6 条 CHECK 均可信。
+【迁移05】事务提交成功。</pre>
+<div class="tw"><table><thead><tr><th>列</th><th>精度</th><th>小数位</th></tr></thead><tbody><tr><td>tbl_coupon_template.discount_amount</td><td>10</td><td>2</td></tr><tr><td>tbl_coupon_template.min_order_amount</td><td>10</td><td>2</td></tr><tr><td>tbl_ingredient.moving_avg_cost</td><td>12</td><td>4</td></tr><tr><td>tbl_ingredient.qty_on_hand</td><td>12</td><td>3</td></tr><tr><td>tbl_ingredient.reorder_point</td><td>12</td><td>3</td></tr><tr><td>tbl_ingredient.target_level</td><td>12</td><td>3</td></tr><tr><td>tbl_order_detail.subtotal</td><td>10</td><td>2</td></tr><tr><td>tbl_order_detail.unit_price</td><td>12</td><td>4</td></tr><tr><td>tbl_order_detail_topping.unit_extra_price</td><td>12</td><td>4</td></tr><tr><td>tbl_order_header.amount_due</td><td>10</td><td>2</td></tr><tr><td>tbl_order_header.amount_paid</td><td>10</td><td>2</td></tr><tr><td>tbl_order_header.discount_amount</td><td>10</td><td>2</td></tr><tr><td>tbl_product.base_price</td><td>12</td><td>4</td></tr><tr><td>tbl_purchase_order_detail.qty_ordered</td><td>12</td><td>3</td></tr><tr><td>tbl_purchase_order_detail.qty_received</td><td>12</td><td>3</td></tr><tr><td>tbl_purchase_order_detail.unit_price</td><td>12</td><td>4</td></tr><tr><td>tbl_recipe.qty</td><td>12</td><td>3</td></tr><tr><td>tbl_spec_option.extra_price</td><td>12</td><td>4</td></tr><tr><td>tbl_stock_ledger.qty</td><td>12</td><td>3</td></tr><tr><td>tbl_topping.extra_price</td><td>12</td><td>4</td></tr><tr><td>tbl_topping.qty_per_serving</td><td>12</td><td>3</td></tr></tbody></table></div>
+<pre>【重建】=== 11-migration / 06 订单取消的流水类型 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移06】=== 订单取消的流水类型（CANCEL_BACK / REVOKE）===
+【迁移06】迁移前：全库 CHECK 共 48 条。
+【迁移06】已移除三条待改写的 CHECK。
+【迁移06】已重建 ck_stock_ledger_ledger_type —— 增加 CANCEL_BACK。
+【迁移06】已重建 ck_points_ledger_point_type —— 增加 REVOKE。
+【迁移06】已重建 ck_points_ledger_target —— REVOKE 必须挂订单、不得挂券。
+【迁移06】自证通过：三条约束均已重建、可信，全库 CHECK 仍为 48 条。
+【迁移06】事务提交成功。</pre>
+<div class="tw"><table><thead><tr><th>表</th><th>约束</th><th>定义</th><th>已禁用</th><th>未经校验</th></tr></thead><tbody><tr><td>tbl_points_ledger</td><td>ck_points_ledger_change_nonzero</td><td>([point_change]&lt;&gt;(0))</td><td>0</td><td>0</td></tr><tr><td>tbl_points_ledger</td><td>ck_points_ledger_point_type</td><td>([point_type]=&#x27;REVOKE&#x27; OR [point_type]=&#x27;OPENING&#x27; OR [point_type]=&#x27;REDEEM&#x27; OR [point_type]=&#x27;EARN&#x27;)</td><td>0</td><td>0</td></tr><tr><td>tbl_points_ledger</td><td>ck_points_ledger_target</td><td>([point_type]=&#x27;EARN&#x27; AND [order_id] IS NOT NULL OR [point_type]=&#x27;REDEEM&#x27; AND ([coupon_id] IS NOT NULL OR [order_id] IS NOT NULL) OR [point_type]=&#x27;OPENING&#x27; AND [order_id] IS NULL AND [coupon_id] IS NULL OR [point_type]=&#x27;REVOKE&#x27; AND [order_id] IS NOT NULL AN</td><td>0</td><td>0</td></tr><tr><td>tbl_stock_ledger</td><td>ck_stock_ledger_ledger_type</td><td>([ledger_type]=&#x27;CANCEL_BACK&#x27; OR [ledger_type]=&#x27;LOSS&#x27; OR [ledger_type]=&#x27;SALES_USE&#x27; OR [ledger_type]=&#x27;PURCHASE_IN&#x27;)</td><td>0</td><td>0</td></tr><tr><td>tbl_stock_ledger</td><td>ck_stock_ledger_qty_nonzero</td><td>([qty]&lt;&gt;(0))</td><td>0</td><td>0</td></tr><tr><td>tbl_stock_ledger</td><td>ck_stock_ledger_ref_consistency</td><td>([ref_type]=&#x27;PURCHASE&#x27; AND [purchase_order_id] IS NOT NULL AND [order_id] IS NULL OR [ref_type]=&#x27;ORDER&#x27; AND [order_id] IS NOT NULL AND [purchase_order_id] IS NULL OR ([ref_type]=&#x27;OPENING&#x27; OR [ref_type]=&#x27;MANUAL&#x27;) AND [purchase_order_id] IS NULL AND [order_i</td><td>0</td><td>0</td></tr><tr><td>tbl_stock_ledger</td><td>ck_stock_ledger_ref_type</td><td>([ref_type]=&#x27;OPENING&#x27; OR [ref_type]=&#x27;MANUAL&#x27; OR [ref_type]=&#x27;ORDER&#x27; OR [ref_type]=&#x27;PURCHASE&#x27;)</td><td>0</td><td>0</td></tr></tbody></table></div>
+<pre>【重建】=== 11-migration / 07 券核销闭环 ===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【迁移07】迁移前 CHECK 约束 48 条（目标约束已存在：0）。
+【迁移07】已建 ck_coupon_used_time_consistent（USED ⇔ used_time 非空）。
+【迁移07】已建过滤唯一索引 uq_order_header_coupon（排除 CANCELLED，A5 落到库层且保留退单审计）。
+【迁移07】本次发放可用券 6 张（已存在则跳过）。
+【迁移07】自证通过：CHECK 48 -&gt; 49 条，可用券 6 张。
+
+===== 迁移07 结果 =====
+检查项  名称                                                                                                                               禁用 不受信任 定义
+---- -------------------------------------------------------------------------------------------------------------------------------- -- ---- ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+约束   ck_coupon_used_time_consistent                                                                                                   0  0    ([status]=&#x27;USED&#x27; AND [used_time] IS NOT NULL OR [status]&lt;&gt;&#x27;USED&#x27; AND [used_time] IS NULL)
+检查项  名称                                                                                                                               唯一 带过滤 过滤条件
+---- -------------------------------------------------------------------------------------------------------------------------------- -- --- ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+索引   uq_order_header_coupon                                                                                                            1 1   ([coupon_id] IS NOT NULL AND [order_status]&lt;&gt;&#x27;CANCELLED&#x27;)</pre>
+<div class="tw"><table><thead><tr><th>券状态</th><th>张数</th></tr></thead><tbody><tr><td>UNUSED</td><td>6</td></tr><tr><td>USED</td><td>24</td></tr><tr><td>当前可用券</td><td></td></tr></tbody></table></div>
+<pre>-----------
+          6</pre>
+<div class="tw"><table><thead><tr><th>coupon_id</th><th>coupon_code</th><th>member_id</th><th>status</th><th>生效</th><th>失效</th></tr></thead><tbody><tr><td>25</td><td>CPDEF000001</td><td>1</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>26</td><td>CPDEF000002</td><td>1</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>27</td><td>CPDEF000003</td><td>2</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>28</td><td>CPDEF000004</td><td>2</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>29</td><td>CPDEF000005</td><td>3</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>30</td><td>CPDEF000006</td><td>3</td><td>UNUSED</td><td>2026-12-08 00:00:00</td><td>2027-01-08 00:00:00</td></tr><tr><td>===== 迁移07 完</td><td>成 =====</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>【重建】=== 09-programmability / 函数（第 10 周）===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【函数】三个函数已创建/更新：fn_replenish_qty、fn_sales_summary、fn_discount_amount
+【重建】=== 09-programmability / 存储过程（第 10 周）===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【过程】六个存储过程已创建/更新：usp_sales_report、usp_stock_adjust、usp_daily_report、usp_complete_order、usp_create_order、usp_cancel_order
+【重建】=== 09-programmability / 触发器（第 11 周）===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【触发器】5 个触发器已创建/更新：trg_stock_ledger_immutable、trg_points_ledger_immutable、trg_order_detail_spec_type_guard、trg_order_header_state_guard、trg_ingredient_qty_audit
+【重建】=== 09-programmability / 程序对象授权（第 10 周整合）===
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【授权】程序对象授权条数：13（应为 13）
+【重建】完成 —— 数据库已从空库重建完毕（含 18 表、约束、索引、种子数据、6 视图、4 安全角色、第 6 周券表拆分、第 7 周登录凭据列与积分期初流水、时间序约束与单价精度对齐、第 9 周订单取消的流水类型与券核销约束、第 10 周三个函数与六个存储过程、程序对象授权、第 11 周五个触发器（含库存审计 trg_ingredient_qty_audit））；CHECK 共 49 条（第 9 周 +1）。</pre>
+<div class="tw"><table><thead><tr><th>表</th><th>字段</th><th>外键</th><th>CHECK</th><th>业务索引</th><th>业务视图</th><th>安全角色</th></tr></thead><tbody><tr><td>18</td><td>139</td><td>31</td><td>49</td><td>22</td><td>6</td><td>4</td></tr></tbody></table></div></div>
+</section>
+
+<section id="s01">
+  <h2><span class="no">01</span>第10周 函数断言 test-function<span class="wk">第 10 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>01-第10周-函数断言-test-function.txt</code>
+    <span class="t">2026-12-09 10:45:14</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\09-programmability\test-function.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。</pre>
+<div class="tw"><table><thead><tr><th>seq</th><th>用例</th><th>预期</th><th>实际</th><th>结果</th></tr></thead><tbody><tr class="pass"><td>1</td><td>补货量·布丁粉 I019（正常）</td><td>3740.000</td><td>3740.000</td><td>PASS</td></tr><tr class="pass"><td>2</td><td>补货量·椰浆 I055（正常）</td><td>2010.600</td><td>2010.600</td><td>PASS</td></tr><tr class="pass"><td>3</td><td>补货量·编号 99999（不存在）→ NULL</td><td>NULL</td><td>NULL</td><td>PASS</td></tr><tr class="pass"><td>4</td><td>销售汇总·9/18–9/23 返回行数 &gt; 0</td><td>&gt;0</td><td>29</td><td>PASS</td></tr><tr class="pass"><td>5</td><td>销售汇总·金额与明细复算一致</td><td>20752.00</td><td>20752.00</td><td>PASS</td></tr><tr class="pass"><td>6</td><td>销售汇总·参数 NULL → 0 行</td><td>0</td><td>0</td><td>PASS</td></tr><tr class="pass"><td>7</td><td>销售汇总·起止颠倒 → 0 行</td><td>0</td><td>0</td><td>PASS</td></tr><tr class="pass"><td>8</td><td>销售汇总·单日区间（闭区间）</td><td>2843.00</td><td>2843.00</td><td>PASS</td></tr><tr class="pass"><td>9</td><td>补货量·已达标（临时抬到目标水位）→ 0</td><td>0</td><td>0.000</td><td>PASS</td></tr><tr class="pass"><td>10</td><td>折扣·散客 8 元无券 → 0.00</td><td>0.00</td><td>0.00</td><td>PASS</td></tr><tr class="pass"><td>11</td><td>折扣·55 元 + 5 元券 → 8.00（满减 8 更优，不叠加）</td><td>8.00</td><td>8.00</td><td>PASS</td></tr><tr class="pass"><td>12</td><td>折扣·35 元 + 5 元券 → 5.00（券 5 &gt; 满减 3）</td><td>5.00</td><td>5.00</td><td>PASS</td></tr><tr class="pass"><td>13</td><td>折扣·散客 55 元无券 → 8.00（满 50 减 8）</td><td>8.00</td><td>8.00</td><td>PASS</td></tr><tr class="pass"><td>14</td><td>折扣·会员 55 元无券 → 9.00（满减 + 会员 1 元）</td><td>9.00</td><td>9.00</td><td>PASS</td></tr><tr class="pass"><td>15</td><td>折扣·券不属于本人 → 满减 3 + 会员 1 = 4.00</td><td>4.00</td><td>4.00</td><td>PASS</td></tr><tr class="pass"><td>16</td><td>折扣·3 元单 + 5 元券 → 3.00（不超过订单金额）</td><td>3.00</td><td>3.00</td><td>PASS</td></tr><tr class="pass"><td>17</td><td>折扣·金额 NULL → 0.00</td><td>0.00</td><td>0.00</td><td>PASS</td></tr><tr class="pass"><td>18</td><td>折扣·负金额 → 0.00</td><td>0.00</td><td>0.00</td><td>PASS</td></tr><tr class="pass"><td>19</td><td>折扣·券编号 99999 → 按无券 8.00</td><td>8.00</td><td>8.00</td><td>PASS</td></tr><tr class="pass"><td>20</td><td>折扣·重复调用结果一致</td><td>9.00</td><td>9.00</td><td>PASS</td></tr><tr class="pass"><td>21</td><td>未写脏数据·券表行数回滚后不变</td><td>30</td><td>30</td><td>PASS</td></tr><tr class="pass"><td>22</td><td>未写脏数据·布丁粉结存回滚后不变</td><td>260.000</td><td>260.000</td><td>PASS</td></tr></tbody></table></div>
+<pre>============================================================
+【函数测试总览】用例数: 22 | 通过: 22 | 失败: 0
+============================================================
+【函数测试结论】22 条用例全部通过。
+</pre></div>
+</section>
+
+<section id="s02">
+  <h2><span class="no">02</span>第10周 过程断言 test-procedure<span class="wk">第 10 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>02-第10周-过程断言-test-procedure.txt</code>
+    <span class="t">2026-12-09 10:45:14</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\09-programmability\test-procedure.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。</pre>
+<div class="tw"><table><thead><tr><th>seq</th><th>用例</th><th>预期</th><th>实际</th><th>结果</th></tr></thead><tbody><tr class="pass"><td>1</td><td>销售统计·订单数（与独立查询一致）</td><td>1674</td><td>1674</td><td>PASS</td></tr><tr class="pass"><td>2</td><td>销售统计·销售金额（与独立查询一致）</td><td>20692.00</td><td>20692.00</td><td>PASS</td></tr><tr class="pass"><td>3</td><td>销售统计·销售数量（与独立查询一致）</td><td>2245.000</td><td>2245.000</td><td>PASS</td></tr><tr class="pass"><td>4</td><td>销售统计·参数 NULL → 51401</td><td>51401</td><td>51401</td><td>PASS</td></tr><tr class="pass"><td>5</td><td>销售统计·起止颠倒 → 51402</td><td>51402</td><td>51402</td><td>PASS</td></tr><tr class="pass"><td>6</td><td>销售统计·跨度 &gt;366 天 → 51403</td><td>51403</td><td>51403</td><td>PASS</td></tr><tr class="pass"><td>7</td><td>销售统计·无记录区间 → 一行且订单数 0</td><td>1|0</td><td>1|0</td><td>PASS</td></tr><tr class="pass"><td>8</td><td>库存调整·出库 -1.5 → 结存减 1.5</td><td>4417.400</td><td>4417.400</td><td>PASS</td></tr><tr class="pass"><td>9</td><td>库存调整·出库流水类型 = LOSS/MANUAL</td><td>LOSS|MANUAL</td><td>LOSS|MANUAL</td><td>PASS</td></tr><tr class="pass"><td>10</td><td>库存调整·原因写入 remark</td><td>第10周测试：出库</td><td>第10周测试：出库</td><td>PASS</td></tr><tr class="pass"><td>11</td><td>库存调整·入库 +500 → 结存加 500</td><td>4917.400</td><td>4917.400</td><td>PASS</td></tr><tr class="pass"><td>12</td><td>库存调整·入库流水类型 = PURCHASE_IN/MANUAL</td><td>PURCHASE_IN|MANUAL</td><td>PURCHASE_IN|MANUAL</td><td>PASS</td></tr><tr class="pass"><td>13</td><td>库存调整·数量 0 → 51412</td><td>51412</td><td>51412</td><td>PASS</td></tr><tr class="pass"><td>14</td><td>库存调整·原因为空白 → 51413</td><td>51413</td><td>51413</td><td>PASS</td></tr><tr class="pass"><td>15</td><td>库存调整·原料不存在 → 51411</td><td>51411</td><td>51411</td><td>PASS</td></tr><tr class="pass"><td>16</td><td>库存调整·操作员不存在 → 51416</td><td>51416</td><td>51416</td><td>PASS</td></tr><tr class="pass"><td>17</td><td>库存调整·超结存 → 51415</td><td>51415</td><td>51415</td><td>PASS</td></tr><tr class="pass"><td>18</td><td>库存调整·超结存被拒后结存未变</td><td>4917.400</td><td>4917.400</td><td>PASS</td></tr><tr class="pass"><td>19</td><td>库存调整·重复调用两次 → 结存再减 2（不报错）</td><td>4915.400</td><td>4915.400</td><td>PASS</td></tr><tr class="pass"><td>20</td><td>库存调整·本次共写 4 条流水</td><td>4</td><td>4</td><td>PASS</td></tr><tr class="pass"><td>21</td><td>未写脏数据·清理后结存 = 测试前</td><td>4418.900</td><td>4418.900</td><td>PASS</td></tr><tr class="pass"><td>22</td><td>未写脏数据·流水行数 = 测试前</td><td>13851</td><td>13851</td><td>PASS</td></tr><tr><td>seq</td><td>用例</td><td>预期</td><td>实际</td><td>结果</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>seq</th><th>用例</th><th>预期</th><th>实际</th><th>结果</th></tr></thead><tbody><tr class="pass"><td>23</td><td>完成事务·正常完成（状态 COMPLETED 且 finish_time 非空）</td><td>COMPLETED/有</td><td>COMPLETED/有</td><td>PASS</td></tr><tr class="pass"><td>24</td><td>完成事务·订单不存在（51542）</td><td>51542</td><td>51542</td><td>PASS</td></tr><tr class="pass"><td>25</td><td>完成事务·只有 READY 可完成（PENDING → 51543）</td><td>51543</td><td>51543</td><td>PASS</td></tr><tr class="pass"><td>26</td><td>完成事务·无明细不能完成（51544）</td><td>51544</td><td>51544</td><td>PASS</td></tr><tr class="pass"><td>27</td><td>P-2·usr_test_cashier 直调 usp_create_order 成功并核销券</td><td>err=0 / USED / 写流水</td><td>err=0 / USED / 流水=6</td><td>PASS</td></tr><tr class="pass"><td>28</td><td>P-2·usr_test_cashier 禁止绕过过程直查 tbl_ingredient</td><td>229</td><td>229</td><td>PASS</td></tr><tr class="pass"><td>29</td><td>P-2·手动停卖（is_sold_out=1）结存充足仍拦截 51443</td><td>51443 / sold_out=1</td><td>51443 / sold_out=1</td><td>PASS</td></tr><tr class="pass"><td>30</td><td>P-2·原料结存不足拦截 51444</td><td>51444</td><td>51444</td><td>PASS</td></tr><tr class="pass"><td>31</td><td>P-2·规格类型错位拦截 51433</td><td>51433</td><td>51433</td><td>PASS</td></tr><tr class="pass"><td>32</td><td>P-2·下架商品不可售拦截 51434</td><td>51434</td><td>51434</td><td>PASS</td></tr><tr class="pass"><td>33</td><td>P-2·散客单用券拦截 51436</td><td>51436</td><td>51436</td><td>PASS</td></tr><tr class="pass"><td>34</td><td>P-2·重复核销已用券拦截 51445</td><td>51445</td><td>51445</td><td>PASS</td></tr><tr class="pass"><td>35</td><td>P-2·越权取消他人订单拦截 51442</td><td>51442</td><td>51442</td><td>PASS</td></tr><tr class="pass"><td>36</td><td>P-2·usr_test_maker 直调 usp_cancel_order 退券/回冲/扣分</td><td>err=0 / CANCELLED / UNUSED</td><td>err=0 / CANCELLED / UNUSED</td><td>PASS</td></tr><tr class="pass"><td>37</td><td>P-2·二次取消已取消单拦截 51448</td><td>51448</td><td>51448</td><td>PASS</td></tr><tr class="pass"><td>38</td><td>P-2·测后全库复原（订单/流水/零漂移）</td><td>1963 / 13851 / 1259 / 0 / 0</td><td>1963 / 13851 / 1259 / 0 / 0</td><td>PASS</td></tr></tbody></table></div>
+<pre>============================================================
+【过程测试总览】用例数: 38 | 通过: 38 | 失败: 0
+============================================================
+【过程测试结论】38 条用例全部通过。
+</pre></div>
+</section>
+
+<section id="s03">
+  <h2><span class="no">03</span>第11周 触发器断言 test-trigger<span class="wk">第 11 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>03-第11周-触发器断言-test-trigger.txt</code>
+    <span class="t">2026-12-09 10:45:15</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\09-programmability\test-trigger.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+============================================================
+【触发器测试】启动第 11 周 5 个触发器的正反例验证（25 项断言）...
+============================================================
+  ✅ 【PASS】T01 库存流水 UPDATE 被拦截 (51501)
+  ✅ 【PASS】T02 历史库存流水 DELETE 被拦截 (51502)
+  ✅ 【PASS】T03 非 dbo 删除库存流水被拦截 (51502)
+  ✅ 【PASS】T04 dbo 清理 24h 内测试库存流水成功
+  ✅ 【PASS】T05 积分流水 UPDATE 被拦截 (51503)
+  ✅ 【PASS】T06 历史积分流水 DELETE 被拦截 (51504)
+  ✅ 【PASS】T07 非 dbo 删除积分流水被拦截 (51504)
+  ✅ 【PASS】T08 dbo 清理 24h 内测试积分流水成功
+  ✅ 【PASS】T09 合法 CUP/SUGAR/ICE 订单明细插入成功
+  ✅ 【PASS】T10 错误杯型规格被拦截 (51511)
+  ✅ 【PASS】T11 错误糖度规格被拦截 (51512)
+  ✅ 【PASS】T12 错误冰度规格被拦截 (51513)
+  ✅ 【PASS】T13 多行批量插入含非法规格整批原子回滚 (51512)
+  ✅ 【PASS】T14 正向状态机流转成功且自动补全 finish_time
+  ✅ 【PASS】T15 终态 COMPLETED 改状态被拦截 (51521)
+  ✅ 【PASS】T16 跳态 PENDING-&gt;COMPLETED 被拦截 (51522)
+  ✅ 【PASS】T17 制作中订单取消 MAKING-&gt;CANCELLED 被拦截 (51522)
+  ✅ 【PASS】T18 已取消单复活 CANCELLED-&gt;MAKING 被拦截 (51521)
+  ✅ 【PASS】T19 直接改库被自动记录：新增 1 条审计流水（qty=7.000、remark 含 前→后），且 Σ流水 = 结存（漂移 0）</pre>
+<div class="tw"><table><thead><tr><th>原料编号</th><th>调整前结存</th><th>调整量</th><th>调整后结存</th><th>流水类型</th><th>流水号</th></tr></thead><tbody><tr><td>54</td><td>37646.500</td><td>1.000</td><td>37647.500</td><td>PURCHASE_IN</td><td>14873</td></tr><tr><td>原料编号</td><td>调整前结存</td><td>调整量</td><td>调整后结存</td><td>流水类型</td><td>流水号</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>原料编号</th><th>调整前结存</th><th>调整量</th><th>调整后结存</th><th>流水类型</th><th>流水号</th></tr></thead><tbody><tr><td>54</td><td>37647.500</td><td>-1.000</td><td>37646.500</td><td>LOSS</td><td>14874</td></tr><tr><td>✅ 【PASS】T2</td><td>0 业务入口（usp_stoc</td><td>k_adjust）不产生审计流</td><td>水，未重复记账</td><td></td><td></td></tr><tr><td>✅ 【PASS】T2</td><td>1 无明细订单置完成被拦截 (</td><td>51523)</td><td></td><td></td><td></td></tr><tr><td>✅ 【PASS】T2</td><td>2 明细数量为 0 的订单置完</td><td>成被拦截 (51524)</td><td></td><td></td><td></td></tr><tr><td>✅ 【PASS】T2</td><td>3 金额与明细对不上的订单置完</td><td>成被拦截 (51525)</td><td></td><td></td><td></td></tr><tr><td>✅ 【PASS】T2</td><td>4 没有扣料流水的订单置完成被</td><td>拦截 (51526)</td><td></td><td></td><td></td></tr><tr><td>✅ 【PASS】T2</td><td>5 四条都满足时允许完成，且</td><td>finish_time 自动补</td><td>全</td><td></td><td></td></tr></tbody></table></div>
+<pre>============================================================
+【触发器测试总览】总用例数: 25 | 通过数: 25 | 失败数: 0
+============================================================
+</pre></div>
+</section>
+
+<section id="s04">
+  <h2><span class="no">04</span>第11周 窗口查询 test-window<span class="wk">第 11 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>04-第11周-窗口查询-test-window.txt</code>
+    <span class="t">2026-12-09 10:45:17</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\09-programmability\test-window.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+警告: 聚合或其他 SET 操作消除了 Null 值。
+警告: 聚合或其他 SET 操作消除了 Null 值。</pre>
+<div class="tw"><table><thead><tr><th>#</th><th>用例</th><th>预期</th><th>实际</th><th>结果</th></tr></thead><tbody><tr class="pass"><td>1</td><td>累计·营业日行数（窗口不增不减）</td><td>7</td><td>7</td><td>PASS</td></tr><tr class="pass"><td>2</td><td>累计·末值 = 全期销售额合计</td><td>23762.00</td><td>23762.00</td><td>PASS</td></tr><tr class="pass"><td>3</td><td>累计·末值 = D 口径常量 23762.00</td><td>23762.00</td><td>23762.00</td><td>PASS</td></tr><tr class="pass"><td>4</td><td>环比·首日 LAG = NULL</td><td>NULL</td><td>NULL</td><td>PASS</td></tr><tr class="pass"><td>5</td><td>环比·09-18 差额</td><td>4.00</td><td>4.00</td><td>PASS</td></tr><tr class="pass"><td>6</td><td>环比·09-21 为负值（跌幅保留符号）</td><td>-1291.00</td><td>-1291.00</td><td>PASS</td></tr><tr class="pass"><td>7</td><td>累计·只滤 pay_status 与双过滤等价（种子取消单均为 FAILED）</td><td>都等于 23762.00</td><td>23762.00 / 23762.00</td><td>PASS</td></tr><tr class="pass"><td>8</td><td>排名·纯茶第一名</td><td>四季春茶</td><td>四季春茶</td><td>PASS</td></tr><tr class="pass"><td>9</td><td>排名·水果茶第一名杯数</td><td>99</td><td>99</td><td>PASS</td></tr><tr class="pass"><td>10</td><td>排名·经典奶茶 96 杯两款并列</td><td>2</td><td>2</td><td>PASS</td></tr><tr class="pass"><td>11</td><td>排名·并列后跳号（95 杯 = 第 5）</td><td>5</td><td>5</td><td>PASS</td></tr><tr class="pass"><td>12</td><td>排名·每分类一个第 1 名（行数 = 分类数 5）</td><td>5</td><td>5 行 / 5 分类</td><td>PASS</td></tr><tr class="pass"><td>13</td><td>占比·每个分类内合计 100%</td><td>5 个分类全部 100 ± 0.2</td><td>100.01 / 99.99</td><td>PASS</td></tr><tr class="pass"><td>14</td><td>占比·全店合计 100%</td><td>100 ± 0.2</td><td>100.01</td><td>PASS</td></tr><tr class="pass"><td>15</td><td>占比·单款最大占比 &lt; 100</td><td>&lt; 100</td><td>4.99</td><td>PASS</td></tr><tr class="pass"><td>16</td><td>移动平均·首日窗口 1 行</td><td>3070.00 / 1</td><td>3070.00 / 1</td><td>PASS</td></tr><tr class="pass"><td>17</td><td>移动平均·09-19 三日均值</td><td>3591.67</td><td>3591.67</td><td>PASS</td></tr><tr class="pass"><td>18</td><td>移动平均·09-23 三日合计</td><td>8742.00</td><td>8742.00</td><td>PASS</td></tr><tr class="pass"><td>19</td><td>移动平均·09-23 三日均值</td><td>2914.00</td><td>2914.00</td><td>PASS</td></tr><tr class="pass"><td>20</td><td>移动平均·均值≠当日值（口径未被简化）</td><td>不相等</td><td>2914.00 vs 2843.00</td><td>PASS</td></tr><tr class="pass"><td>21</td><td>口径对照·并列行的三种名次</td><td>RANK 2,2 / DENSE 2,2 / RN 2,3</td><td>RANK 2,2 / DENSE 2,2 / RN 2,3</td><td>PASS</td></tr><tr class="pass"><td>22</td><td>会员分层·四分位桶数=4 且每桶≤差1</td><td>4 桶 / 每桶 20</td><td>桶数 4 / 每桶 20~20</td><td>PASS</td></tr><tr class="pass"><td>23</td><td>会员分层·分层人数 = 有有效单会员数</td><td>80</td><td>80</td><td>PASS</td></tr><tr class="pass"><td>24</td><td>会员分层·排名第 1 = 实付最高者</td><td>22</td><td>22</td><td>PASS</td></tr><tr class="pass"><td>25</td><td>复购间隔·条数 = 有效单数 − 有单会员数</td><td>1099</td><td>1099</td><td>PASS</td></tr><tr class="pass"><td>26</td><td>复购间隔·无负值（零间隔=同一时刻两单）</td><td>最小间隔 ≥ 0 分钟</td><td>0 分钟 / 零间隔 2 条</td><td>PASS</td></tr><tr class="pass"><td>27</td><td>ABC·三档种数之和 = 原料种数</td><td>48</td><td>48</td><td>PASS</td></tr><tr class="pass"><td>28</td><td>ABC·累计占比末行 = 100.00</td><td>100.00</td><td>100.00</td><td>PASS</td></tr><tr class="pass"><td>29</td><td>ABC·A≤80 且 B≤95</td><td>A 上限 80.00 / B 上限 95.00</td><td>A 78.88 / B 94.79</td><td>PASS</td></tr><tr class="pass"><td>30</td><td>ABC·分母只含 SALES_USE（非全部流水）</td><td>耗用原料数 &lt; 有流水原料数</td><td>48 &lt; 60</td><td>PASS</td></tr></tbody></table></div>
+<pre>============================================================
+【窗口函数测试总览】用例数: 30 | 通过: 30 | 失败: 0
+============================================================
+【窗口函数测试结论】30 条用例全部通过。
+</pre></div>
+</section>
+
+<section id="s05">
+  <h2><span class="no">05</span>第12周 递归查询 test-recursive<span class="wk">第 12 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>05-第12周-递归查询-test-recursive.txt</code>
+    <span class="t">2026-12-09 10:45:18</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\test-recursive.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+警告: 聚合或其他 SET 操作消除了 Null 值。</pre>
+<div class="tw"><table><thead><tr><th>序号</th><th>用例</th><th>预期</th><th>实际</th><th>结论</th></tr></thead><tbody><tr class="pass"><td>1</td><td>1 日期轴行数 = 跨度+1</td><td>10</td><td>10</td><td>PASS</td></tr><tr class="pass"><td>2</td><td>2 首行 = 起始日</td><td>2026-09-17</td><td>2026-09-17</td><td>PASS</td></tr><tr class="pass"><td>3</td><td>3 末行 = 结束日</td><td>2026-09-26</td><td>2026-09-26</td><td>PASS</td></tr><tr class="pass"><td>4</td><td>4 日期不重复</td><td>10</td><td>10</td><td>PASS</td></tr><tr class="pass"><td>5</td><td>5 有营业日 = 7 天</td><td>7</td><td>7</td><td>PASS</td></tr><tr class="pass"><td>6</td><td>6 无营业日 = 3 天</td><td>3</td><td>3</td><td>PASS</td></tr><tr class="pass"><td>7</td><td>7 无营业日实收合计 = 0.00</td><td>0.00</td><td>0.00</td><td>PASS</td></tr><tr class="pass"><td>8</td><td>8 09-18 实收 = 3074.00（与直接查一致）</td><td>3074.00</td><td>3074.00</td><td>PASS</td></tr><tr class="pass"><td>9</td><td>9 补零后总额仍 = 23762.00</td><td>23762.00</td><td>23762.00</td><td>PASS</td></tr><tr class="pass"><td>10</td><td>10 识别出 1 段空档</td><td>1</td><td>1</td><td>PASS</td></tr><tr class="pass"><td>11</td><td>11 空档 = 09-24 ~ 09-26 共 3 天</td><td>2026-09-24 ~ 2026-09-26 / 3</td><td>2026-09-24 ~ 2026-09-26 / 3</td><td>PASS</td></tr><tr class="pass"><td>12</td><td>12 品类树三级穿透（层级 2/5/1，最大 3）</td><td>3 层 / 2-5-1</td><td>3 层 / 2-5-1</td><td>PASS</td></tr><tr class="pass"><td>13</td><td>13 根类汇总 = 三个子类直接销售额之和</td><td>相等</td><td>17063.00 vs 17063.00</td><td>PASS</td></tr><tr class="pass"><td>14</td><td>14 真表未被临时树污染（5 类 / 父级全 NULL）</td><td>5 / 0</td><td>5 / 0</td><td>PASS</td></tr><tr class="pass"><td>15</td><td>15 跨度 &gt; 3660 天被拒（错误号 52101）</td><td>52101</td><td>52101</td><td>PASS</td></tr></tbody></table></div>
+<pre>
+【递归查询测试总览】用例数: 15 | 通过: 15 | 失败: 0
+【递归查询测试结论】15 条用例全部通过。
+</pre></div>
+</section>
+
+<section id="s06">
+  <h2><span class="no">06</span>第12周 订单事务 order_transaction<span class="wk">第 12 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>06-第12周-订单事务-order_transaction.txt</code>
+    <span class="t">2026-12-09 10:45:18</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\order_transaction.sql</code></div>
+  <div class="out"><details><summary>展开 31 行原始输出</summary><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+=== 事务 1：一次下单，五步全在一个事务里 ===
+  参数：会员 1 / 商品 1 / 数量 2 / 单价 4.00 / 小计 8.00
+  [COMMIT] 订单 20261209-0001（order_id=1976）已提交
+--- 提交后逐表校验 ---
+  订单头 1 行 / 明细 1 行 / 库存流水 5 行（应=5）/ 积分流水 1 行
+--- 清理（把本次演示写入的行删掉） ---
+  [COMMIT] 清理完成
+--- 复核 ---
+  残留：头/明细/流水/积分 = 0/0/0/0
+  库存恒等式偏差行数 = 0
+【事务 1 结论】五步全部提交、逐表校验通过、清理后库复原 —— 事务边界正确。
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+=== 事务 2：中途失败，验证回滚后一条残留都没有 ===
+  事务前：订单 1963 / 明细 2629 / 库存流水 13851 / 积分流水 1259 / 会员积分合计 25224 / 结存合计 403371.600
+  第 1 步 写订单头：成功（order_id=1977）
+  第 2 步 写明细：成功
+  第 3 步 扣原料 27：成功
+  第 4 步 故意把结存扣成负数（预期在这里失败）…
+  [CATCH] 捕获错误 547：UPDATE 语句与 CHECK 约束&quot;ck_ingredient_qty_on_hand&quot;冲突。该冲突发生于数据库&quot;milktea_shop&quot;，表&quot;dbo.tbl_ingredient&quot;, column &#x27;qty_on_hand&#x27;。
+  [ROLLBACK] 事务已整体回滚
+--- 回滚后逐项校验 ---
+  事务后：订单 1963 / 明细 2629 / 库存流水 13851 / 积分流水 1259 / 会员积分合计 25224 / 结存合计 403371.600
+  本次的订单头残留 = 0 行
+【事务 2 结论】第 4 步失败后事务整体回滚：订单头/明细/流水/积分/结存全部回到事务前 —— 没有写进半条不完整数据。
+【完成事务】订单已完成。
+【完成事务】状态 = COMPLETED，finish_time = 2026-12-09 10:45:19
+【完成事务】✅ 兜底校验生效：无明细直接改完成被拦截（错误 51523）。
+【完成事务结论】过程主路径成功、触发器兜底生效、清理后库复原 —— 完成语义已补齐。
+</pre></details></div>
+</section>
+
+<section id="s07">
+  <h2><span class="no">07</span>第12周 补货事务 restock_transaction<span class="wk">第 12 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>07-第12周-补货事务-restock_transaction.txt</code>
+    <span class="t">2026-12-09 10:45:19</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\restock_transaction.sql</code></div>
+  <div class="out"><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【TX3-COMMIT】补货入库事务（正常提交）
+  ✅ 实收 100.000 / 结存 4418.900 → 4518.900 / 成本 0.0620 → 0.0624 / 流水 1 条 / 采购单 ACCEPTED
+【TX3 结论】✅ PASS —— 五步同一事务正常提交；清理后采购单 8 张、流水 13851 条、结存漂移 0 行。
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+【TX4-ROLLBACK】补货入库中途异常（整单回滚）
+  ✅ 捕获 51642，回滚后结存 4418.900（未变）、成本 0.0620（未变）、本单流水 0 条、实收 0.000。
+【TX4 结论】✅ PASS —— 中途抛错整单回滚，零半边账；清理后采购单 8 张、流水 13851 条、结存漂移 0 行。
+</pre></div>
+</section>
+
+<section id="s08">
+  <h2><span class="no">08</span>第10周 整合对账 recon-integration<span class="wk">第 10 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>08-第10周-整合对账-recon-integration.txt</code>
+    <span class="t">2026-12-09 10:45:19</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\sql\10-transaction\recon-integration.sql</code></div>
+  <div class="out"><pre>========================================================================
+=== ① 店长台日报：视图给的列 vs 过程给的列 ===</pre>
+<div class="tw"><table><thead><tr><th>营业日</th><th>订单</th><th>完成</th><th>取消</th><th>杯数</th><th>毛销售</th><th>折扣</th><th>实收</th><th>会员单</th></tr></thead><tbody><tr><td>2026-09-23</td><td>248</td><td>240</td><td>4</td><td>325</td><td>2843.00</td><td>.00</td><td>2843.00</td><td>159</td></tr><tr><td>2026-09-22</td><td>240</td><td>226</td><td>9</td><td>314</td><td>2945.00</td><td>.00</td><td>2945.00</td><td>148</td></tr><tr><td>2026-09-21</td><td>255</td><td>246</td><td>6</td><td>316</td><td>2964.00</td><td>10.00</td><td>2954.00</td><td>149</td></tr><tr><td>开始日期</td><td>结束日期</td><td>订单数</td><td>销售数量</td><td></td><td>销售金额                 会员单数        客单价</td><td></td><td></td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>开始日期</th><th>结束日期</th><th>订单数</th><th>销售数量</th><th>销售金额</th><th>会员单数</th><th>客单价</th></tr></thead><tbody><tr><td>2026-09-17</td><td>2026-09-23</td><td>1926</td><td>2579.000</td><td>23762.00</td><td>1179</td><td>12.34</td></tr><tr><td>区间订单数       完成单数</td><td>取消单数</td><td>实收合计</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>区间订单数</th><th>完成单数</th><th>取消单数</th><th>实收合计</th></tr></thead><tbody><tr><td>1926</td><td>1894</td><td>0</td><td>23762.00</td></tr></tbody></table></div>
+<pre>
+=== ② Top10：应用自己 GROUP BY vs fn_sales_summary ===</pre>
+<div class="tw"><table><thead><tr><th>product_id</th><th>商品</th><th>应用_杯数</th><th>函数_杯数</th><th>应用_销售额</th><th>函数_销售额</th><th>结论</th></tr></thead><tbody><tr><td>28</td><td>芋泥波波奶茶</td><td>94</td><td>94</td><td>1191.00</td><td>1191.00</td><td>一致</td></tr><tr><td>29</td><td>桂花乌龙奶芙</td><td>93</td><td>93</td><td>1187.00</td><td>1187.00</td><td>一致</td></tr><tr><td>22</td><td>杨枝甘露</td><td>92</td><td>92</td><td>1072.00</td><td>1072.00</td><td>一致</td></tr><tr><td>26</td><td>葡萄冻冻</td><td>99</td><td>99</td><td>1066.00</td><td>1066.00</td><td>一致</td></tr><tr><td>11</td><td>抹茶奶绿</td><td>96</td><td>96</td><td>1054.00</td><td>1054.00</td><td>一致</td></tr><tr><td>10</td><td>黑糖珍珠鲜奶</td><td>87</td><td>87</td><td>1038.00</td><td>1038.00</td><td>一致</td></tr><tr><td>16</td><td>原味奶昔</td><td>102</td><td>102</td><td>1031.00</td><td>1031.00</td><td>一致</td></tr><tr><td>6</td><td>芋圆奶茶</td><td>92</td><td>92</td><td>1012.00</td><td>1012.00</td><td>一致</td></tr><tr><td>18</td><td>巧克力奶昔</td><td>93</td><td>93</td><td>1012.00</td><td>1012.00</td><td>一致</td></tr><tr><td>23</td><td>满杯西柚</td><td>87</td><td>87</td><td>993.00</td><td>993.00</td><td>一致</td></tr></tbody></table></div>
+<pre>
+=== ③ 补货量：视图 suggested_order_qty vs fn_replenish_qty ===</pre>
+<div class="tw"><table><thead><tr><th>ingredient_id</th><th>ingredient_name</th><th>qty_on_hand</th><th>reorder_point</th><th>target_level</th><th>视图_建议进货</th><th>函数_补货量</th><th>结论</th></tr></thead><tbody><tr><td>视图_原料数</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>-----------
+         60
+函数_非空结果数
+-----------
+         60
+
+=== ④ 折扣：应用逻辑（券面额与总额取小）vs fn_discount_amount ===</pre>
+<div class="tw"><table><thead><tr><th>coupon_id</th><th>coupon_code</th><th>券面额</th><th>订单金额</th><th>应用_折扣</th><th>函数_折扣</th><th>结论</th></tr></thead><tbody><tr><td>25</td><td>CPDEF000001</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>25</td><td>CPDEF000001</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>25</td><td>CPDEF000001</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>25</td><td>CPDEF000001</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>26</td><td>CPDEF000002</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>26</td><td>CPDEF000002</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>26</td><td>CPDEF000002</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>26</td><td>CPDEF000002</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>27</td><td>CPDEF000003</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>27</td><td>CPDEF000003</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>27</td><td>CPDEF000003</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>27</td><td>CPDEF000003</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>28</td><td>CPDEF000004</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>28</td><td>CPDEF000004</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>28</td><td>CPDEF000004</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>28</td><td>CPDEF000004</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>29</td><td>CPDEF000005</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>29</td><td>CPDEF000005</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>29</td><td>CPDEF000005</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>29</td><td>CPDEF000005</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>30</td><td>CPDEF000006</td><td>5.00</td><td>8.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>30</td><td>CPDEF000006</td><td>5.00</td><td>35.00</td><td>5.00</td><td>6.00</td><td>**不一致**</td></tr><tr><td>30</td><td>CPDEF000006</td><td>5.00</td><td>55.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>30</td><td>CPDEF000006</td><td>5.00</td><td>120.00</td><td>5.00</td><td>9.00</td><td>**不一致**</td></tr><tr><td>订单金额</td><td>散客_函数折扣      会员M001_</td><td>函数折扣  应用_折扣</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>订单金额</th><th>散客_函数折扣</th><th>会员M001_函数折扣</th><th>应用_折扣</th></tr></thead><tbody><tr><td>8.00</td><td>.00</td><td>1.00</td><td>应用现在一律 0</td></tr><tr><td>35.00</td><td>3.00</td><td>4.00</td><td>应用现在一律 0</td></tr><tr><td>55.00</td><td>8.00</td><td>9.00</td><td>应用现在一律 0</td></tr><tr><td>120.00</td><td>8.00</td><td>9.00</td><td>应用现在一律 0</td></tr></tbody></table></div></div>
+</section>
+
+<section id="s09">
+  <h2><span class="no">09</span>全库回归 regression（22 项）<span class="wk">第 全库 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>09-全库回归-regression-22-项-.txt</code>
+    <span class="t">2026-12-09 10:45:20</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\tests\regression.sql</code></div>
+  <div class="out"><details><summary>展开 57 行原始输出</summary><pre>========================================================================
+已将数据库上下文更改为 &quot;milktea_shop&quot;。
+============================================================
+【回归测试】启动第 6 周规范化拆分与全库核心业务自动化回归验证 ...
+============================================================
+【TC-01】 校验数据库总表数是否为 18 表（含新拆分 tbl_coupon_template）...
+  --&gt; ✅ 【PASS】 全库业务表数为 18 张。
+【TC-02】 校验 tbl_coupon_template 是否包含 2 个去重券模板 ...
+  --&gt; ✅ 【PASS】 券模板表恰好 2 行，且包含 2 个标准去重模板。
+【TC-03】 校验种子区间 tbl_coupon 实例数是否为 24 且无孤儿券记录 ...
+  --&gt; ✅ 【PASS】 种子券 24 张、孤儿券 0；全库现有 30 张（第 9 周默认发放的可用券不计入断言）。
+【TC-04】 校验向后兼容视图 vw_coupon_legacy 可用性 ...
+  --&gt; ✅ 【PASS】 兼容视图按种子口径返回 24 行且模板字段 100% 完整投影。
+【TC-05】 负例：试图核销早于 valid_from 的券 (应当被 ck_coupon_used_time_range 拦截) ...
+  --&gt; ✅ 【PASS】 成功拦截提前核销 (ck_coupon_used_time_range)。
+【TC-06】 负例：试图核销晚于 valid_to 的券 (应当被 ck_coupon_used_time_range 拦截) ...
+  --&gt; ✅ 【PASS】 成功拦截过期核销 (ck_coupon_used_time_range)。
+【TC-07】 负例：试图插入不存在的 template_id (应当被 fk_coupon_template 拦截) ...
+  --&gt; ✅ 【PASS】 成功拦截悬空模板外键 (fk_coupon_template)。
+【TC-08】 正例：插入未核销券 (used_time IS NULL) ...
+  --&gt; ✅ 【PASS】 合法未核销券成功入库。
+【TC-09】 正例：插入有效区间内核销券 ...
+  --&gt; ✅ 【PASS】 合法区间内核销券成功入库。
+【TC-10】 基线断言：已收款销售额 D 口径校验 (pay_status = &#x27;SUCCESS&#x27; 且 order_status &lt;&gt; &#x27;CANCELLED&#x27; 且 business_date &lt; 2026-10-01) ...
+      种子口径 1926 单 / 23762.00 元；运行期新增（不参与断言）0 单 / 0.00 元
+  --&gt; ✅ 【PASS】 销售额 D 口径精确匹配：订单数 1,926，实收 23,762.00。
+【TC-11】 基线断言：订单明细复算恒等式偏差校验 ...
+警告: 聚合或其他 SET 操作消除了 Null 值。
+  --&gt; ✅ 【PASS】 抽样订单明细复算恒等式 100% 成立，偏差行数 0。
+【TC-12】 基线断言：原料库存基表完整性与无负库存校验 ...
+  --&gt; ✅ 【PASS】 原料表完整（60 行，5 种单位，0 负库存）。
+【TC-13】 积分台账对账：points_balance = Σ point_change ...
+  --&gt; ✅ 【PASS】 积分台账自洽（80 位会员余额 = 流水合计，期初流水 80 条）。
+【TC-14】 登录凭据质量校验：80 会员 + 5 员工 64 位 SHA-256 散列有效性 ...
+  --&gt; ✅ 【PASS】 登录凭据质量达标（会员 80/80、员工 5/5，无非法哈希格式）。
+【TC-15】 角色授权与越权防护：四角色授权条数 / 架构级授权 0 / 关键越权必须被拒 ...
+  --&gt; ✅ 【PASS】 权限边界符合设计（店长 85/31、收银 23/16、库管 12/8、制作 10/9；架构级授权 0；4 组越权均被拒、店长改商品为允许）。
+【TC-16】 第 10 周可编程对象：3 个函数 + 2 个存储过程必须在库，且补货量函数取值正确 ...
+  --&gt; ✅ 【PASS】 可编程对象齐全（函数 3 个 / 过程 2 个）；补货量函数：布丁粉 3740.000、椰浆 2010.600、不存在编号返回 NULL。
+【TC-17】库存台账守恒：全库原料 qty_on_hand = Σ tbl_stock_ledger.qty ...
+  --&gt; ✅ 【PASS】库存台账 100% 守恒（漂移原料 0 种）。
+【TC-18】核心视图口径：经营日报种子区间 D 口径 / CARD 渠道 / 预警仅含在用原料 ...
+  --&gt; ✅ 【PASS】视图口径准确（净实收 23,762.00 / 2,579 杯 / 刷卡 507.00 / 四渠道平账 / 无停用原料报警）。
+【TC-19】约束完整性：49 条 CHECK 与 31 条 FK 全部启用且 is_not_trusted = 0 ...
+  --&gt; ✅ 【PASS】约束全量受信任（CHECK 49/49、FK 31/31，0 禁用，0 未受信任）。
+【TC-20】迁移 07 约束验证：USED/used_time 一致性 + 过滤唯一索引允许取消单复用并拦截双用 ...
+  --&gt; ✅ 【PASS】迁移 07 约束正反例全过（USED 空时间被拦、取消单留券后可复用、活跃单双用被拦）。
+【TC-21】第 11 周触发器：5 个触发器全部启用，且流水不可修改、终态订单不可回退 ...
+  --&gt; ✅ 【PASS】第 11 周 5 个触发器全量启用（5/5），流水防改 (51501) 与终态防回退 (51521) 均生效。
+【TC-22】跨对象口径一致性：基表 / 视图 / 函数 / 过程四处互相对撞 ...
+      基表 1926 单/23762.00 元；视图 23762.00 元；函数 23882.00 元（Σ原价，折扣 120.00）；过程 1926 单/23762.00 元
+  --&gt; ✅ 【PASS】四处口径完全对齐，且 Σ明细原价 − Σ折扣 = Σ实收 成立。
+============================================================
+【回归测试总览】总用例数: 22 | 通过数: 22 | 失败数: 0
+============================================================
+【回归测试结论】🎉 22 项自动化断言全绿通过！模式演进、数据完整性与基线语义 100% 保持！
+</pre></details></div>
+</section>
+
+<section id="s10">
+  <h2><span class="no">10</span>应用层 pytest（65 条）<span class="wk">第 应用 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>10-应用层-pytest-65-条-.txt</code>
+    <span class="t">2026-12-09 10:45:21</span>
+  </div>
+  <div class="cmd"><code>cd project\app; python -X utf8 -m pytest -q</code></div>
+  <div class="out"><pre>========================================================================
+.................................................................        [100%]
+65 passed in 6.87s
+</pre></div>
+</section>
+
+<section id="s11">
+  <h2><span class="no">11</span>第13周 环境基线 env-baseline<span class="wk">第 13 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>11-第13周-环境基线-env-baseline.txt</code>
+    <span class="t">2026-12-09 10:45:29</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\tests\env-baseline.sql</code></div>
+  <div class="out"><pre>========================================================================
+=== 环境基线 ===
+</pre>
+<div class="tw"><table><thead><tr><th>会话SPID</th><th>实例主机</th><th>产品版本号</th><th>版本类型</th><th>版本首行</th></tr></thead><tbody><tr><td>59</td><td>PTEROSAUR15PRO</td><td>16.0.1000.6</td><td>Express Edition (64-bit)</td><td>Microsoft SQL Server 2022 (RTM) - 16.0.1000.6 (X64)</td></tr></tbody></table></div>
+<pre>--- 数据库选项（并发实验的前提） ---</pre>
+<div class="tw"><table><thead><tr><th>数据库</th><th>排序规则</th><th>RCSI_开启</th><th>快照隔离状态</th><th>兼容级别</th></tr></thead><tbody><tr><td>milktea_shop</td><td>Chinese_PRC_CI_AS</td><td>0</td><td>OFF</td><td>160</td></tr></tbody></table></div>
+<pre>--- 当前会话隔离级别 ---</pre>
+<div class="tw"><table><thead><tr><th>隔离级别代码</th><th>隔离级别</th><th>ANSI_NULLS</th><th>ANSI_PADDING</th><th>QUOTED_IDENTIFIER</th><th>客户端主机</th><th>客户端程序</th></tr></thead><tbody><tr><td>2</td><td>READ COMMITTED</td><td>1</td><td>1</td><td>1</td><td>PTEROSAUR15PRO</td><td>SQLCMD</td></tr></tbody></table></div>
+<pre>--- 对象计数快照 ---</pre>
+<div class="tw"><table><thead><tr><th>表</th><th>字段</th><th>外键</th><th>CHECK约束</th><th>业务索引</th><th>视图</th><th>安全角色</th><th>启用触发器</th><th>存储过程</th><th>函数</th></tr></thead><tbody><tr><td>18</td><td>139</td><td>31</td><td>49</td><td>22</td><td>6</td><td>4</td><td>5</td><td>6</td><td>3</td></tr><tr><td>=== 环境基线结束 =</td><td>==</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>
+结论：环境基线已记录（版本、数据库选项、当前会话隔离级别、对象计数）。
+</pre></div>
+</section>
+
+<section id="s12">
+  <h2><span class="no">12</span>第13周 对象调用取证 object-calls<span class="wk">第 13 周</span></h2>
+  <div class="meta">
+    <span class="badge ok">退出码 0</span>
+    <code>12-第13周-对象调用取证-object-calls.txt</code>
+    <span class="t">2026-12-09 10:45:29</span>
+  </div>
+  <div class="cmd"><code>sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project\tests\object-calls.sql</code></div>
+  <div class="out"><pre>========================================================================
+=== 可编程对象逐个调用（正常 + 异常） ===
+
+ dbo.fn_replenish_qty(@ingredient_id INT) RETURNS DECIMAL(12,3)</pre>
+<div class="tw"><table><thead><tr><th>入参_原料编号</th><th>原料编码</th><th>当前结存</th><th>目标水位</th><th>返回值_应补数量</th></tr></thead><tbody><tr><td>1</td><td>I001</td><td>4418.900</td><td>5000.000</td><td>581.100</td></tr><tr><td>入参_不存在的原料</td><td>返回值_应为NULL</td><td></td><td></td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>入参_不存在的原料</th><th>返回值_应为NULL</th></tr></thead><tbody><tr><td>999999</td><td>NULL</td></tr></tbody></table></div>
+<pre>
+ dbo.fn_sales_summary(@start_date DATE, @end_date DATE) RETURNS TABLE
+  正常：2026-09-18 ~ 2026-09-23（闭区间）</pre>
+<div class="tw"><table><thead><tr><th>商品行数</th><th>总杯数</th><th>总金额</th></tr></thead><tbody><tr><td>29</td><td>2245</td><td>20752.00</td></tr><tr><td>异常：起止颠倒（20</td><td>26-09-23 ~ 2</td><td>026-09-18）→ 空集</td></tr><tr><td>商品行数</td><td></td><td></td></tr></tbody></table></div>
+<pre>-----------
+          0
+  异常：入参 NULL → 空集
+商品行数
+-----------
+          0
+
+ dbo.fn_discount_amount(@member_id INT, @amount DECIMAL(10,2), @coupon_id INT)</pre>
+<div class="tw"><table><thead><tr><th>场景</th><th>折扣金额</th><th>预期</th></tr></thead><tbody><tr><td>散客 60 元（满 50 减 8）</td><td>8.00</td><td>8.00</td></tr><tr><td>会员 60 元（满减 8 + 会员 1）</td><td>9.00</td><td>9.00</td></tr><tr><td>散客 20 元（不达门槛）</td><td>.00</td><td>.00</td></tr><tr><td>散客 20 元 + 不存在的券</td><td>.00</td><td>.00</td></tr><tr><td>金额 NULL（非法入参）</td><td>.00</td><td>.00</td></tr></tbody></table></div>
+<pre>
+ dbo.usp_sales_report(@start_date DATE, @end_date DATE)
+  正常：2026-09-18 ~ 2026-09-23</pre>
+<div class="tw"><table><thead><tr><th>开始日期</th><th>结束日期</th><th>订单数</th><th>销售数量</th><th>销售金额</th><th>会员单数</th><th>客单价</th></tr></thead><tbody><tr><td>2026-09-18</td><td>2026-09-23</td><td>1674</td><td>2245.000</td><td>20692.00</td><td>1034</td><td>12.36</td></tr><tr><td>异常：开始晚于结束 → 应抛</td><td>51402</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>✅ 捕获 51402：销售统计</td><td>：开始日期不能晚于结束日期。</td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>
+ dbo.usp_stock_adjust(@ingredient_id, @delta, @reason, @operator_id)
+  异常：调整数量 0 → 应抛 51412
+  ✅ 捕获 51412：库存调整：调整数量不能为空，也不能为 0。
+  异常：原因为空 → 应抛 51413
+  ✅ 捕获 51413：库存调整：必须填写调整原因。
+  正常：+2.000（外层事务包裹，演示完回滚，库不留痕）</pre>
+<div class="tw"><table><thead><tr><th>原料编号</th><th>调整前结存</th><th>调整量</th><th>调整后结存</th><th>流水类型</th><th>流水号</th></tr></thead><tbody><tr><td>1</td><td>4418.900</td><td>2.000</td><td>4420.900</td><td>PURCHASE_IN</td><td>14995</td></tr><tr><td>原料编号</td><td>调整前</td><td>调整后</td><td>流水合计</td><td></td><td>最新流水类型</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>原料编号</th><th>调整前</th><th>调整后</th><th>流水合计</th><th>最新流水类型</th></tr></thead><tbody><tr><td>1</td><td>4418.900</td><td>4420.900</td><td>4420.900</td><td>PURCHASE_IN</td></tr><tr><td>已回滚：库回到调用前</td><td>状态。</td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>
+ dbo.usp_daily_report(@start_date DATE, @end_date DATE)
+  正常：2026-09-18 ~ 2026-09-23</pre>
+<div class="tw"><table><thead><tr><th>营业日</th><th>订单</th><th>完成</th><th>取消</th><th>杯数</th><th>毛销售</th><th>折扣</th><th>实收</th><th>会员单</th></tr></thead><tbody><tr><td>2026-09-23</td><td>248</td><td>240</td><td>4</td><td>325</td><td>2843.00</td><td>.00</td><td>2843.00</td><td>159</td></tr><tr><td>2026-09-22</td><td>240</td><td>226</td><td>9</td><td>314</td><td>2945.00</td><td>.00</td><td>2945.00</td><td>148</td></tr><tr><td>2026-09-21</td><td>255</td><td>246</td><td>6</td><td>316</td><td>2964.00</td><td>10.00</td><td>2954.00</td><td>149</td></tr><tr><td>2026-09-20</td><td>344</td><td>335</td><td>5</td><td>461</td><td>4245.00</td><td>.00</td><td>4245.00</td><td>201</td></tr><tr><td>2026-09-19</td><td>373</td><td>365</td><td>3</td><td>494</td><td>4641.00</td><td>10.00</td><td>4631.00</td><td>240</td></tr><tr><td>2026-09-18</td><td>248</td><td>236</td><td>7</td><td>335</td><td>3114.00</td><td>40.00</td><td>3074.00</td><td>137</td></tr><tr><td>异常：起止日期为空 → 应抛</td><td>51421</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>✅ 捕获 51421：日报：起</td><td>止日期不能为空。</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+<pre>
+ dbo.usp_complete_order(@order_id INT, @result NVARCHAR(200) OUTPUT)
+  正常（幂等）：对已完成订单再调用一次，应返回提示而不报错
+  ✅ 返回：订单已是完成状态，无需重复完成。
+  异常：不存在的订单 → 应抛 51542
+  ✅ 捕获 51542：【完成事务】订单不存在。
+
+ dbo.trg_ingredient_qty_audit —— 绕过业务入口直接改结存时的单行 / 多行记录
+  单行：直接改 1 个原料的结存</pre>
+<div class="tw"><table><thead><tr><th>场景</th><th>新增审计流水</th><th>预期</th></tr></thead><tbody><tr><td>单行更新</td><td>1</td><td>1</td></tr><tr><td>多行：</td><td>一条 UPDATE 改</td><td>3 个原料的结存</td></tr><tr><td>场景</td><td>新增审计流水</td><td>预期</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>场景</th><th>新增审计流水</th><th>预期</th></tr></thead><tbody><tr><td>多行更新</td><td>3</td><td>3</td></tr><tr><td>业务入</td><td>口（带豁免标记）：不该再</td><td>记审计流水</td></tr><tr><td>场景</td><td>新增审计流水</td><td>预期</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>场景</th><th>新增审计流水</th><th>预期</th></tr></thead><tbody><tr><td>业务入口（豁免）</td><td>0</td><td>0</td></tr><tr><td>检查</td><td></td><td>漂移行数</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>检查</th><th>漂移行数</th></tr></thead><tbody><tr><td>回滚前漂移（含豁免路径直接改库的 1 行，属预期）</td><td>1</td></tr><tr><td>检查    漂移行数</td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>检查</th><th>漂移行数</th></tr></thead><tbody><tr><td>回滚后漂移</td><td>0</td></tr></tbody></table></div>
+<pre>
+=== 逐个调用取证结束：库已回滚到调用前状态 ===
+
+
+ dbo.usp_create_order / dbo.usp_cancel_order（P-2；需要造单）
+  异常：items_json 不是合法 JSON → 应抛 51431
+  ✅ 捕获 51431：订单明细不能为空或格式无效。
+  异常：取消不存在的订单 → 应抛 51441
+  ✅ 捕获 51441：订单不存在。
+  正常：会员单 2 杯（过程内扣料、写单、计积分）
+场景 新订单号        实付金额         获得积分        结果行数
+-- ----------- ------------ ----------- -----------
+下单        1999         7.00           7           1
+  正常：取消刚下的单（回冲库存 + 扣回积分）</pre>
+<div class="tw"><table><thead><tr><th>order_id</th><th>order_no</th><th>restored_ingredients</th><th>points_revoked</th><th>coupon_released</th></tr></thead><tbody><tr><td>1999</td><td>20261209-0001</td><td>5</td><td>7</td><td>0</td></tr><tr><td>场景  订单状态</td><td>回冲流水条数</td><td></td><td></td><td></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>场景</th><th>订单状态</th><th>回冲流水条数</th></tr></thead><tbody><tr><td>取消后</td><td>CANCELLED</td><td>5</td></tr><tr><td>已回</td><td>滚：订单、库存与积分回</td><td>到调用前状态。</td></tr><tr><td>结论：9</td><td>个可编程对象的正常与</td><td>异常调用已逐个取证，库已回滚。</td></tr></tbody></table></div></div>
+</section>
+</main>
+<footer>
+  判定口径：以每组命令的退出码为准，不看输出里有没有 PASS 字样。
+  原始输出在 result/ 同目录的 .txt 文件里，本页只做排版，不改数字。
+</footer>
+</body>
+</html>
