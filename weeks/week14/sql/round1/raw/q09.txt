@@ -1,0 +1,20 @@
+```sql
+SELECT
+    CASE
+        WHEN member_id IS NOT NULL THEN N'会员单'
+        ELSE N'游客单'
+    END AS customer_type,
+    COUNT(DISTINCT order_id) AS order_count,
+    SUM(amount_paid) AS total_paid,
+    CAST(ROUND(AVG(amount_paid), 2) AS decimal(10,2)) AS avg_paid,
+    SUM(discount_amount) AS total_discount
+FROM tbl_order_header
+WHERE pay_status = 'SUCCESS'
+  AND order_status <> 'CANCELLED'
+GROUP BY
+    CASE
+        WHEN member_id IS NOT NULL THEN N'会员单'
+        ELSE N'游客单'
+    END
+ORDER BY total_paid DESC;
+```

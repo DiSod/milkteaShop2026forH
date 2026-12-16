@@ -1,0 +1,18 @@
+```sql
+SELECT
+    order_header.pay_method,
+    COUNT(DISTINCT order_header.order_id) AS order_cnt,
+    CAST(SUM(order_header.amount_paid) AS DECIMAL(10,2)) AS total_sales,
+    CAST(
+        SUM(order_header.amount_paid) / COUNT(DISTINCT order_header.order_id)
+        AS DECIMAL(10,2)
+    ) AS avg_paid
+FROM tbl_order_header AS order_header
+WHERE order_header.pay_status = 'SUCCESS'
+  AND order_header.order_status <> 'CANCELLED'
+GROUP BY
+    order_header.pay_method
+ORDER BY
+    total_sales DESC,
+    order_header.pay_method ASC;
+```

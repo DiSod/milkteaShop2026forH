@@ -1,0 +1,12 @@
+```sql
+SELECT
+    pay_method,
+    COUNT(DISTINCT order_id) AS order_count,
+    SUM(amount_paid) AS total_amount_paid,
+    CAST(ROUND(AVG(amount_paid), 2) AS DECIMAL(10, 2)) AS avg_amount_paid
+FROM tbl_order_header
+WHERE pay_status = 'SUCCESS'
+  AND order_status <> 'CANCELLED'
+GROUP BY pay_method
+ORDER BY total_amount_paid DESC, pay_method ASC;
+```

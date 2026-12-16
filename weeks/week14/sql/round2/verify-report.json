@@ -1,0 +1,269 @@
+{
+  "round": "round2",
+  "verified_at": "2026-12-16 10:48:41",
+  "compared_with_reference": true,
+  "total": 15,
+  "status_counts": {
+    "EXACT_MATCH": 15
+  },
+  "style_pass_count": 15,
+  "items": [
+    {
+      "qid": "Q01",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（29 行 × 3 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "product_code",
+        "product_name",
+        "base_price"
+      ],
+      "row_count": 29,
+      "ref_row_count": 29,
+      "elapsed_ms": 47.8
+    },
+    {
+      "qid": "Q02",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 6 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "ingredient_code",
+        "ingredient_name",
+        "qty_on_hand",
+        "reorder_point",
+        "target_level",
+        "suggest_replenish_qty"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 15.3
+    },
+    {
+      "qid": "Q03",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 3 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "business_date",
+        "valid_order_cnt",
+        "total_sales"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 49.2
+    },
+    {
+      "qid": "Q04",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 4 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "pay_method",
+        "order_cnt",
+        "total_sales",
+        "avg_paid"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 12.5
+    },
+    {
+      "qid": "Q05",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 4 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "member_code",
+        "member_name",
+        "register_date",
+        "points_balance"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 7.0
+    },
+    {
+      "qid": "Q06",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（5 行 × 4 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "category_code",
+        "category_name",
+        "total_cups",
+        "subtotal_amount"
+      ],
+      "row_count": 5,
+      "ref_row_count": 5,
+      "elapsed_ms": 56.0
+    },
+    {
+      "qid": "Q07",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（5 行 × 5 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "product_code",
+        "product_name",
+        "category_name",
+        "total_cups",
+        "total_subtotal"
+      ],
+      "row_count": 5,
+      "ref_row_count": 5,
+      "elapsed_ms": 27.3
+    },
+    {
+      "qid": "Q08",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 4 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "topping_code",
+        "topping_name",
+        "total_qty",
+        "total_income"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 39.2
+    },
+    {
+      "qid": "Q09",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（2 行 × 5 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "customer_type",
+        "order_cnt",
+        "total_paid",
+        "avg_paid",
+        "total_discount"
+      ],
+      "row_count": 2,
+      "ref_row_count": 2,
+      "elapsed_ms": 11.5
+    },
+    {
+      "qid": "Q10",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（2 行 × 7 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "template_code",
+        "template_name",
+        "source",
+        "issued_coupon_cnt",
+        "used_coupon_cnt",
+        "unused_coupon_cnt",
+        "total_discount_amount"
+      ],
+      "row_count": 2,
+      "ref_row_count": 2,
+      "elapsed_ms": 25.8
+    },
+    {
+      "qid": "Q11",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 6 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "member_code",
+        "member_name",
+        "valid_order_cnt",
+        "total_cup_cnt",
+        "total_paid_amount",
+        "coupon_use_cnt"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 37.3
+    },
+    {
+      "qid": "Q12",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 5 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "business_date",
+        "daily_sales",
+        "prev_day_sales",
+        "day_over_day_change",
+        "cumulative_sales"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 42.5
+    },
+    {
+      "qid": "Q13",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 6 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "category_code",
+        "category_name",
+        "rank_in_category",
+        "product_code",
+        "product_name",
+        "detail_subtotal_total"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 33.5
+    },
+    {
+      "qid": "Q14",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 8 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "ingredient_code",
+        "ingredient_name",
+        "qty_on_hand",
+        "ledger_total_qty",
+        "diff_qty",
+        "inbound_qty",
+        "sales_use_qty",
+        "loss_qty"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 47.2
+    },
+    {
+      "qid": "Q15",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（3 行 × 7 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "supplier_code",
+        "supplier_name",
+        "purchase_order_cnt",
+        "accepted_order_cnt",
+        "partial_order_cnt",
+        "total_ordered_amount",
+        "total_received_amount"
+      ],
+      "row_count": 3,
+      "ref_row_count": 3,
+      "elapsed_ms": 23.8
+    }
+  ]
+}

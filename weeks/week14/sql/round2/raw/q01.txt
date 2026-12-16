@@ -1,0 +1,9 @@
+```sql
+SELECT
+    product_code,
+    product_name,
+    CAST(base_price AS DECIMAL(10,2)) AS base_price
+FROM tbl_product
+WHERE product_status = 'ON_SALE'
+ORDER BY base_price DESC, product_code ASC;
+```
