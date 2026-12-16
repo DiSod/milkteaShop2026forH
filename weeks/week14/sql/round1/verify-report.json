@@ -1,0 +1,294 @@
+{
+  "round": "round1",
+  "verified_at": "2026-12-16 10:43:59",
+  "compared_with_reference": true,
+  "total": 15,
+  "status_counts": {
+    "EXACT_MATCH": 15
+  },
+  "style_pass_count": 5,
+  "items": [
+    {
+      "qid": "Q01",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（29 行 × 3 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "product_code",
+        "product_name",
+        "base_price"
+      ],
+      "row_count": 29,
+      "ref_row_count": 29,
+      "elapsed_ms": 14.5
+    },
+    {
+      "qid": "Q02",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 6 列）",
+      "style_ok": false,
+      "style_issues": [
+        "NON_ASCII_ALIAS"
+      ],
+      "columns": [
+        "原料编码",
+        "原料名称",
+        "当前结存",
+        "补货点",
+        "目标库存",
+        "建议补货量"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 8.1
+    },
+    {
+      "qid": "Q03",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 3 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "business_date",
+        "valid_order_count",
+        "valid_sales_amount"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 11.3
+    },
+    {
+      "qid": "Q04",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 4 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "pay_method",
+        "order_count",
+        "total_amount_paid",
+        "avg_amount_paid"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 10.5
+    },
+    {
+      "qid": "Q05",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 4 列）",
+      "style_ok": false,
+      "style_issues": [
+        "NON_ASCII_ALIAS",
+        "DBO_PREFIX"
+      ],
+      "columns": [
+        "会员号",
+        "会员姓名",
+        "注册日期",
+        "积分余额"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 2.8
+    },
+    {
+      "qid": "Q06",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（5 行 × 4 列）",
+      "style_ok": false,
+      "style_issues": [
+        "PASCAL_CASE_CTE"
+      ],
+      "columns": [
+        "category_code",
+        "category_name",
+        "total_cups",
+        "total_subtotal"
+      ],
+      "row_count": 5,
+      "ref_row_count": 5,
+      "elapsed_ms": 33.2
+    },
+    {
+      "qid": "Q07",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（5 行 × 5 列）",
+      "style_ok": false,
+      "style_issues": [
+        "NON_ASCII_ALIAS"
+      ],
+      "columns": [
+        "商品编码",
+        "商品名称",
+        "所属类别名称",
+        "总杯数",
+        "明细小计总额"
+      ],
+      "row_count": 5,
+      "ref_row_count": 5,
+      "elapsed_ms": 24.7
+    },
+    {
+      "qid": "Q08",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（4 行 × 4 列）",
+      "style_ok": false,
+      "style_issues": [
+        "LOWERCASE_TYPE",
+        "NON_STANDARD_MONEY_SCALE",
+        "PASCAL_CASE_CTE"
+      ],
+      "columns": [
+        "topping_code",
+        "topping_name",
+        "total_qty",
+        "total_income"
+      ],
+      "row_count": 4,
+      "ref_row_count": 4,
+      "elapsed_ms": 38.1
+    },
+    {
+      "qid": "Q09",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（2 行 × 5 列）",
+      "style_ok": false,
+      "style_issues": [
+        "LOWERCASE_TYPE"
+      ],
+      "columns": [
+        "customer_type",
+        "order_count",
+        "total_paid",
+        "avg_paid",
+        "total_discount"
+      ],
+      "row_count": 2,
+      "ref_row_count": 2,
+      "elapsed_ms": 14.1
+    },
+    {
+      "qid": "Q10",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（2 行 × 7 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "template_code",
+        "template_name",
+        "source",
+        "issued_count",
+        "used_count",
+        "unused_count",
+        "total_discount_amount"
+      ],
+      "row_count": 2,
+      "ref_row_count": 2,
+      "elapsed_ms": 24.9
+    },
+    {
+      "qid": "Q11",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 6 列）",
+      "style_ok": false,
+      "style_issues": [
+        "NON_ASCII_ALIAS"
+      ],
+      "columns": [
+        "会员号",
+        "会员姓名",
+        "有效订单数",
+        "消费总杯数",
+        "有效实付总额",
+        "使用优惠券次数"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 29.7
+    },
+    {
+      "qid": "Q12",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 5 列）",
+      "style_ok": true,
+      "style_issues": [],
+      "columns": [
+        "business_date",
+        "daily_sales_amount",
+        "previous_day_sales_amount",
+        "day_over_day_change_amount",
+        "cumulative_sales_amount"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 11.7
+    },
+    {
+      "qid": "Q13",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（10 行 × 6 列）",
+      "style_ok": false,
+      "style_issues": [
+        "PASCAL_CASE_CTE"
+      ],
+      "columns": [
+        "category_code",
+        "category_name",
+        "category_rank",
+        "product_code",
+        "product_name",
+        "total_subtotal"
+      ],
+      "row_count": 10,
+      "ref_row_count": 10,
+      "elapsed_ms": 38.8
+    },
+    {
+      "qid": "Q14",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（7 行 × 8 列）",
+      "style_ok": false,
+      "style_issues": [
+        "NON_ASCII_ALIAS",
+        "IMPLICIT_JOIN"
+      ],
+      "columns": [
+        "原料编码",
+        "原料名称",
+        "当前结存",
+        "流水总和",
+        "账实差额",
+        "入库总量",
+        "销售耗用量",
+        "报损量"
+      ],
+      "row_count": 7,
+      "ref_row_count": 7,
+      "elapsed_ms": 33.4
+    },
+    {
+      "qid": "Q15",
+      "status": "EXACT_MATCH",
+      "detail": "完全一致（3 行 × 7 列）",
+      "style_ok": false,
+      "style_issues": [
+        "LOWERCASE_TYPE",
+        "NON_STANDARD_MONEY_SCALE"
+      ],
+      "columns": [
+        "supplier_code",
+        "supplier_name",
+        "purchase_order_count",
+        "accepted_order_count",
+        "partial_order_count",
+        "total_ordered_amount",
+        "total_received_amount"
+      ],
+      "row_count": 3,
+      "ref_row_count": 3,
+      "elapsed_ms": 37.9
+    }
+  ]
+}

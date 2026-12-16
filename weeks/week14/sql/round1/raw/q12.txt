@@ -1,0 +1,22 @@
+```sql
+WITH daily_sales AS (
+    SELECT
+        business_date,
+        SUM(amount_paid) AS daily_sales_amount
+    FROM tbl_order_header
+    WHERE pay_status = 'SUCCESS'
+      AND order_status <> 'CANCELLED'
+    GROUP BY business_date
+)
+SELECT
+    business_date,
+    daily_sales_amount,
+    LAG(daily_sales_amount) OVER (ORDER BY business_date) AS previous_day_sales_amount,
+    daily_sales_amount - LAG(daily_sales_amount) OVER (ORDER BY business_date) AS day_over_day_change_amount,
+    SUM(daily_sales_amount) OVER (
+        ORDER BY business_date
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS cumulative_sales_amount
+FROM daily_sales
+ORDER BY business_date;
+```

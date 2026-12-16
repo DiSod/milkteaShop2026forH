@@ -1,0 +1,9 @@
+```sql
+SELECT TOP (10)
+    m.member_code AS 会员号,
+    m.member_name AS 会员姓名,
+    m.register_date AS 注册日期,
+    m.points_balance AS 积分余额
+FROM dbo.tbl_member AS m
+ORDER BY m.points_balance DESC, m.member_code ASC;
+```

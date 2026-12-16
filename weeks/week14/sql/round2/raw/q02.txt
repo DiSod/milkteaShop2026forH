@@ -1,0 +1,13 @@
+```sql
+SELECT
+    ingredient_code,
+    ingredient_name,
+    qty_on_hand,
+    reorder_point,
+    target_level,
+    CAST(target_level - qty_on_hand AS DECIMAL(12,3)) AS suggest_replenish_qty
+FROM tbl_ingredient
+WHERE is_active = 1
+  AND qty_on_hand < reorder_point
+ORDER BY suggest_replenish_qty DESC, ingredient_code ASC;
+```

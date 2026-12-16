@@ -1,0 +1,9 @@
+```sql
+SELECT TOP (10)
+    m.member_code AS member_code,
+    m.member_name AS member_name,
+    m.register_date AS register_date,
+    m.points_balance AS points_balance
+FROM tbl_member AS m
+ORDER BY m.points_balance DESC, m.member_code ASC;
+```
