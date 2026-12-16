@@ -45,9 +45,9 @@
 | [**025**](025-v2.0-report-hezhlin5-handoff.md) | 📄 **v2.0 报告 hezhlin5 主责章节交接与统稿勘误提醒**：已补齐 `§2.3` 触发器 / `§2.4` 窗口 5–6 / `§2.6` 补货事务 / `§2.8` 第 13 周并发实测，提醒 4 处统稿小勘误，并预告开启 P-2 分支 | 交付协同 / 文档一致性 | 文档主编 (DiSod) | 🟢 **已解决** | [`weeks/submissions/v2.0/report.md`](../../weeks/submissions/v2.0/report.md) |
 | [**026**](026-p2-order-cancel-procedures.md) | ⭐ **P-2 下单与取消下沉存储过程**：新增 `usp_create_order` / `usp_cancel_order`（`EXECUTE AS OWNER` + 升序 `UPDLOCK` + 尊重手动停卖），应用层改走受限角色调用，断言追加至 `test-procedure.sql`；经 DiSod 合入验证与 hezhlin5 合并前审查微修后已合入 `main` 闭环 | 架构落地 / 并发安全 | 核心工程 (hezhlin5) / DiSod 复核 | 🟢 **已解决** | [`09-programmability/procedure.sql`](../../project/sql/09-programmability/procedure.sql) |
 | [**027**](027-week10-12-detailed-gap-analysis.md) | ✅ **第 10—12 周「详细版」对照**：三处缺口（库存审计触发器 / 订单完成前校验 / 完成事务语义与两个文件名）**已全部补齐**，18 表未破 / `restock_transaction.sql` 两个文件名；含 3 项待拍板（是否破例加审计表 / 完成校验哪几条 / 是否改名） | 范围裁定 / 课程对照 | 核心工程 (DiSod) | 🟢 **已解决** | [`weeks/week13/README.md`](../../weeks/week13/README.md) |
-| [**028**](028-week14-nl2sql-merge.md) | ⭐ **第 14 周「自然语言转 SQL」完整交付与交叉合并请求（`feat/week14-nl2sql`）**：基于 `feat/week14-schema-context` 补齐 15 题清单、实库基准 SQL、`prompt-v1`/`v2`、`run_llm.py`、两轮 `qwen3.8-omni-flash` 实测（数据 15/15 零回归，规范 5/15→15/15）与 `analysis.md`，请 DiSod 复核并交叉合入 `main` | 分支协同 / 交叉合并 | 文档主编 (DiSod) | 🔴 **待处理** | [`weeks/week14/README.md`](../../weeks/week14/README.md) |
+| [**028**](028-week14-nl2sql-merge.md) | ⭐ **第 14 周「自然语言转 SQL」完整交付与交叉合并（`feat/week14-nl2sql`）**：基于 `feat/week14-schema-context` 补齐 15 题清单、实库基准 SQL、`prompt-v1`/`v2`、`run_llm.py`、两轮 `qwen3.8-omni-flash` 实测（数据 15/15 零回归，规范 5/15→15/15）与 `analysis.md`；DiSod 本机复核 17 条测试与三轮 verify 全过后合入 `main` | 分支协同 / 交叉合并 | 文档主编 (DiSod) | 🟢 **已解决** | [`weeks/week14/README.md`](../../weeks/week14/README.md) |
 
-> **闭环进度**：🟢 已解决 **25** 条（001—015、018—027）· 🟡 进行中 **0** 条 · 🔴 待处理 **1** 条（028）· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
+> **闭环进度**：🟢 已解决 **26** 条（001—015、018—028）· 🟡 进行中 **0** 条 · 🔴 待处理 **0** 条 · 📄 存档 **2** 份（016 交付协同、017 已知边界）。
 >
 > ⚠️ **排雷重点**：
 > - **008（工程主责）**：✅ 已闭环。修复 `ck_points_ledger_target` 对无券退单的拦截死锁，优化 `crud.sql` 退单聚合回冲与采购加权成本除零保护；
@@ -110,7 +110,7 @@ Issue 是"**提议**"，裁决后标题里的主张**可能被否决**。
 
 ### 当前闭环进度
 
-> **闭环进度**：🟢 已解决 **25** 条（001—015、018—027）· 🟡 进行中 **0** 条 · 🔴 待处理 **1** 条（028）· 📄 存档 **2** 份（016 交付协同、017 已知边界）。
+> **闭环进度**：🟢 已解决 **26** 条（001—015、018—028）· 🟡 进行中 **0** 条 · 🔴 待处理 **0** 条 · 📄 存档 **2** 份（016 交付协同、017 已知边界）。
 >
 > | 批次 | Issue | 日期 |
 > |---|---|---|

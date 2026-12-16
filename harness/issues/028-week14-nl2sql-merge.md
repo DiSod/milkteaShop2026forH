@@ -2,7 +2,7 @@
 
 | 元数据 | 内容 |
 |---|---|
-| **状态** | 🔴 待处理（待 DiSod 复核并交叉合并至 `main`） |
+| **状态** | 🟢 已解决（已由 DiSod 复核并合入 `main`，`4611c2d`） |
 | **类型** | 分支协同 / 交叉合并 / 第 14 周交付 |
 | **提报人/Agent** | 何争霖 (hezhlin5) |
 | **指派处理** | 文档主编 (DiSod) 复核合并 |
@@ -59,15 +59,22 @@ python weeks/week14/run_llm.py diff --round1 round1 --round2 round2
 
 ### 3.2 复核关注点与合并收尾
 
-- [ ] 抽查 `questions.md` 15 题表述与 `analysis.md` 归因/文风是否符合团队交付口径
-- [ ] 复核上述本地验证命令在你的机器上全部通过
-- [ ] 将 `origin/feat/week14-nl2sql` 合入 `main`（合入后原 `origin/feat/week14-schema-context` 已被完整包含，可顺手清理）
-- [ ] 若本机同步更新 `weeks/README.md` 第 14 周索引状态，可随合并一并更新并将本 Issue 标 `🟢 已解决` 闭环
+- [x] 抽查 `questions.md` 15 题表述与 `analysis.md` 归因/文风是否符合团队交付口径
+- [x] 复核上述本地验证命令在你的机器上全部通过
+- [x] 将 `origin/feat/week14-nl2sql` 合入 `main`（`4611c2d`；原 `origin/feat/week14-schema-context` 已被完整包含）
+- [x] 同步更新 `weeks/README.md` 第 14 周索引状态，并将本 Issue 标 `🟢 已解决` 闭环
 
 ---
 
 ## 4. 解决记录（合入后填写）
 
-- 处理人：⏳ 待 DiSod 复核合并
-- 解决时间：⏳
-- 状态：🔴 待复核合并
+- 处理人：DiSod（复核 + 合并）
+- 解决时间：2026-12-16
+- 状态：🟢 已解决
+- 复核记录（在本机实测，`main` 合并前）：
+  - `pytest -q weeks/week14/test_week14_tools.py` → **17 passed**（0.51s）
+  - `verify --round reference --compare-reference` → 15/15 `EXACT_MATCH` / `STYLE_OK`
+  - `verify --round round1 --compare-reference` → 数据 15/15，规范 5/15（与提报一致）
+  - `verify --round round2 --compare-reference` → 数据 15/15、规范 15/15
+  - `diff --round1 round1 --round2 round2` → `Data 15/15 -> 15/15`、`Style 5/15 -> 15/15`、`improved=[]`、`regressed=[]`
+- 合入方式：`git merge --no-ff feat/week14-nl2sql`（`4611c2d`），改动全部在 `weeks/week14/`，未动 `project/sql/`。
