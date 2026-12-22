@@ -23,12 +23,86 @@ STATE_LABEL = {
     "CANCELLED": "已取消",
 }
 
+ACTION_LABEL = {
+    "PENDING": "开始制作",
+    "MAKING": "制作完成",
+    "READY": "已取餐",
+}
+
+
+def _build_tickets(headers: list, item_rows: list) -> list:
+    """将订单单头与批量查出的饮品/加料明细按订单与行号分组为结构化小票。"""
+    tickets = []
+    by_order_id = {}
+    for row in headers:
+        order_id, order_no, pickup_no, order_status, order_time, amount_paid = row
+        ticket = {
+            "order_id": order_id,
+            "order_no": order_no,
+            "pickup_no": pickup_no,
+            "order_status": order_status,
+            "status_label": STATE_LABEL.get(order_status, order_status),
+            "action_label": ACTION_LABEL.get(order_status, "推到下一状态"),
+            "order_time": order_time,
+            "amount_paid": amount_paid,
+            "can_cancel": order_status == "PENDING",
+            "items": [],
+        }
+        tickets.append(ticket)
+        by_order_id[order_id] = ticket
+
+    by_detail_id = {}
+    for row in item_rows:
+        (
+            order_id,
+            order_detail_id,
+            line_no,
+            product_name,
+            qty,
+            cup_name,
+            sugar_name,
+            ice_name,
+            topping_name,
+            topping_qty,
+        ) = row
+        ticket = by_order_id.get(order_id)
+        if ticket is None:
+            continue
+        item = by_detail_id.get(order_detail_id)
+        if item is None:
+            item = {
+                "order_detail_id": order_detail_id,
+                "line_no": line_no,
+                "product_name": product_name,
+                "qty": qty,
+                "cup_name": cup_name,
+                "sugar_name": sugar_name,
+                "ice_name": ice_name,
+                "specs": [spec for spec in (cup_name, sugar_name, ice_name) if spec],
+                "toppings": [],
+            }
+            ticket["items"].append(item)
+            by_detail_id[order_detail_id] = item
+        if topping_name:
+            item["toppings"].append({"name": topping_name, "qty": topping_qty})
+
+    return tickets
+
+
+def _load_board(s, limit: int = 20) -> list:
+    headers = order_dao.list_active_queue(s, limit)
+    if not headers:
+        return []
+    order_ids = [row[0] for row in headers]
+    item_rows = order_dao.list_queue_items(s, order_ids)
+    return _build_tickets(headers, item_rows)
+
 
 def board(role: str, limit: int = 20, session=None) -> list:
     if session is not None:
-        return order_dao.list_active_queue(session, limit)
+        return _load_board(session, limit)
     with db.open_session(db_user_for_role(role), read_only=True) as s:
-        return order_dao.list_active_queue(s, limit)
+        return _load_board(s, limit)
 
 
 def board_page(role: str, limit: int = 20) -> dict:

@@ -1385,3 +1385,168 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .stat-value { font-size: 1.75rem; font-weight: 600; color: var(--md-primary-dark); line-height: 1.15; }
 .stat-unit { font-size: .875rem; font-weight: 400; margin-left: .15rem; color: var(--md-on-surface-variant); }
 .stat-hint { font-size: .75rem; color: var(--md-on-surface-variant); }
+
+/* ===== 制作工作台 KDS 订单小票卡片 ===== */
+.kds-ticket {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.125rem;
+  background-color: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 16px;
+  box-shadow: var(--md-e1);
+}
+
+.kds-ticket-body {
+  display: flex;
+  flex-direction: column;
+  gap: .875rem;
+}
+
+.kds-ticket-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.kds-ticket-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kds-pickup {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--md-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-order-no {
+  font-size: .75rem;
+  color: var(--md-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.kds-ticket-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .25rem;
+  flex-shrink: 0;
+}
+
+.kds-status {
+  display: inline-block;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.kds-status--pending {
+  background-color: #ffdbca;
+  color: #763300;
+}
+
+.kds-status--making {
+  background-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.kds-status--ready {
+  background-color: #cdeadd;
+  color: #0b5b46;
+}
+
+.kds-time {
+  font-size: .75rem;
+  color: var(--md-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kds-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kds-item {
+  padding: .625rem 0;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.kds-item:first-child {
+  padding-top: 0;
+}
+
+.kds-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.kds-item-title {
+  display: flex;
+  align-items: baseline;
+  gap: .35rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--md-on-surface);
+}
+
+.kds-item-qty {
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-item-specs {
+  margin-top: .2rem;
+  font-size: .875rem;
+  color: var(--md-on-surface-variant);
+}
+
+.kds-item-toppings {
+  display: inline-block;
+  margin-top: .35rem;
+  padding: .2rem .55rem;
+  border-radius: 6px;
+  background-color: var(--md-surface-dim);
+  color: var(--md-primary-dark);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kds-items-empty {
+  padding: .25rem 0;
+}
+
+.kds-ticket-footer {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-top: auto;
+  padding-top: .75rem;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.kds-ticket-footer .btn {
+  padding: .45rem 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kds-cancel-btn {
+  border-color: var(--md-error);
+}
