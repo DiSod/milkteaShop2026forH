@@ -6,7 +6,7 @@
   <span class="small text-muted">点一下饮品，在弹出的窗口里选杯型、糖度、冰量与加料</span>
 </div>
 
-<form method="post" action="{{ url_for('member.place_order') }}">
+<form method="post" action="{{ url_for('member.place_order') }}"{% if clear_cart_draft %} data-clear-cart-draft{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {% include "_menu_cards.html" %}
 

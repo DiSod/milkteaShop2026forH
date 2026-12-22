@@ -21,8 +21,143 @@
   var listEl = document.querySelector("[data-cart-list]");
   var emptyEl = document.querySelector("[data-cart-empty]");
   var clearBtn = document.querySelector("[data-cart-clear]");
+  var couponSel = document.querySelector('select[name="coupon_id"]');
+  var draftKey = "milktea_cart_draft:" + window.location.pathname;
+  var restoringDraft = false;
 
   if (!modals.length) return;
+
+  function clearDraft() {
+    try {
+      window.sessionStorage.removeItem(draftKey);
+    } catch (_err) {
+      /* 受限浏览器禁用存储时静默降级 */
+    }
+  }
+
+  function saveDraft() {
+    if (restoringDraft) return;
+    var items = {};
+    var hasItems = false;
+    modals.forEach(function (modal) {
+      var n = qty(modal);
+      if (n <= 0 || !modal.id) return;
+      var cupSel = modal.querySelector("[data-cup]");
+      var sugarSel = modal.querySelector('select[name="sugar_spec_id"]');
+      var iceSel = modal.querySelector('select[name="ice_spec_id"]');
+      var toppings = [];
+      modal.querySelectorAll("[data-topping]:checked").forEach(function (box) {
+        toppings.push(String(box.value));
+      });
+      items[modal.id] = {
+        qty: n,
+        cup: cupSel ? String(cupSel.value) : "",
+        sugar: sugarSel ? String(sugarSel.value) : "",
+        ice: iceSel ? String(iceSel.value) : "",
+        toppings: toppings
+      };
+      hasItems = true;
+    });
+
+    var couponVal = couponSel ? String(couponSel.value || "") : "";
+    if (!hasItems && !couponVal) {
+      clearDraft();
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({ items: items, coupon: couponVal })
+      );
+    } catch (_err) {
+      /* 忽略存储受限或配额异常 */
+    }
+  }
+
+  function findEnabledOption(sel, value) {
+    if (!sel || value === undefined || value === null || value === "") return null;
+    var target = String(value);
+    for (var i = 0; i < sel.options.length; i += 1) {
+      var opt = sel.options[i];
+      if (String(opt.value) === target && !opt.disabled) {
+        return opt;
+      }
+    }
+    return null;
+  }
+
+  function restoreDraft() {
+    if (document.querySelector(".alert-success") || document.querySelector("[data-clear-cart-draft]")) {
+      clearDraft();
+      return;
+    }
+    var raw = null;
+    try {
+      raw = window.sessionStorage.getItem(draftKey);
+    } catch (_err) {
+      return;
+    }
+    if (!raw) return;
+
+    var parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (_err) {
+      clearDraft();
+      return;
+    }
+    if (!parsed || typeof parsed !== "object") return;
+
+    restoringDraft = true;
+    try {
+      var items = parsed.items && typeof parsed.items === "object" ? parsed.items : {};
+      modals.forEach(function (modal) {
+        var entry = modal.id ? items[modal.id] : null;
+        if (!entry || typeof entry !== "object") return;
+
+        var cupSel = modal.querySelector("[data-cup]");
+        if (cupSel && entry.cup !== undefined && entry.cup !== "") {
+          var cupOpt = findEnabledOption(cupSel, entry.cup);
+          if (!cupOpt) {
+            /* 原选杯型在刷新后已售罄或禁用，跳过恢复该饮品 */
+            return;
+          }
+          cupSel.value = cupOpt.value;
+        }
+
+        var sugarSel = modal.querySelector('select[name="sugar_spec_id"]');
+        var sugarOpt = findEnabledOption(sugarSel, entry.sugar);
+        if (sugarOpt) sugarSel.value = sugarOpt.value;
+
+        var iceSel = modal.querySelector('select[name="ice_spec_id"]');
+        var iceOpt = findEnabledOption(iceSel, entry.ice);
+        if (iceOpt) iceSel.value = iceOpt.value;
+
+        var savedToppings = Array.isArray(entry.toppings) ? entry.toppings.map(String) : [];
+        modal.querySelectorAll("[data-topping]").forEach(function (box) {
+          box.checked = !box.disabled && savedToppings.indexOf(String(box.value)) !== -1;
+        });
+
+        var qtySel = modal.querySelector("[data-qty]");
+        var savedQty = parseInt(entry.qty, 10) || 0;
+        if (qtySel && savedQty > 0) {
+          var max = qtySel.options.length - 1;
+          var clamped = Math.max(0, Math.min(max, savedQty));
+          var qtyOpt = findEnabledOption(qtySel, clamped);
+          if (qtyOpt) {
+            qtySel.value = qtyOpt.value;
+          }
+        }
+      });
+
+      if (couponSel && parsed.coupon) {
+        var couponOpt = findEnabledOption(couponSel, parsed.coupon);
+        if (couponOpt) couponSel.value = couponOpt.value;
+      }
+    } finally {
+      restoringDraft = false;
+    }
+  }
 
   function money(n) {
     return "¥" + n.toFixed(2);
@@ -187,6 +322,7 @@
       chosen.forEach(function (modal) { listEl.appendChild(cartLine(modal)); });
     }
     if (emptyEl) emptyEl.hidden = chosen.length > 0;
+    saveDraft();
   }
 
   modals.forEach(function (modal) {
@@ -214,6 +350,10 @@
     refreshSubtotal(modal);
   });
 
+  if (couponSel) {
+    couponSel.addEventListener("change", saveDraft);
+  }
+
   if (clearBtn) {
     clearBtn.addEventListener("click", function () {
       modals.forEach(function (m) {
@@ -222,8 +362,13 @@
           sel.value = "0";
           sel.dispatchEvent(new Event("change", { bubbles: true }));
         }
+        m.querySelectorAll("[data-topping]:checked").forEach(function (box) {
+          box.checked = false;
+        });
         refreshSubtotal(m);
       });
+      if (couponSel) couponSel.value = "";
+      clearDraft();
       renderCart();
     });
   }
@@ -233,5 +378,7 @@
     el.hidden = true;          /* 有悬浮栏就不再需要页面底部那颗按钮 */
   });
 
+  restoreDraft();
+  modals.forEach(refreshSubtotal);
   renderCart();
 })();

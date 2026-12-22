@@ -2,7 +2,7 @@
 
 import logging
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from service import auth, catalog, coupons as coupon_service, ordering
 from web.security import current_member, member_required
@@ -22,6 +22,7 @@ def menu():
         cards=cards,
         options=catalog.options("MEMBER"),
         my_coupons=coupon_service.available(member["member_id"]),
+        clear_cart_draft=bool(session.pop("_clear_cart_draft", False)),
     )
 
 
@@ -75,6 +76,7 @@ def place_order():
            coupon_note, result["earned_points"]),
         "success",
     )
+    session["_clear_cart_draft"] = True
     return redirect(url_for("member.orders"))
 
 
