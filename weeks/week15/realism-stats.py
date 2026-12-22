@@ -24,7 +24,7 @@ def q(sql):
 
 
 orders = q("SELECT order_id,business_date,order_status,pay_status,member_id,coupon_id,"
-           "discount_amount,order_time,cashier_id FROM tbl_order_header")
+           "discount_amount,order_time,cashier_id,amount_due,amount_paid FROM tbl_order_header")
 details = q("SELECT order_id,product_id,qty,subtotal FROM tbl_order_detail")
 products = q("SELECT product_id,product_name,category_id,product_status FROM tbl_product")
 members = q("SELECT member_id,member_phone,member_name,register_date,points_balance FROM tbl_member")
@@ -32,6 +32,10 @@ coupons = q("SELECT coupon_id,member_id,source,status,valid_from,valid_to,used_t
 po = q("SELECT purchase_order_id,order_date,arrival_date,order_status FROM tbl_purchase_order")
 pod = q("SELECT purchase_order_id,ingredient_id,qty_ordered,qty_received,unit_price FROM tbl_purchase_order_detail")
 pts = q("SELECT point_type,COUNT(*) AS n,SUM(point_change) AS s FROM tbl_points_ledger GROUP BY point_type")
+topping = q("SELECT od_t.order_detail_id, od_t.topping_id, od.product_id, p.category_id "
+            "FROM tbl_order_detail_topping od_t "
+            "JOIN tbl_order_detail od ON od.order_detail_id = od_t.order_detail_id "
+            "JOIN tbl_product p ON p.product_id = od.product_id")
 led = q("SELECT ledger_type,COUNT(*) AS n FROM tbl_stock_ledger GROUP BY ledger_type")
 
 orders['d'] = pd.to_datetime(orders['business_date'])
@@ -112,7 +116,15 @@ per_order_lines = details.groupby('order_id').size()
 print("每单明细行数分布: " + ", ".join("%d行 %.1f%%" % (k, v / len(per_order_lines) * 100)
                                      for k, v in per_order_lines.value_counts().sort_index().items()))
 print("明细 qty 分布: %s" % details['qty'].value_counts().to_dict())
-print("客单价 amount_due 分位: %s" % orders.groupby(pd.cut(orders['discount_amount'], [0, 0.01, 999])).size().to_dict())
+print("有折扣订单: %d (%.2f%%)" % (int((orders['discount_amount'] > 0).sum()), (orders['discount_amount'] > 0).mean() * 100))
+print("客单价 amount_paid 分位:", orders.groupby('order_id')['amount_paid'].first().quantile([.05, .25, .5, .75, .95]).round(2).to_dict())
+print("加料 × 品类分布（是否与主饮相关）：")
+top_names = {1: "珍珠", 2: "椰果", 3: "布丁", 4: "芋圆"}
+tt = topping.copy()
+tt['top_name'] = tt['topping_id'].map(top_names)
+ct = pd.crosstab(tt['category_id'], tt['top_name'], normalize='index').round(2) * 100
+print(ct.to_string())
+print("加料份数: %d；加料率 %.1f%%" % (len(tt), len(tt) / len(details) * 100))
 
 print("=" * 70)
 print("E. 会员与复购")
@@ -143,6 +155,16 @@ print("券状态:\n%s\n券总数: %d" % (coupons['status'].value_counts().to_str
 print("券 source:\n%s" % coupons['source'].value_counts().to_string())
 print("券 valid_from 范围:", coupons['valid_from'].min(), "~", coupons['valid_from'].max())
 print("积分流水:\n%s" % pts.to_string(index=False))
+print("糖度 / 冰量 × 季节分布（是否季节化，行内占比 %）：")
+specs = q("SELECT so.spec_code AS sugar_code, io.spec_code AS ice_code, MONTH(o.business_date) AS m "
+          "FROM tbl_order_detail od JOIN tbl_order_header o ON o.order_id = od.order_id "
+          "JOIN tbl_spec_option so ON so.spec_option_id = od.sugar_spec_id "
+          "JOIN tbl_spec_option io ON io.spec_option_id = od.ice_spec_id")
+specs['season'] = specs['m'].map(lambda x: '冬(12-2)' if x in (12, 1, 2) else ('夏(6-8)' if x in (6, 7, 8) else '过渡(3-5,9-11)'))
+print("糖度：")
+print((pd.crosstab(specs['season'], specs['sugar_code'], normalize='index') * 100).round(1).to_string())
+print("冰量：")
+print((pd.crosstab(specs['season'], specs['ice_code'], normalize='index') * 100).round(1).to_string())
 print("库存流水:\n%s" % led.to_string(index=False))
 
 print("=" * 70)
@@ -152,5 +174,17 @@ podpd = po.groupby('order_date').size()
 print("每日采购单数: mean=%.2f std=%.2f min=%d max=%d" % (podpd.mean(), podpd.std(), podpd.min(), podpd.max()))
 print("采购单量: %d 明细量: %d 部分拒收率: %.2f%%" % (len(po), len(pod), (pod['qty_received'] < pod['qty_ordered']).sum() / len(pod) * 100))
 print("采购单价 distinct(ingredient) 分布: %s" % pod.groupby('ingredient_id')['unit_price'].nunique().value_counts().to_dict())
+print("采购单价 std(ingredient) 中位数: %.4f；最大 %.4f" % (
+    pod.groupby('ingredient_id')['unit_price'].std().median(),
+    pod.groupby('ingredient_id')['unit_price'].std().max()))
+# 采购价缓慢上涨（通胀）：同一原料「后 90 天均价 / 前 90 天均价」
+pod2 = pod.merge(po[['purchase_order_id', 'order_date']], on='purchase_order_id')
+pod2['order_date'] = pd.to_datetime(pod2['order_date'])
+dmin, dmax = pod2['order_date'].min(), pod2['order_date'].max()
+early = pod2[pod2['order_date'] < dmin + pd.Timedelta(days=90)].groupby('ingredient_id')['unit_price'].mean()
+late = pod2[pod2['order_date'] >= dmax - pd.Timedelta(days=90)].groupby('ingredient_id')['unit_price'].mean()
+ratio = (late / early).dropna()
+print("采购价 后90天/前90天 均价比值: 中位数 %.3f，区间 %.3f–%.3f（应 >1，含价格波动）" % (ratio.median(), ratio.min(), ratio.max()))
 print("采购单状态:\n%s" % po['order_status'].value_counts().to_string())
-print("到货间隔(天): %s" % (pd.to_datetime(po['arrival_date']) - po['d']).dt.days.value_counts().to_dict())
+gap = (pd.to_datetime(po['arrival_date']) - po['d']).dt.days
+print("到货间隔(天): %s（NULL = 窗口末尾仍在途）" % gap.value_counts(dropna=False).to_dict())

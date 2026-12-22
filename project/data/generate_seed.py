@@ -4,6 +4,8 @@
 用于生成 17 张核心表的高保真业务数据，严格保证进销存台账自洽与物理约束。
 （第 15 周起：带节假日销量倍率，可造 365 天历史覆盖全部 7 类节日）
 （第 15 周起：--realism 真实化分布档，用于 365 天历史数据集；默认档不变）
+（第 15 周起：P1 真实化细节：少量多杯 qty>1、加料与品类相关、糖度季节化、
+采购价 3%/年上涨 + ±2% 波动、到货 1~3 天随机间隔；均由 --realism 门控）
 
 进销存平衡式:
 期初库存 + 采购入库 - 销售配方耗用 - 打烊报损 = 期末库存
@@ -656,6 +658,7 @@ class ShopSimulation:
         self.tbl_ingredient = []
         self.current_stock: Dict[int, float] = {}
         self.moving_avg_cost: Dict[int, float] = {}
+        self.realism_base_cost: Dict[int, float] = {}
         self.is_sold_out: Dict[int, int] = {}
         self.init_opening_balance: Dict[int, float] = {}
 
@@ -678,6 +681,7 @@ class ShopSimulation:
             })
             self.current_stock[ing_id] = init_qty
             self.moving_avg_cost[ing_id] = cost
+            self.realism_base_cost[ing_id] = cost
             self.is_sold_out[ing_id] = 0
             self.init_opening_balance[ing_id] = init_qty
 
@@ -882,6 +886,17 @@ class ShopSimulation:
             factor = 1.0
         return base * factor
 
+    def _realism_topping_weights(self, cat: int) -> List[float]:
+        """真实化档：加料选择与主饮品类相关（顺序对应 TOPPINGS: 珍珠/椰果/布丁/芋圆）。"""
+        table = {
+            1: [0.40, 0.15, 0.25, 0.20],
+            2: [0.25, 0.50, 0.10, 0.15],
+            3: [0.30, 0.35, 0.15, 0.20],
+            4: [0.25, 0.10, 0.35, 0.30],
+            5: [0.20, 0.35, 0.15, 0.30],
+        }
+        return table.get(cat, [0.25, 0.25, 0.25, 0.25])
+
     def run(self):
         """主推进循环: 逐日推演"""
         self.init_simulation()
@@ -1052,6 +1067,13 @@ class ShopSimulation:
                 order_qty = round(target - curr, 1)
                 sup_id = INGREDIENT_SUPPLIER_MAP.get(ing_id, 1)
                 cost = self.moving_avg_cost[ing_id]
+                if self.realism:
+                    # 真实化档：采购价以初始价为基准，3%/年缓慢上涨 + ±2% 随机波动
+                    # （不能基于 moving_avg_cost 复利：每次采购都会把上一轮涨价带进来，一年会涨到 +25% 以上）
+                    progress_days = (current_d - self.start_date).days
+                    trend = 1.0 + 0.03 * (progress_days / 365.0)
+                    base = self.realism_base_cost[ing_id]
+                    cost = round(base * trend * random.uniform(0.98, 1.02), 4)
                 needed_by_supplier.setdefault(sup_id, []).append((ing_id, order_qty, cost))
 
         # 为每个有缺料的供应商生成采购单
@@ -1083,8 +1105,13 @@ class ShopSimulation:
                 })
                 self.next_po_detail_id += 1
 
-            # 注册次日早晨到货
-            self.pending_deliveries.setdefault(tomorrow, []).append(po_id)
+            # 注册到货（真实化档：1~3 天随机到货间隔）
+            if self.realism:
+                lead_days = random.choices([1, 2, 3], weights=[0.55, 0.30, 0.15])[0]
+                arrival_day = current_d + timedelta(days=lead_days)
+            else:
+                arrival_day = tomorrow
+            self.pending_deliveries.setdefault(arrival_day, []).append(po_id)
 
     def generate_daily_timestamps(self, current_d: date, count: int) -> List[datetime]:
         """按真实营业时间 (10:00~22:00) 双峰分布生成订单时间戳"""
@@ -1231,10 +1258,20 @@ class ShopSimulation:
                     cup_id = SPEC_MAP[("CUP", cup_code)]
                     extra_cup_p = 3.00 if cup_code == "L" else 0.00
 
-                    # 糖度分布
+                    # 糖度分布（真实化档按季节调整：冬季偏甜、夏季偏清淡）
+                    if self.realism:
+                        _m = current_d.month
+                        if _m in (12, 1, 2):
+                            sugar_weights = [0.06, 0.14, 0.32, 0.23, 0.25]
+                        elif _m in (6, 7, 8):
+                            sugar_weights = [0.14, 0.30, 0.40, 0.11, 0.05]
+                        else:
+                            sugar_weights = [0.10, 0.25, 0.40, 0.15, 0.10]
+                    else:
+                        sugar_weights = [0.10, 0.25, 0.40, 0.15, 0.10]
                     sugar_code = random.choices(
                         ["NONE", "S30", "S50", "S70", "FULL"],
-                        weights=[0.10, 0.25, 0.40, 0.15, 0.10]
+                        weights=sugar_weights
                     )[0]
                     sugar_id = SPEC_MAP[("SUGAR", sugar_code)]
 
@@ -1256,13 +1293,21 @@ class ShopSimulation:
                     ice_id = SPEC_MAP[("ICE", ice_code)]
 
                 unit_price = base_p + extra_cup_p
-                qty = 1
+                if self.realism:
+                    # 真实化档：约 4% 的明细买 2 杯、1% 买 3 杯
+                    qty_roll = random.random()
+                    qty = 3 if qty_roll < 0.01 else (2 if qty_roll < 0.05 else 1)
+                else:
+                    qty = 1
 
-                # 可选加料
+                # 可选加料（真实化档：加料与主饮品类相关）
                 toppings_chosen = []
                 topping_subtotal = 0.00
                 if pid not in (19, 20, 21, 27) and random.random() < 0.25:
-                    top = random.choice(TOPPINGS)
+                    if self.realism:
+                        top = random.choices(TOPPINGS, weights=self._realism_topping_weights(product["category_id"]))[0]
+                    else:
+                        top = random.choice(TOPPINGS)
                     top_qty = 1
                     top_extra = float(top["extra_price"])
                     toppings_chosen.append((top, top_qty, top_extra))
