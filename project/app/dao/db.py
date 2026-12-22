@@ -76,8 +76,11 @@ class Session:
 
 
 @contextlib.contextmanager
-def open_session(db_user=None):
+def open_session(db_user=None, read_only: bool = False):
     """打开会话 → 切身份 → 交给调用方 → 未提交则回滚 → REVERT → 关连接。
+
+    当 ``read_only=True`` 且代码块无异常退出时，跳过无意义的 ``rollback()``，
+    仅执行 ``REVERT`` 后关闭游标与连接；若代码块抛异常仍会回滚并清理连接。
 
     用法（注意提交发生在业务层）::
 
@@ -107,10 +110,14 @@ def open_session(db_user=None):
             impersonated = True
 
         session = Session(conn, cursor, db_user)
+        failed = False
         try:
             yield session
+        except BaseException:
+            failed = True
+            raise
         finally:
-            if not session._finished:
+            if not session._finished and (not read_only or failed):
                 session.rollback()
     finally:
         if cursor is not None:

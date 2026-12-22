@@ -8,7 +8,7 @@ import logging
 
 from flask import Blueprint, flash, redirect, render_template, url_for
 
-from service import catalog, maker, ordering
+from service import maker, ordering
 from web.security import current_staff, staff_required
 
 log = logging.getLogger(__name__)
@@ -19,13 +19,13 @@ bp = Blueprint("maker", __name__)
 @staff_required("MAKER", "MANAGER")
 def board():
     staff = current_staff()
-    role = staff["role"]
+    data = maker.board_page(staff["role"])
     return render_template(
         "maker.html",
         staff=staff,
-        queue=maker.board(role),
+        queue=data["queue"],
         states=maker.STATE_LABEL,
-        cards=catalog.makeable_cards(role),
+        cards=data["cards"],
     )
 
 

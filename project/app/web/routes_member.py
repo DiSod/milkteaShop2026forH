@@ -15,13 +15,13 @@ bp = Blueprint("member", __name__)
 @member_required
 def menu():
     member = current_member()
-    cards = catalog.menu_cards("MEMBER")
+    data = catalog.member_menu_page(member["member_id"], role="MEMBER")
     return render_template(
         "menu.html",
         member=member,
-        cards=cards,
-        options=catalog.options("MEMBER"),
-        my_coupons=coupon_service.available(member["member_id"]),
+        cards=data["cards"],
+        options=data["options"],
+        my_coupons=data["my_coupons"],
     )
 
 

@@ -22,10 +22,13 @@ def _item(row) -> dict:
     }
 
 
-def wallet(member_id: int, role: str = "MEMBER") -> dict:
+def wallet(member_id: int, role: str = "MEMBER", session=None) -> dict:
     """会员券包，按「可用 / 已用 / 已过期」分三组。"""
-    with db.open_session(db_user_for(role)) as s:
-        rows = coupon_dao.list_for_member(s, member_id)
+    if session is not None:
+        rows = coupon_dao.list_for_member(session, member_id)
+    else:
+        with db.open_session(db_user_for(role), read_only=True) as s:
+            rows = coupon_dao.list_for_member(s, member_id)
 
     buckets = {"AVAILABLE": [], "USED": [], "EXPIRED": []}
     for row in rows:
@@ -39,10 +42,13 @@ def wallet(member_id: int, role: str = "MEMBER") -> dict:
     }
 
 
-def available(member_id: int, role: str = "MEMBER") -> list:
+def available(member_id: int, role: str = "MEMBER", session=None) -> list:
     """下单页下拉：只列现在能用的券。"""
-    with db.open_session(db_user_for(role)) as s:
-        rows = coupon_dao.list_available(s, member_id)
+    if session is not None:
+        rows = coupon_dao.list_available(session, member_id)
+    else:
+        with db.open_session(db_user_for(role), read_only=True) as s:
+            rows = coupon_dao.list_available(s, member_id)
     return [
         {
             "coupon_id": r[0],

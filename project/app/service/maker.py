@@ -5,6 +5,7 @@
 """
 
 from dao import db, order_dao
+from service import catalog
 from service.errors import BusinessRuleViolation, ValidationError
 
 NEXT_STATE = {
@@ -23,26 +24,43 @@ STATE_LABEL = {
 }
 
 
-def board(role: str, limit: int = 20) -> list:
-    with db.open_session(db_user_for_role(role)) as s:
+def board(role: str, limit: int = 20, session=None) -> list:
+    if session is not None:
+        return order_dao.list_active_queue(session, limit)
+    with db.open_session(db_user_for_role(role), read_only=True) as s:
         return order_dao.list_active_queue(s, limit)
 
 
-def advance(role: str, order_id: int) -> dict:
-    with db.open_session(db_user_for_role(role)) as s:
-        current = order_dao.get_status(s, order_id)
-        if current is None:
-            raise ValidationError("订单不存在")
-        target = NEXT_STATE.get(current)
-        if target is None:
-            raise BusinessRuleViolation(
-                "当前状态（%s）不能再推进" % STATE_LABEL.get(current, current)
-            )
-        updated = order_dao.update_status(s, order_id, target, expected_status=current)
-        if updated != 1:
-            raise BusinessRuleViolation("订单状态已被其他操作改变，请刷新后重试")
-        s.commit()
+def board_page(role: str, limit: int = 20) -> dict:
+    """制作员工作台复合查询：一次只读会话取齐队列与可做杯数。"""
+    with db.open_session(db_user_for_role(role), read_only=True) as s:
+        return {
+            "queue": board(role, limit=limit, session=s),
+            "cards": catalog.makeable_cards(role, session=s),
+        }
+
+
+def _advance_in_session(s, order_id: int) -> dict:
+    current = order_dao.get_status(s, order_id)
+    if current is None:
+        raise ValidationError("订单不存在")
+    target = NEXT_STATE.get(current)
+    if target is None:
+        raise BusinessRuleViolation(
+            "当前状态（%s）不能再推进" % STATE_LABEL.get(current, current)
+        )
+    updated = order_dao.update_status(s, order_id, target, expected_status=current)
+    if updated != 1:
+        raise BusinessRuleViolation("订单状态已被其他操作改变，请刷新后重试")
+    s.commit()
     return {"order_id": order_id, "from": current, "to": target, "to_label": STATE_LABEL[target]}
+
+
+def advance(role: str, order_id: int, session=None) -> dict:
+    if session is not None:
+        return _advance_in_session(session, order_id)
+    with db.open_session(db_user_for_role(role)) as s:
+        return _advance_in_session(s, order_id)
 
 
 def db_user_for_role(role: str) -> str:
