@@ -4,14 +4,16 @@
 > 这里只回答三件事——**项目本体做到哪了、四份交付物各自到哪了、剩下的事谁在什么时候做**。
 > 文中每个数字都能用 §6 的命令重算，不用信我，跑一遍即可。
 >
-> 快照时间：2026-12-09 · `main` = `e142bdf`
+> 快照时间：2026-12-22 · `main` = `9a37e7f`
 
 ---
 
 ## 0. 一句话现状
 
 数据库 18 表已冻结、应用四岗位能跑通、测试与证据自成体系；**v0.1 / v1.0 / v2.0 三份交付物已成包**，
-**v3.0 与展示未开工**；工程上 P-2（下单与取消下沉）已于 2026-12-09 合入并全绿，**本体没有在途改造**，下一步只等课程材料。
+**v3.0 与展示未开工**；工程上 P-2（下单与取消下沉）已于 2026-12-09 合入并全绿。
+第四阶段已起步：**第 15 周的 365 天历史数据集已完成**（`milktea_shop_history` + 特征表 10,585 行 + 15 项质检全 PASS），
+第 16—18 周（预测模型、补货闭环、v3.0）尚未开工，见 §7。
 
 ---
 
@@ -67,6 +69,7 @@ Flask 3 三层应用（`dao` / `service` / `web`）作为数据库的**演示前
 | 全库回归 | 22 | `project/tests/regression.sql` |
 | 应用层 pytest | 65 | `project/app/tests/` |
 | 变异测试（负控） | 11 条变异，全部被捕获 | `project/tests/mutation-check.ps1` |
+| 第 15 周数据集质检 | 15 项全 PASS | `weeks/week15/quality-check.txt` |
 
 另有四类"证明不含水"的手工证据：并发实验与死锁取证（第 13 周）、抽样手算三方对撞、
 直连库负控、干净克隆复现。全部原始输出在 `weeks/submissions/v2.0/result/`（**21 份**）。
@@ -92,7 +95,7 @@ Flask 3 三层应用（`dao` / `service` / `web`）作为数据库的**演示前
 | v0.1 | 第 5 周周二 23:59 | 10 | ✅ 已交 | [`weeks/submissions/v0.1/`](weeks/submissions/v0.1/) |
 | v1.0 | 第 10 周周二 23:59 | 20 | ✅ 已交（含 docx 与打包） | [`weeks/submissions/v1.0/`](weeks/submissions/v1.0/) |
 | **v2.0** | **第 14 周周二 23:59** | 20 | ✅ **已打包，分工表已确认** | [`weeks/submissions/v2.0/`](weeks/submissions/v2.0/) |
-| v3.0 | 第 18 周周二 23:59 | 20 | ⬜ 未开工 | — |
+| v3.0 | 第 18 周周二 23:59 | 20 | ⬜ 未开工（第 15 周数据集已完成，见 §7） | — |
 | 展示 | 课程末 | 30 | ⬜ 未准备（有 v1.0 时的草稿可复用） | `weeks/submissions/v1.0/ deck-brief / presentation-script` |
 
 课程要求的五件套是 **README / 代码 / 阶段报告 / AI 使用记录 / 组内分工表**，四份交付物都按这个骨架组织。
@@ -141,14 +144,16 @@ P-2 的两条 `feat/*` 已在合并后删除；`git branch -r` 现在只输出 `
 
 ## 4. 待办清单（按优先级，带依赖）
 
-**P0 · 阻塞交付**
+**P0 · 下一步**
 
-1. [双方] 拿到第 14—18 周课程材料后再定 v3.0 范围，不提前开工。
-2. [DiSod] v2.0 的 zip 在文档同步后重新打包（`result/` 的 pytest 标签已从 62 改为 65）。
+1. [双方] 第 16 周：简单线性回归预测次日销量（`train_predict.py`）；
+   `prediction_run` / `prediction_result` 按实验指导建在**主库** `milktea_shop`（18 表冻结只约束 v2.0 范围），
+   输入来自数据库、结果写回数据库。
+2. [双方] 第 17 周：预测驱动的补货闭环——用最新预测替换人工模拟值、更新补货事务、补货反馈记录、完整项目与阶段报告。
+3. [双方] 第 18 周：**v3.0 提交** + 展示（复用 v1.0 的 `deck-brief.md` / `presentation-script.md`）。
 
-**P1 · 下一步**
+**P1 · 有待补齐**
 
-3. [双方] 展示材料：复用 v1.0 的 `deck-brief.md` / `presentation-script.md`，换成 v2.0/v3.0 的内容。
 4. [DiSod] 已知边界 6 条逐条给结论（补 / 不补 / 写进报告），避免答辩时被追问。
 
 **P2 · 可选**
@@ -162,6 +167,8 @@ P-2 的两条 `feat/*` 已在合并后删除；`git branch -r` 现在只输出 `
 
 - P-2 下单与取消下沉：`68ebaf3` 合入 `main`，6 过程 / `test-procedure` 38 条 / `pytest` 65 条 / 授权 13 条。
 - `contributions.md` §4：hezhlin5 本人确认（`e142bdf`）。
+- v2.0 打包与定稿：`3545eb5`（Stitch 改造后补记，pytest 65→161）。
+- 第 15 周历史数据集：`afa8421`（建库 + 特征表 + 质检）、`e4b4bf0`（`--realism` 真实化档）、`9a37e7f`（P1 真实化细节 + 数据重建）。
 
 ---
 
@@ -199,7 +206,41 @@ cd ..\..\..\project\tests
 cd ..\app
 $env:PYTHONPATH="."
 python -X utf8 -m pytest -q
+
+# 6) 第 15 周历史库重建（约 13 分钟，含 --realism 365 天种子 + 特征表 + CSV + 15 项质检）
+cd ..\..
+python -X utf8 weeks\week15\build_dataset.py
+
+# 7) 真实化档分布统计（五项 + P1 指标）
+python -X utf8 weeks\week15\realism-stats.py > weeks\week15\realism-stats.txt
 ```
 
 > 数字对不上时先看 `result/00-99-rebuild-干净基线-.txt` 的自检输出，
 > 它会把每一项的**期望值与实测值**并排打出来。
+
+---
+
+## 7. 第 15 周：销量数据集（第四阶段起步，2026-12-10 ~ 12-22）
+
+第四阶段的目标是用历史销量预测次日销量。第 15 周先把「数据」做出来：
+
+| 件 | 产出 | 位置 |
+|---|---|---|
+| 历史库 | `milktea_shop_history`：同套 18 表结构，365 天 / 101,603 单 / 142,049 杯有效销量 | 脚本重建，不入 git |
+| 造数脚本真实化档 | `--realism`：连续三峰时段、商品长尾 × 季节、1000 名会员渐进注册、日波动 σ≈12%、每月发券 + 积分兑换、7 类法定节日 | `project/data/generate_seed.py` |
+| P1 真实化细节 | 少量多杯（约 5%）、加料随品类、糖度随季节、采购价 3%/年 + ±2%、到货 1–3 天 | 同上（仅 `--realism` 生效） |
+| 特征表 | `tbl_feature_dataset` 10,585 行 = 365 天 × 29 商品，TRAIN 7,975 / TEST 2,610（最后 90 天） | `project/sql/12-dataset/feature_dataset.sql` |
+| 数据集 CSV | 全量 / train / test 三个文件 | `weeks/week15/data/` |
+| 质检 | **15 项全 PASS**（口径一致、日期连续、补 0、节日覆盖、滞后特征正确等） | `weeks/week15/quality-check.txt` |
+| 真实化统计 | P0 五项 + P1 指标的实测 | `weeks/week15/realism-stats.py` / `.txt` |
+
+定下来的口径（别再改）：
+
+- **预测对象**：单个商品**次日**销量（杯），按订单明细 `qty` 求和；销量口径 = `pay_status='SUCCESS'` 且 `order_status <> 'CANCELLED'`。
+- **主库不动**：主库 `milktea_shop` 的 7 天演示数据、v1.0/v2.0 报告数字、回归基线全部来自默认档；
+  `--realism` 只用于 365 天历史库，默认档输出逐字节不变（实测 22,025 行 identical）。
+- **切分**：按时间顺序，最后 90 天（2026-07-03 ~ 09-30）作测试集，不随机切，避免用未来预测过去。
+- **补 0**：无销售日补 0（145 行，1.4%）；滞后/滚动特征 7 天预热（`lag_1` NULL 29 行，`lag_7` / `rolling_7_mean` NULL 203 行）。
+- **节假日**：7 类法定节日的销量倍率 1.15–1.40。
+
+第 16 周（下一次开工）：简单线性回归 `train_predict.py`，结果写回主库的 `prediction_run` / `prediction_result`。
