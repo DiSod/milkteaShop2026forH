@@ -269,25 +269,35 @@ def test_loss_requires_reason_and_positive_qty(client):
     login_staff(client, "STOCKER")
     no_reason = client.post(
         "/stocker/loss",
-        data={"ingredient_id": str(ingredient[0]), "qty": "1", "remark": "  "},
+        data={"ingredient_id": str(ingredient[0]), "qty": "1", "remark": "  ", "tab": "inventory"},
     )
-    assert no_reason.status_code == 400
+    assert no_reason.status_code == 302
+    assert "/stocker?tab=inventory" in no_reason.headers["Location"]
+    page = client.get(no_reason.headers["Location"])
+    assert "报损必须填写原因" in page.get_data(as_text=True)
+
     negative = client.post(
         "/stocker/loss",
-        data={"ingredient_id": str(ingredient[0]), "qty": "0", "remark": "数量为零"},
+        data={"ingredient_id": str(ingredient[0]), "qty": "0", "remark": "数量为零", "tab": "inventory"},
     )
-    assert negative.status_code == 400
+    assert negative.status_code == 302
+    assert "/stocker?tab=inventory" in negative.headers["Location"]
+    page = client.get(negative.headers["Location"])
+    assert "报损数量必须大于 0" in page.get_data(as_text=True)
 
 
 def test_over_loss_is_blocked(client):
-    """报损量超过结存 → 业务规则不满足（409），不会写出负库存。"""
+    """报损量超过结存 → 业务规则不满足，闪现错误并返回原页签，不会写出负库存。"""
     ingredient = _ingredient_with_stock()
     login_staff(client, "STOCKER")
     response = client.post(
         "/stocker/loss",
-        data={"ingredient_id": str(ingredient[0]), "qty": "999999", "remark": "超量"},
+        data={"ingredient_id": str(ingredient[0]), "qty": "999999", "remark": "超量", "tab": "inventory"},
     )
-    assert response.status_code == 409
+    assert response.status_code == 302
+    assert "/stocker?tab=inventory" in response.headers["Location"]
+    page = client.get(response.headers["Location"])
+    assert "会变成负库存" in page.get_data(as_text=True)
     with _manager() as s:
         assert float(stock_dao.get_ingredient(s, ingredient[0])[5]) == float(ingredient[5])
 
@@ -373,9 +383,12 @@ def test_receive_more_than_remaining_is_blocked(client):
         pytest.skip("没有待收货明细")
     login_staff(client, "STOCKER")
     response = client.post(
-        "/stocker/receive", data={"detail_id": str(lines[0][0]), "qty": "99999"}
+        "/stocker/receive", data={"detail_id": str(lines[0][0]), "qty": "99999", "tab": "receive"}
     )
-    assert response.status_code == 409
+    assert response.status_code == 302
+    assert "/stocker?tab=receive" in response.headers["Location"]
+    page = client.get(response.headers["Location"])
+    assert "不能收" in page.get_data(as_text=True)
 
 
 # ---------------------------------------------------------------- 收银台

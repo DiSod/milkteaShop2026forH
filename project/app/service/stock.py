@@ -53,14 +53,19 @@ def _attention_rank(row) -> int:
 
 
 def overview(role: str) -> dict:
-    """库存查询：原料全量 + 低于补货点的预警 + 待收货明细。"""
+    """库存查询：原料全量 + 低于补货点的预警 + 人工沽清清单 + 待收货明细。"""
     _require_stock(role)
     with db.open_session(db_user_for(role)) as s:
         ingredients = list(stock_dao.list_ingredients(s))
         ingredients.sort(key=lambda r: (_attention_rank(r), r[1]))
+        all_alerts = list(stock_dao.list_alerts(s))
+        low_stock_alerts = [a for a in all_alerts if a[10] < 4]
+        manual_sold_out = [a for a in all_alerts if a[10] == 4]
         return {
             "ingredients": ingredients,
-            "alerts": stock_dao.list_alerts(s),
+            "alerts": all_alerts,
+            "low_stock_alerts": low_stock_alerts,
+            "manual_sold_out": manual_sold_out,
             "open_lines": purchase_dao.list_open_lines(s),
             "drift": stock_dao.ledger_drift(s),
         }
@@ -148,3 +153,38 @@ def loss(role: str, staff_id, ingredient_id, qty, remark) -> dict:
         s.commit()
 
     return {"ingredient_name": name, "qty": qty, "unit": unit, "remark": remark}
+
+
+def _parse_sold_out(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value in (0, 1):
+        return bool(value)
+    text = str(value or "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    raise ValidationError("沽清状态无效")
+
+
+def set_sold_out(role: str, ingredient_id, is_sold_out) -> dict:
+    """切换原料的手工沽清状态（``is_sold_out``）。"""
+    _require_stock(role)
+    try:
+        ingredient_id = int(ingredient_id)
+    except (TypeError, ValueError):
+        raise ValidationError("原料无效")
+    target = _parse_sold_out(is_sold_out)
+
+    with db.open_session(db_user_for(role)) as s:
+        row = stock_dao.get_ingredient(s, ingredient_id)
+        if row is None:
+            raise NotFound("原料不存在")
+        name, is_active = row[2], bool(row[10])
+        if target and not is_active:
+            raise BusinessRuleViolation("「%s」已停用，无需标记手工沽清" % name)
+        stock_dao.set_sold_out(s, ingredient_id, target)
+        s.commit()
+
+    return {"ingredient_id": ingredient_id, "ingredient_name": name, "is_sold_out": target}

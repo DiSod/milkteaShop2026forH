@@ -5,6 +5,7 @@
 默认监听 http://127.0.0.1:5000 ；连接信息全部来自环境变量或 .env（见 .env.example）。
 """
 
+from decimal import Decimal, InvalidOperation
 import logging
 import time
 import uuid
@@ -185,6 +186,38 @@ def create_app(config_object=Config) -> Flask:
         if hasattr(value, "strftime"):
             return value.strftime("%Y-%m-%d %H:%M")
         return str(value)[:16]
+
+    @app.template_filter("fmtqty")
+    def _fmt_qty(value):
+        """去掉数量末尾多余的 0（如 162360.000 -> 162360、290.600 -> 290.6、0.000 -> 0）。"""
+        if value is None or value == "":
+            return ""
+        try:
+            d = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            return str(value)
+        text = format(d.normalize(), "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text in ("-0", "") else text
+
+    @app.template_filter("fmtprice")
+    def _fmt_price(value):
+        """常规价格保留 2 位小数；小于 0.01 的非零小额单价最多保留 4 位有效小数，避免显示成 0.00。"""
+        if value is None or value == "":
+            return ""
+        try:
+            d = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            return str(value)
+        if d == 0:
+            return "0.00"
+        if abs(d) < Decimal("0.01"):
+            text = format(d, ".4f").rstrip("0").rstrip(".")
+            if text in ("0", "-0", ""):
+                return format(d.normalize(), "f")
+            return text
+        return format(d, ".2f")
 
     return app
 
