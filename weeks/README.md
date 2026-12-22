@@ -46,9 +46,9 @@ project/sql/NN-xxx/ 正式脚本
 | 12 | ch11 递归查询与业务事务 | 递归三段（日期补零 / 断档识别 / 临时表多级品类树）+ 四段事务脚本（订单提交回滚 / 补货提交回滚） | ✅ | [`week12/`](week12/README.md) → `project/sql/10-transaction/` |
 | 13 | ch12 并发控制 | 双会话实验：锁等待（13/15）/ 脏读 / 不可重复读 / 幻读 / TOCTOU / 超卖（最终 4）/ 死锁 1205 与升序加锁零死锁；分会话逐步脚本 29 个 | ✅ | [`week13/`](week13/README.md) · `result/concurrency-experiments.txt` · `result/concurrency-extra-experiments.txt` |
 | 14 | 自然语言转 SQL | **阶段三提交 v2.0** + 展示；第四阶段开工：模式上下文 + 15 题两轮实测（数据 15/15、规范 5/15→15/15、0 回归） | ✅ | [`week14/`](week14/README.md) · `weeks/submissions/v2.0/` |
-| 15 | 数据调用 | 365 天历史库 `milktea_shop_history` + 特征数据集 `tbl_feature_dataset`（10,585 行，15 项质检全过） | ✅ | [`week15/`](week15/README.md) |
-| 16 | 自然语言转 SQL | 提示迭代过程 | ⬜ | — |
-| 17 | 预测与补货 | 预测入库、预测驱动补货 | ⬜ | — |
+| 15 | 销量数据集构造 | 365 天历史库 `milktea_shop_history`（含 7 类法定节日差异）+ `feature_dataset.sql` + 特征数据集 10,585 行 + 训练/测试集 CSV + 15 项质量检查 | ✅ | [`week15/`](week15/README.md) |
+| 16 | 简单线性回归预测 | 按商品预测次日销量的 `train_predict.py`；`prediction_run` / `prediction_result`；输入来自数据库、结果写回数据库 | ⬜ | — |
+| 17 | 预测驱动的补货闭环 | 用最新预测替换人工模拟值、更新补货事务、补货反馈记录、完整项目与阶段报告 | ⬜ | — |
 | 18 | — | **阶段四提交 v3.0** + 展示（第 17 周） | ⬜ | — |
 
 ## 子目录

@@ -1,7 +1,9 @@
 ﻿/* ============================================================
  * 脚本：feature_dataset.sql
- * 用途：由订单/订单明细/商品/库存 构造「商品 × 日期」每日销量特征表
+ * 用途：由订单/订单明细/商品 构造「商品 × 日期」每日销量特征表
  *       dbo.tbl_feature_dataset（一商品一天一行、无销售日补 0）
+ *       库存表（tbl_ingredient / tbl_stock_ledger）在历史库中保留，
+ *       供第 16—17 周补货使用，不作本数据集的字段
  * 依赖：01-schema / 02-constraints / 03-indexes / 04-seed 均已装载，
  *       且库中已有覆盖统计区间的历史订单数据（第 15 周历史库 milktea_shop_history）
  * 阶段：第 15 周（第四阶段 · 销量数据集构造）
@@ -12,6 +14,7 @@
  *   统计区间      2025-10-01 ~ 2026-09-30（365 天，覆盖全部 7 类法定节日）
  *   计入订单状态  pay_status = 'SUCCESS' 且 order_status <> 'CANCELLED'
  *                 （COMPLETED 与 ABANDONED 均计入：ABANDONED 已支付、原料已耗用，见 A14）
+ *   预测对象      单个商品次日（T+1）销量，单位「杯」
  *   销量定义      订单明细数量 SUM(qty)，单位「杯」；按明细数量求和，不按订单数
  *   商品范围      当前在售商品（product_status = 'ON_SALE'，29 个；P030 停售不在范围内）
  *   日期网格      日历 CROSS JOIN 商品，无销售日 qty_sold 补 0（不丢行、不丢日）
@@ -34,7 +37,7 @@
  *   split_flag        时间顺序划分：前 275 天 TRAIN（2025-10-01 ~ 2026-07-02），
  *                     后 90 天 TEST（2026-07-03 ~ 2026-09-30）
  *
- * 【节假日定义】与 project/data/generate_seed.py 的 HOLIDAY_RANGES 保持一致
+ * 【节假日定义】日期区间与 project/data/generate_seed.py 的 HOLIDAY_RANGES 一致（名称用正式全称）
  * ============================================================ */
 
 SET NOCOUNT ON;
