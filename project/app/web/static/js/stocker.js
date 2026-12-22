@@ -1,0 +1,173 @@
+/* 库管员工作台交互（原生 JS + Bootstrap 5）：
+ *   1. 标签页切换时同步 URL 的 ?tab= 参数，刷新页面仍停留在当前页签；
+ *   2. 库存与报损表支持即时搜索（名称/编码）与状态筛选胶囊；
+ *   3. 报损表单提交前弹出共用确认弹窗，展示当前结存、报损量、预计结存与原因。
+ */
+(function () {
+  "use strict";
+
+  function formatQty(value) {
+    var rounded = Math.round(value * 1000) / 1000;
+    if (Object.is(rounded, -0) || rounded === 0) return "0";
+    return String(rounded);
+  }
+
+  /* ── 1. 标签页 URL 同步 ───────────────────────────────────────── */
+  var tabButtons = Array.prototype.slice.call(
+    document.querySelectorAll('#stockerTabs [data-bs-toggle="tab"]')
+  );
+  tabButtons.forEach(function (btn) {
+    btn.addEventListener("shown.bs.tab", function () {
+      var tabKey = btn.dataset.tab;
+      if (!tabKey || !window.history || !window.history.replaceState) return;
+      try {
+        var url = new URL(window.location.href);
+        url.searchParams.set("tab", tabKey);
+        window.history.replaceState(null, "", url.toString());
+      } catch (_err) {
+        /* 忽略非法 URL */
+      }
+    });
+  });
+
+  /* ── 2. 库存表的即时搜索与状态筛选 ────────────────────────────── */
+  var searchInput = document.querySelector("[data-inventory-search]");
+  var filterButtons = Array.prototype.slice.call(
+    document.querySelectorAll("[data-status-filter]")
+  );
+  var rows = Array.prototype.slice.call(
+    document.querySelectorAll("tr[data-ingredient-row]")
+  );
+  var countEl = document.querySelector("[data-inventory-count]");
+  var emptyRow = document.querySelector("[data-inventory-empty]");
+  var activeFilter = "all";
+
+  function matchesFilter(row, filterKey) {
+    if (filterKey === "low") return row.dataset.lowStock === "1";
+    if (filterKey === "sold_out") return row.dataset.soldOut === "1";
+    if (filterKey === "inactive") return row.dataset.inactive === "1";
+    return true;
+  }
+
+  function applyInventoryFilter() {
+    var query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    var visible = 0;
+
+    rows.forEach(function (row) {
+      var haystack = row.dataset.search || "";
+      var hitQuery = !query || haystack.indexOf(query) !== -1;
+      var hitStatus = matchesFilter(row, activeFilter);
+      var show = hitQuery && hitStatus;
+      row.hidden = !show;
+      if (show) visible += 1;
+    });
+
+    if (countEl) countEl.textContent = String(visible);
+    if (emptyRow) emptyRow.hidden = visible > 0;
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", applyInventoryFilter);
+  }
+
+  filterButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeFilter = btn.dataset.statusFilter || "all";
+      filterButtons.forEach(function (other) {
+        other.classList.toggle("is-active", other === btn);
+      });
+      applyInventoryFilter();
+    });
+  });
+
+  /* ── 3. 报损二次确认弹窗 ──────────────────────────────────────── */
+  var modalEl = document.getElementById("lossConfirmModal");
+  var confirmBtn = modalEl ? modalEl.querySelector("[data-loss-confirm]") : null;
+  var pendingForm = null;
+
+  var fieldIngredient = modalEl ? modalEl.querySelector("[data-confirm-ingredient]") : null;
+  var fieldBefore = modalEl ? modalEl.querySelector("[data-confirm-before]") : null;
+  var fieldQty = modalEl ? modalEl.querySelector("[data-confirm-qty]") : null;
+  var fieldAfter = modalEl ? modalEl.querySelector("[data-confirm-after]") : null;
+  var fieldRemark = modalEl ? modalEl.querySelector("[data-confirm-remark]") : null;
+
+  Array.prototype.slice
+    .call(document.querySelectorAll("form[data-loss-form]"))
+    .forEach(function (form) {
+      var remarkInput = form.querySelector('input[name="remark"]');
+      if (remarkInput) {
+        remarkInput.addEventListener("input", function () {
+          remarkInput.setCustomValidity("");
+        });
+      }
+
+      form.addEventListener("submit", function (event) {
+        if (form.dataset.confirmed === "1") {
+          delete form.dataset.confirmed;
+          return;
+        }
+
+        if (remarkInput) {
+          if (!remarkInput.value.trim()) {
+            remarkInput.setCustomValidity("请填写报损原因");
+          } else {
+            remarkInput.setCustomValidity("");
+          }
+        }
+
+        if (!form.reportValidity()) {
+          event.preventDefault();
+          return;
+        }
+
+        if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) {
+          return;
+        }
+
+        event.preventDefault();
+        var qtyInput = form.querySelector('input[name="qty"]');
+        var qtyVal = parseFloat(qtyInput ? qtyInput.value : "0");
+        var onHandVal = parseFloat(form.dataset.onHand || "0");
+        var unit = form.dataset.unit || "";
+        var name = form.dataset.ingredientName || "";
+        var code = form.dataset.ingredientCode || "";
+        var remark = remarkInput ? remarkInput.value.trim() : "";
+        var afterVal = Math.max(0, onHandVal - qtyVal);
+
+        if (fieldIngredient) {
+          fieldIngredient.textContent = code ? name + "（" + code + "）" : name;
+        }
+        if (fieldBefore) {
+          fieldBefore.textContent = formatQty(onHandVal) + " " + unit;
+        }
+        if (fieldQty) {
+          fieldQty.textContent = "−" + formatQty(qtyVal) + " " + unit;
+        }
+        if (fieldAfter) {
+          fieldAfter.textContent = formatQty(afterVal) + " " + unit;
+        }
+        if (fieldRemark) {
+          fieldRemark.textContent = remark;
+        }
+
+        pendingForm = form;
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      });
+    });
+
+  if (confirmBtn) {
+    confirmBtn.addEventListener("click", function () {
+      if (!pendingForm) return;
+      var formToSubmit = pendingForm;
+      pendingForm = null;
+      formToSubmit.dataset.confirmed = "1";
+      formToSubmit.submit();
+    });
+  }
+
+  if (modalEl) {
+    modalEl.addEventListener("hidden.bs.modal", function () {
+      pendingForm = null;
+    });
+  }
+})();

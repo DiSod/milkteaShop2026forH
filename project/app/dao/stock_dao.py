@@ -124,3 +124,11 @@ def adjust_stock(s, ingredient_id, delta, reason, operator_id):
         "EXEC dbo.usp_stock_adjust ?, ?, ?, ?",
         (ingredient_id, delta, reason, operator_id),
     )
+
+
+def set_sold_out(s, ingredient_id: int, is_sold_out: bool) -> int:
+    """切换原料的手工沽清标记（只改 ``is_sold_out``，不动 ``qty_on_hand``）。"""
+    return s.execute(
+        "UPDATE tbl_ingredient SET is_sold_out = ? WHERE ingredient_id = ?",
+        (1 if is_sold_out else 0, ingredient_id),
+    )

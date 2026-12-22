@@ -5,11 +5,13 @@
 默认监听 http://127.0.0.1:5000 ；连接信息全部来自环境变量或 .env（见 .env.example）。
 """
 
+from decimal import Decimal, InvalidOperation
 import logging
 import time
 import uuid
+from urllib.parse import urlsplit
 
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, flash, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
 from config import Config
@@ -52,6 +54,74 @@ def _configure_logging(app: Flask) -> None:
     root.setLevel(logging.INFO)
 
 
+_RECOVERABLE_POST_ERRORS = (
+    svc_errors.ValidationError,
+    svc_errors.Unauthenticated,
+    svc_errors.BusinessRuleViolation,
+)
+
+_POST_ERROR_FALLBACK = {
+    "auth.login": "auth.login",
+    "auth.staff_login": "auth.staff_login",
+    "auth.logout": "auth.login",
+    "member.place_order": "member.menu",
+    "member.cancel_order": "member.orders",
+    "cashier.place_order": "cashier.index",
+    "maker.advance": "maker.board",
+    "maker.cancel_order": "maker.board",
+    "stocker.receive": "stocker.index",
+    "stocker.report_loss": "stocker.index",
+    "manager.create_product": "manager.index",
+    "manager.edit_product": "manager.index",
+    "manager.retire_product": "manager.index",
+}
+
+
+def _home_url() -> str:
+    """按当前身份返回首页入口：员工回各自岗位工作台，会员回菜单，访客回登录。"""
+    staff = g.get("staff")
+    if staff:
+        endpoint = routes_auth.WORKBENCH.get(staff.get("role"))
+        if endpoint:
+            return url_for(endpoint)
+        return url_for("auth.staff_login")
+    if g.get("member"):
+        return url_for("member.menu")
+    return url_for("auth.login")
+
+
+def _safe_referer_target():
+    """仅接受同源 Referer，并规范化为站内相对路径，防止开放重定向。"""
+    ref = (request.referrer or "").strip()
+    if not ref or "\r" in ref or "\n" in ref or "\\" in ref:
+        return None
+    parsed = urlsplit(ref)
+    if parsed.scheme or parsed.netloc:
+        host = urlsplit(request.host_url)
+        if parsed.scheme not in ("http", "https"):
+            return None
+        if parsed.scheme != host.scheme or parsed.netloc != host.netloc:
+            return None
+        path = parsed.path or "/"
+    else:
+        path = parsed.path
+        if not path.startswith("/"):
+            return None
+    if path.startswith("//"):
+        return None
+    return "%s?%s" % (path, parsed.query) if parsed.query else path
+
+
+def _recovery_redirect_target() -> str:
+    target = _safe_referer_target()
+    if target:
+        return target
+    fallback = _POST_ERROR_FALLBACK.get(request.endpoint)
+    if fallback:
+        return url_for(fallback)
+    return _home_url()
+
+
 def create_app(config_object=Config) -> Flask:
     app = Flask(
         __name__,
@@ -61,6 +131,7 @@ def create_app(config_object=Config) -> Flask:
     app.config.from_object(config_object)
     _configure_logging(app)
     app.jinja_env.globals["csrf_token"] = get_csrf_token
+    app.jinja_env.globals["home_url"] = _home_url
     if app.config.get("SECRET_KEY_EPHEMERAL"):
         logging.getLogger("app").warning(
             "未配置强 SECRET_KEY，已为当前进程生成临时随机密钥（重启后会话将失效）"
@@ -127,6 +198,9 @@ def create_app(config_object=Config) -> Flask:
         payload = {"code": exc.code, "message": exc.message, "request_id": g.get("request_id")}
         if request.accept_mimetypes.best == "application/json":
             return jsonify(payload), exc.http_status
+        if request.method == "POST" and isinstance(exc, _RECOVERABLE_POST_ERRORS):
+            flash(exc.message, "error")
+            return redirect(_recovery_redirect_target(), code=303)
         error = type("E", (), payload)()
         error.ref = payload["request_id"]
         return render_template("error.html", error=error), exc.http_status
@@ -185,6 +259,38 @@ def create_app(config_object=Config) -> Flask:
         if hasattr(value, "strftime"):
             return value.strftime("%Y-%m-%d %H:%M")
         return str(value)[:16]
+
+    @app.template_filter("fmtqty")
+    def _fmt_qty(value):
+        """去掉数量末尾多余的 0（如 162360.000 -> 162360、290.600 -> 290.6、0.000 -> 0）。"""
+        if value is None or value == "":
+            return ""
+        try:
+            d = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            return str(value)
+        text = format(d.normalize(), "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text in ("-0", "") else text
+
+    @app.template_filter("fmtprice")
+    def _fmt_price(value):
+        """常规价格保留 2 位小数；小于 0.01 的非零小额单价最多保留 4 位有效小数，避免显示成 0.00。"""
+        if value is None or value == "":
+            return ""
+        try:
+            d = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            return str(value)
+        if d == 0:
+            return "0.00"
+        if abs(d) < Decimal("0.01"):
+            text = format(d, ".4f").rstrip("0").rstrip(".")
+            if text in ("0", "-0", ""):
+                return format(d.normalize(), "f")
+            return text
+        return format(d, ".2f")
 
     return app
 

@@ -2,7 +2,7 @@
 
 import logging
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from service import auth, catalog, coupons as coupon_service, ordering
 from web.security import current_member, member_required
@@ -15,24 +15,43 @@ bp = Blueprint("member", __name__)
 @member_required
 def menu():
     member = current_member()
-    cards = catalog.menu_cards("MEMBER")
+    data = catalog.member_menu_page(member["member_id"], role="MEMBER")
+    my_coupons = data["my_coupons"]
+    coupon_raw = (request.args.get("coupon_id") or "").strip()
+    requested_id = int(coupon_raw) if coupon_raw.isdigit() else None
+    available_ids = {c["coupon_id"] for c in my_coupons}
+    selected_coupon_id = requested_id if requested_id in available_ids else None
     return render_template(
         "menu.html",
         member=member,
-        cards=cards,
-        options=catalog.options("MEMBER"),
-        my_coupons=coupon_service.available(member["member_id"]),
+        cards=data["cards"],
+        options=data["options"],
+        my_coupons=my_coupons,
+        selected_coupon_id=selected_coupon_id,
+        clear_cart_draft=bool(session.pop("_clear_cart_draft", False)),
     )
 
 
 def _parse_items(form) -> list:
-    """把表单解析成下单参数。价格一律由服务端重算，这里只取「选了哪些」。"""
+    """把表单解析成下单参数。价格一律由服务端重算，这里只取「选了哪些」。
+
+    支持两种控件命名：
+    - 索引命名（单选药丸）：``cup_spec_id_<idx>`` / ``sugar_spec_id_<idx>`` / ``ice_spec_id_<idx>``
+    - 平行列表（兼容旧提交）：``cup_spec_id`` / ``sugar_spec_id`` / ``ice_spec_id``
+    """
     items = []
     product_ids = form.getlist("product_id")
     cup_ids = form.getlist("cup_spec_id")
     sugar_ids = form.getlist("sugar_spec_id")
     ice_ids = form.getlist("ice_spec_id")
     qtys = form.getlist("qty")
+
+    def _spec_id(field: str, fallback: list, idx: int) -> int:
+        indexed = form.get("%s_%d" % (field, idx))
+        if indexed is not None and str(indexed).strip() != "":
+            return int(indexed)
+        return int(fallback[idx])
+
     for idx, product_id in enumerate(product_ids):
         qty_raw = qtys[idx] if idx < len(qtys) else "0"
         if not qty_raw.strip().isdigit() or int(qty_raw) == 0:
@@ -43,9 +62,9 @@ def _parse_items(form) -> list:
         items.append(
             {
                 "product_id": int(product_id),
-                "cup_spec_id": int(cup_ids[idx]),
-                "sugar_spec_id": int(sugar_ids[idx]),
-                "ice_spec_id": int(ice_ids[idx]),
+                "cup_spec_id": _spec_id("cup_spec_id", cup_ids, idx),
+                "sugar_spec_id": _spec_id("sugar_spec_id", sugar_ids, idx),
+                "ice_spec_id": _spec_id("ice_spec_id", ice_ids, idx),
                 "qty": int(qty_raw),
                 "toppings": toppings,
             }
@@ -75,6 +94,7 @@ def place_order():
            coupon_note, result["earned_points"]),
         "success",
     )
+    session["_clear_cart_draft"] = True
     return redirect(url_for("member.orders"))
 
 

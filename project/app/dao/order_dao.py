@@ -177,6 +177,47 @@ def list_active_queue(s, limit: int = 20) -> list:
     )
 
 
+def list_queue_items(s, order_ids) -> list:
+    """批量查工作台队列内全部订单的饮品明细、规格名称与加料，避免 N+1 查询。
+
+    仅访问 role_maker 已获授权的订单与菜单表，不碰 tbl_member 或 vw_order_detail_full。
+    """
+    ids = tuple(dict.fromkeys(int(oid) for oid in order_ids))
+    if not ids:
+        return []
+    placeholders = ", ".join(["?"] * len(ids))
+    return s.query(
+        f"""
+        SELECT d.order_id,
+               d.order_detail_id,
+               d.line_no,
+               p.product_name,
+               d.qty,
+               cup.spec_name   AS cup_name,
+               sugar.spec_name AS sugar_name,
+               ice.spec_name   AS ice_name,
+               t.topping_name,
+               odt.qty         AS topping_qty
+        FROM tbl_order_detail d
+        JOIN tbl_product p
+          ON p.product_id = d.product_id
+        LEFT JOIN tbl_spec_option cup
+          ON cup.spec_option_id = d.cup_spec_id
+        LEFT JOIN tbl_spec_option sugar
+          ON sugar.spec_option_id = d.sugar_spec_id
+        LEFT JOIN tbl_spec_option ice
+          ON ice.spec_option_id = d.ice_spec_id
+        LEFT JOIN tbl_order_detail_topping odt
+          ON odt.order_detail_id = d.order_detail_id
+        LEFT JOIN tbl_topping t
+          ON t.topping_id = odt.topping_id
+        WHERE d.order_id IN ({placeholders})
+        ORDER BY d.order_id, d.line_no, d.order_detail_id, odt.od_topping_id
+        """,
+        ids,
+    )
+
+
 def get_status(s, order_id: int):
     row = s.query_one(
         "SELECT order_status FROM tbl_order_header WHERE order_id = ?", (order_id,)

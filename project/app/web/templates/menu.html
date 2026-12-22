@@ -6,20 +6,26 @@
   <span class="small text-muted">点一下饮品，在弹出的窗口里选杯型、糖度、冰量与加料</span>
 </div>
 
-<form method="post" action="{{ url_for('member.place_order') }}">
+<form method="post" action="{{ url_for('member.place_order') }}"{% if clear_cart_draft %} data-clear-cart-draft{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {% include "_menu_cards.html" %}
 
   {% if my_coupons %}
-  <div class="card mb-3">
+  <div class="card mb-3" data-coupon-card>
     <div class="card-body d-flex flex-wrap align-items-center gap-2">
-      <label class="form-label mb-0" for="coupon_id"><i class="bi bi-ticket-perforated me-1"></i>使用优惠券</label>
-      <select class="form-select form-select-sm" id="coupon_id" name="coupon_id" style="max-width:24rem">
-        <option value="">不使用</option>
-        {% for c in my_coupons %}
-        <option value="{{ c.coupon_id }}">{{ c.template_name }}（满 {{ '%.0f'|format(c.min_order_amount) }} 减 {{ '%.0f'|format(c.discount_amount) }}）· 至 {{ c.valid_to.strftime('%Y-%m-%d') }}</option>
-        {% endfor %}
-      </select>
+      <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1" data-coupon-picker>
+        <label class="form-label mb-0" for="coupon_id"><i class="bi bi-ticket-perforated me-1"></i>使用优惠券</label>
+        <select class="form-select form-select-sm" id="coupon_id" name="coupon_id" style="max-width:26rem">
+          <option value="">不使用</option>
+          {% for c in my_coupons %}
+          <option value="{{ c.coupon_id }}"
+                  data-discount="{{ '%.2f'|format(c.discount_amount) }}"
+                  data-min-amount="{{ '%.2f'|format(c.min_order_amount or 0) }}"
+                  data-name="{{ c.template_name }}"
+                  {% if selected_coupon_id == c.coupon_id %} selected{% endif %}>{{ c.template_name }}（{% if c.min_order_amount and c.min_order_amount > 0 %}满 {{ '%.0f'|format(c.min_order_amount) }} 减 {{ '%.0f'|format(c.discount_amount) }}{% else %}无门槛减 {{ '%.0f'|format(c.discount_amount) }}{% endif %}）· 至 {{ c.valid_to.strftime('%Y-%m-%d') }}</option>
+          {% endfor %}
+        </select>
+      </div>
       <span class="small text-muted">券后实付由服务端重算，提交后在订单里看到金额</span>
     </div>
   </div>

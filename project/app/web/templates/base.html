@@ -12,7 +12,7 @@
 {% set ep = request.endpoint %}
 <nav class="navbar navbar-expand-lg mb-3">
   <div class="container">
-    <a class="navbar-brand" href="{{ url_for('member.menu') if g.member else url_for('auth.login') }}">
+    <a class="navbar-brand" href="{{ home_url() }}">
       <i class="bi bi-cup-straw"></i> 茶颜小铺 · 点单
     </a>
     <div class="navbar-nav me-auto">
@@ -23,7 +23,7 @@
         <a class="nav-link {{ 'active' if ep == 'member.me' }}" href="{{ url_for('member.me') }}"><i class="bi bi-coin"></i>我的积分</a>
       {% elif g.staff %}
         {% if g.current_role in ('CASHIER', 'MANAGER') %}
-          <a class="nav-link {{ 'active' if ep == 'cashier.index' }}" href="{{ url_for('cashier.index') }}"><i class="bi bi-cash-register"></i>收银台</a>
+          <a class="nav-link {{ 'active' if ep == 'cashier.index' }}" href="{{ url_for('cashier.index') }}"><i class="bi bi-cash-coin"></i>收银台</a>
         {% endif %}
         {% if g.current_role in ('MAKER', 'MANAGER') %}
           <a class="nav-link {{ 'active' if ep == 'maker.board' }}" href="{{ url_for('maker.board') }}"><i class="bi bi-cup-hot"></i>制作台</a>
