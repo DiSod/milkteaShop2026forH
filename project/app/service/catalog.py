@@ -2,14 +2,17 @@
 
 from config import db_user_for
 from dao import catalog_dao, db
+from service import coupons as coupon_service
 
 
-def menu(role: str = "MEMBER") -> list:
-    with db.open_session(db_user_for(role)) as s:
+def menu(role: str = "MEMBER", session=None) -> list:
+    if session is not None:
+        return catalog_dao.list_menu(session)
+    with db.open_session(db_user_for(role), read_only=True) as s:
         return catalog_dao.list_menu(s)
 
 
-def menu_cards(role: str = "MEMBER") -> dict:
+def menu_cards(role: str = "MEMBER", session=None) -> dict:
     """把「商品 × 杯型」的扁平行折叠成「每个商品一张卡」。
 
     页面只需要知道**能不能做**：可做杯数为 0（或原料沽清）即售罄。
@@ -17,7 +20,7 @@ def menu_cards(role: str = "MEMBER") -> dict:
     """
     cards = {}
     order = []
-    for row in menu(role):
+    for row in menu(role, session=session):
         product_id = row[0]
         card = cards.get(product_id)
         if card is None:
@@ -67,11 +70,15 @@ def menu_cards(role: str = "MEMBER") -> dict:
 
 
 
-def options(role: str = "MEMBER") -> dict:
+def options(role: str = "MEMBER", session=None) -> dict:
     """下单页需要的选项：杯型 / 糖度 / 冰量 / 加料。"""
-    with db.open_session(db_user_for(role)) as s:
-        specs = catalog_dao.list_specs(s)
-        toppings = catalog_dao.list_toppings(s)
+    if session is not None:
+        specs = catalog_dao.list_specs(session)
+        toppings = catalog_dao.list_toppings(session)
+    else:
+        with db.open_session(db_user_for(role), read_only=True) as s:
+            specs = catalog_dao.list_specs(s)
+            toppings = catalog_dao.list_toppings(s)
     grouped = {"CUP": [], "SUGAR": [], "ICE": []}
     for spec_id, spec_type, code, name, extra_price, _sort_no in specs:
         grouped.setdefault(spec_type, []).append(
@@ -96,13 +103,15 @@ def options(role: str = "MEMBER") -> dict:
     }
 
 
-def makeable(role: str = "MAKER") -> list:
+def makeable(role: str = "MAKER", session=None) -> list:
     """每个商品每个杯型的可做杯数。
 
     ``role_maker`` 对 ``tbl_ingredient`` 没有直接 SELECT 权限，只能经这张视图取值 ——
     这是第 4 周就设计好的边界，此处不改。
     """
-    with db.open_session(db_user_for(role)) as s:
+    if session is not None:
+        return catalog_dao.makeable(session)
+    with db.open_session(db_user_for(role), read_only=True) as s:
         return catalog_dao.makeable(s)
 
 
@@ -112,7 +121,7 @@ _MAKEABLE_RANK = {"充足在售": 0, "紧张预警": 1, "临时沽清": 2}
 _MAKEABLE_TONE = {"充足在售": "success", "紧张预警": "warning", "临时沽清": "danger"}
 
 
-def makeable_cards(role: str = "MAKER") -> dict:
+def makeable_cards(role: str = "MAKER", session=None) -> dict:
     """制作员工作台：**每个商品一行，杯型作列**。
 
     扁平视图是「商品 × 杯型」的 55 行，其中 45 行都是「充足在售」，对制作员没有
@@ -124,8 +133,13 @@ def makeable_cards(role: str = "MAKER") -> dict:
     杯型列的先后顺序取自 ``tbl_spec_option`` 的排序（中杯、大杯），不是写死的。
     单杯型商品（如圣代只有中杯）缺的那格留 ``None``，模板显示「—」。
     """
-    rows = makeable(role)
-    cup_names = [spec["spec_name"] for spec in options(role)["specs"]["CUP"]]
+    if session is not None:
+        rows = makeable(role, session=session)
+        cup_names = [spec["spec_name"] for spec in options(role, session=session)["specs"]["CUP"]]
+    else:
+        with db.open_session(db_user_for(role), read_only=True) as s:
+            rows = makeable(role, session=s)
+            cup_names = [spec["spec_name"] for spec in options(role, session=s)["specs"]["CUP"]]
 
     cards, order = {}, []
     for product_code, product_name, cup_name, cups, ingredient_out, status in rows:
@@ -175,3 +189,13 @@ def makeable_cards(role: str = "MAKER") -> dict:
         "total_products": len(order),
         "total_rows": len(rows),
     }
+
+
+def member_menu_page(member_id: int, role: str = "MEMBER") -> dict:
+    """顾客菜单页复合查询：一次只读会话取齐商品卡、规格加料与可用优惠券。"""
+    with db.open_session(db_user_for(role), read_only=True) as s:
+        return {
+            "cards": menu_cards(role, session=s),
+            "options": options(role, session=s),
+            "my_coupons": coupon_service.available(member_id, role=role, session=s),
+        }

@@ -14,23 +14,40 @@
 from config import db_user_for
 from dao import db, member_dao
 from service import catalog, ordering
-from service.errors import ValidationError
+from service.errors import PermissionDenied, ValidationError
 
 
-def menu_data(role: str) -> dict:
+def menu_data(role: str, session=None) -> dict:
     """收银台要看的菜单与规格（收银员对商品/规格/加料只有 SELECT）。"""
-    return {"cards": catalog.menu_cards(role), "options": catalog.options(role)}
+    if session is not None:
+        return {
+            "cards": catalog.menu_cards(role, session=session),
+            "options": catalog.options(role, session=session),
+        }
+    with db.open_session(db_user_for(role), read_only=True) as s:
+        return {
+            "cards": catalog.menu_cards(role, session=s),
+            "options": catalog.options(role, session=s),
+        }
 
 
-def resolve_member(role: str, phone) -> dict:
-    """按手机号认会员；空手机号 = 散客，返回 None。"""
+def _normalize_phone(phone) -> str:
     phone = (phone or "").strip()
+    if phone and not (len(phone) == 11 and phone.isdigit()):
+        raise ValidationError("手机号必须是 11 位数字")
+    return phone
+
+
+def resolve_member(role: str, phone, session=None) -> dict:
+    """按手机号认会员；空手机号 = 散客，返回 None。"""
+    phone = _normalize_phone(phone)
     if not phone:
         return None
-    if not (len(phone) == 11 and phone.isdigit()):
-        raise ValidationError("手机号必须是 11 位数字")
-    with db.open_session(db_user_for(role)) as s:
-        row = member_dao.find_by_phone(s, phone)
+    if session is not None:
+        row = member_dao.find_by_phone(session, phone)
+    else:
+        with db.open_session(db_user_for(role), read_only=True) as s:
+            row = member_dao.find_by_phone(s, phone)
     if row is None:
         raise ValidationError("没有找到该手机号对应的会员；散客请把手机号留空")
     return {
@@ -42,10 +59,23 @@ def resolve_member(role: str, phone) -> dict:
     }
 
 
-def place(role: str, phone, items) -> dict:
-    member = resolve_member(role, phone)
-    result = ordering.place_order(
-        member["member_id"] if member else None, items, role=role
-    )
+def place(role: str, phone, items, session=None) -> dict:
+    normalized_phone = _normalize_phone(phone)
+    ordering._validate_and_normalize(items)
+    db_user = db_user_for(role)
+    if db_user is None:
+        raise PermissionDenied("当前角色无权执行下单操作")
+
+    if session is not None:
+        member = resolve_member(role, normalized_phone, session=session)
+        result = ordering.place_order(
+            member["member_id"] if member else None, items, role=role, session=session
+        )
+    else:
+        with db.open_session(db_user) as s:
+            member = resolve_member(role, normalized_phone, session=s)
+            result = ordering.place_order(
+                member["member_id"] if member else None, items, role=role, session=s
+            )
     result["member"] = member
     return result

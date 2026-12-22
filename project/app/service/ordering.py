@@ -137,7 +137,7 @@ def _validate_and_normalize(items) -> list:
 
 
 def place_order(
-    member_id, items, cashier_id=None, coupon_id=None, role: str = "MEMBER"
+    member_id, items, cashier_id=None, coupon_id=None, role: str = "MEMBER", session=None
 ) -> dict:
     """下单（走受限数据库角色直调 ``dbo.usp_create_order``）。
 
@@ -155,11 +155,17 @@ def place_order(
 
     items_json = json.dumps(normalized, ensure_ascii=False)
     try:
-        with db.open_session(db_user) as s:
+        if session is not None:
             row = order_dao.exec_create_order(
-                s, member_id, cashier_id, coupon_id, items_json
+                session, member_id, cashier_id, coupon_id, items_json
             )
-            s.commit()
+            session.commit()
+        else:
+            with db.open_session(db_user) as s:
+                row = order_dao.exec_create_order(
+                    s, member_id, cashier_id, coupon_id, items_json
+                )
+                s.commit()
     except DaoError as exc:
         _raise_order_error(exc)
 
@@ -175,7 +181,9 @@ def place_order(
     }
 
 
-def cancel_order(order_id: int, member_id: int = None, role: str = None) -> dict:
+def cancel_order(
+    order_id: int, member_id: int = None, role: str = None, session=None
+) -> dict:
     """取消「待制作」订单（走受限数据库角色直调 ``dbo.usp_cancel_order``）。
 
     ``member_id`` 非空表示会员自助取消（校验归属）；为空表示店员代取消。
@@ -187,9 +195,13 @@ def cancel_order(order_id: int, member_id: int = None, role: str = None) -> dict
         raise PermissionDenied("当前角色无权执行取消订单操作")
 
     try:
-        with db.open_session(db_user) as s:
-            row = order_dao.exec_cancel_order(s, order_id, member_id)
-            s.commit()
+        if session is not None:
+            row = order_dao.exec_cancel_order(session, order_id, member_id)
+            session.commit()
+        else:
+            with db.open_session(db_user) as s:
+                row = order_dao.exec_cancel_order(s, order_id, member_id)
+                s.commit()
     except DaoError as exc:
         _raise_order_error(exc)
 
