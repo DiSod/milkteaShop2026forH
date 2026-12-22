@@ -1550,3 +1550,146 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .kds-cancel-btn {
   border-color: var(--md-error);
 }
+
+/* ===== 库管员工作台：三页签 + 搜索筛选栏 + 报损确认弹窗 ===== */
+.stocker-tabs {
+  border-bottom: 1px solid var(--md-outline-variant);
+  gap: .25rem;
+}
+
+.stocker-tabs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 12px 12px 0 0;
+  padding: .65rem 1.05rem;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  font-size: .9375rem;
+  background-color: transparent;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.stocker-tabs .nav-link:hover {
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface);
+}
+
+.stocker-tabs .nav-link.active {
+  color: var(--md-primary);
+  background-color: var(--md-surface);
+  border-bottom-color: var(--md-primary);
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface-variant);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.stocker-tabs .nav-link.active .tab-count {
+  background-color: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.stocker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem 1rem;
+  background-color: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 16px;
+  box-shadow: var(--md-e1);
+}
+
+.stocker-search {
+  position: relative;
+  flex: 1 1 15rem;
+  max-width: 22rem;
+}
+
+.stocker-search-icon {
+  position: absolute;
+  left: .75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--md-on-surface-variant);
+  pointer-events: none;
+}
+
+.stocker-search-input {
+  padding-left: 2.1rem;
+  height: 36px;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .3rem .75rem;
+  border: 1px solid var(--md-outline);
+  border-radius: 999px;
+  background-color: var(--md-surface);
+  color: var(--md-on-surface-variant);
+  font-size: .8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.filter-pill:hover {
+  background-color: var(--md-surface-dim);
+  color: var(--md-on-surface);
+}
+
+.filter-pill.is-active {
+  background-color: var(--md-primary-container);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary-container);
+}
+
+.filter-pill-count {
+  font-size: .75rem;
+  opacity: .85;
+}
+
+.stocker-confirm-dl dt,
+.stocker-confirm-dl dd {
+  padding-top: .3rem;
+  padding-bottom: .3rem;
+  font-size: .9rem;
+}
+
+.stocker-inventory-table > :not(caption) > * > * {
+  padding: .5rem .55rem;
+}
+
+.btn-danger {
+  background-color: var(--md-error);
+  border-color: var(--md-error);
+  color: #ffffff;
+}
+
+.btn-danger:hover,
+.btn-danger:focus {
+  background-color: #93000a;
+  border-color: #93000a;
+  color: #ffffff;
+}
