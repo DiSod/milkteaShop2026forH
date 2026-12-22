@@ -897,10 +897,10 @@
       lines.forEach(function (entry) {
         if (restored.length >= MAX_LINES || !entry || typeof entry !== "object") return;
         var pid = parseInt(entry.productId, 10);
-        var prod = productById[pid];
+        var prod = catalog[pid];
         if (!prod) return;
         var cupId = parseInt(entry.cupSpecId, 10);
-        var cupOk = prod.cups && prod.cups.some(function (c) { return c.id === cupId && !c.disabled; });
+        var cupOk = prod.cups && prod.cups.some(function (c) { return c.id === cupId && !c.soldOut; });
         if (!cupOk) return;
         var sugarId = parseInt(entry.sugarSpecId, 10);
         if (!sugarNameById[sugarId]) return;
