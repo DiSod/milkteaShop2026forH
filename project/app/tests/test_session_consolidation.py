@@ -277,7 +277,8 @@ def test_maker_board_route_uses_single_read_only_session(client, instrumented_db
     assert instrumented_db["sessions"][0] == {"db_user": "usr_test_maker", "read_only": True}
     assert instrumented_db["connects"] == 1
     assert instrumented_db["rollbacks"] == 0
-    assert len(instrumented_db["round_trips"]) == 6
+    # PR #1 为 KDS 小票批量查明细增加了 1 次 list_queue_items 查询（仍在同一只读会话内）
+    assert len(instrumented_db["round_trips"]) == 7
 
 
 def test_cashier_index_route_uses_single_read_only_session(client, instrumented_db):

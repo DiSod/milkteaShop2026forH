@@ -73,7 +73,7 @@ def test_board_empty_queue_runs_single_query(monkeypatch):
     seen_users = []
 
     @contextlib.contextmanager
-    def _fake_open_session(db_user=None):
+    def _fake_open_session(db_user=None, read_only=False):
         seen_users.append(db_user)
         yield fake_session
 
@@ -107,7 +107,7 @@ def test_board_executes_bounded_two_queries_and_groups_items_fifo(monkeypatch):
     seen_users = []
 
     @contextlib.contextmanager
-    def _fake_open_session(db_user=None):
+    def _fake_open_session(db_user=None, read_only=False):
         seen_users.append(db_user)
         yield fake_session
 
@@ -246,8 +246,11 @@ def test_maker_route_renders_kds_ticket_cards(monkeypatch):
         "total_rows": 2,
     }
 
-    monkeypatch.setattr(maker, "board", lambda role, limit=20: sample_tickets)
-    monkeypatch.setattr(catalog, "makeable_cards", lambda role: sample_cards)
+    monkeypatch.setattr(
+        maker,
+        "board_page",
+        lambda role, limit=20: {"queue": sample_tickets, "cards": sample_cards},
+    )
 
     app = create_app(Config)
     app.config.update(TESTING=True)
@@ -297,16 +300,18 @@ def test_maker_route_renders_kds_ticket_cards(monkeypatch):
 
 
 def test_maker_route_empty_queue(monkeypatch):
-    monkeypatch.setattr(maker, "board", lambda role, limit=20: [])
     monkeypatch.setattr(
-        catalog,
-        "makeable_cards",
-        lambda role: {
-            "cup_names": ["中杯", "大杯"],
-            "attention": [],
-            "others": [],
-            "total_products": 0,
-            "total_rows": 0,
+        maker,
+        "board_page",
+        lambda role, limit=20: {
+            "queue": [],
+            "cards": {
+                "cup_names": ["中杯", "大杯"],
+                "attention": [],
+                "others": [],
+                "total_products": 0,
+                "total_rows": 0,
+            },
         },
     )
 

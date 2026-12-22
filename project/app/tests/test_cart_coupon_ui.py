@@ -114,6 +114,15 @@ def client(monkeypatch):
         "menu_data",
         lambda role="CASHIER": {"cards": _sample_cards(), "options": _sample_options()},
     )
+    monkeypatch.setattr(
+        catalog,
+        "member_menu_page",
+        lambda member_id, role="MEMBER": {
+            "cards": _sample_cards(),
+            "options": _sample_options(),
+            "my_coupons": _sample_coupons(),
+        },
+    )
 
     app = create_app(Config)
     app.config.update(TESTING=True)

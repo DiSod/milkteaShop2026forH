@@ -58,9 +58,20 @@ def _set_staff_session(client, role: str):
 
 
 def _mock_empty_menu(monkeypatch):
-    monkeypatch.setattr(catalog, "menu_cards", lambda _role: {"groups": [], "sold_out": []})
-    monkeypatch.setattr(catalog, "options", lambda _role: {"specs": {"SUGAR": [], "ICE": []}, "toppings": []})
+    empty_cards = {"groups": [], "sold_out": []}
+    empty_opts = {"specs": {"SUGAR": [], "ICE": []}, "toppings": []}
+    monkeypatch.setattr(catalog, "menu_cards", lambda _role: empty_cards)
+    monkeypatch.setattr(catalog, "options", lambda _role: empty_opts)
     monkeypatch.setattr(coupons, "available", lambda _mid: [])
+    monkeypatch.setattr(
+        catalog,
+        "member_menu_page",
+        lambda _mid, role="MEMBER": {
+            "cards": empty_cards,
+            "options": empty_opts,
+            "my_coupons": [],
+        },
+    )
 
 
 # ------------------------------------------------------------ 1. 表单 POST 行内恢复
@@ -206,12 +217,14 @@ def test_staff_post_errors_flash_and_redirect_to_workbench(
 
     monkeypatch.setattr(module, attr, _fail)
     resp = client.post(path, data={})
-    assert resp.status_code == 303
-    assert resp.headers["Location"].endswith(expected_target)
+    # 库管路由（PR #11）自身用 302 携带 tab 参数回跳；其余走 app.py 303 兜底
+    assert resp.status_code in ((302, 303) if role == "STOCKER" else (303,))
+    assert expected_target in resp.headers["Location"]
 
     with client.session_transaction() as sess:
         flashes = sess.get("_flashes") or []
-        assert ("error", exc.message) in flashes
+        expected_cat = "danger" if role == "STOCKER" else "error"
+        assert (expected_cat, exc.message) in flashes
 
 
 # ------------------------------------------------------------ 2. 同源 Referer 校验

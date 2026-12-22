@@ -28,6 +28,10 @@ class _MultiDict:
     def getlist(self, key):
         return list(self._data.get(key, []))
 
+    def get(self, key, default=None):
+        values = self._data.get(key)
+        return values[0] if values else default
+
 
 def _load_parse_items():
     """从 routes_member.py 直接提取纯函数 `_parse_items`（不触发数据库/Flask 依赖）。"""
