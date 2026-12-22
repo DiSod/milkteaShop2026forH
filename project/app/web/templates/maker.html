@@ -7,42 +7,71 @@
   本页所有查询都以该岗位对应的数据库账户执行，越权会直接得到 229。
 </p>
 
-<h6 class="mt-4">待处理订单</h6>
+<h6 class="mt-4">
+  待处理订单
+  {% if queue %}<span class="section-count">（{{ queue|length }} 单）</span>{% endif %}
+</h6>
 {% if not queue %}
   <div class="alert alert-info">当前没有待处理订单。</div>
 {% else %}
-  <div class="table-responsive">
-    <table class="table align-middle">
-      <thead class="table-light">
-        <tr><th>单号</th><th>取餐号</th><th>状态</th><th class="text-end">实付</th><th>下单时间</th><th></th></tr>
-      </thead>
-      <tbody>
-      {% for o in queue %}
-        <tr>
-          <td><code>{{ o[1] }}</code></td>
-          <td>{{ o[2] }}</td>
-          <td><span class="badge bg-primary">{{ states.get(o[3], o[3]) }}</span></td>
-          <td class="text-end">{{ '%.2f'|format(o[5]) }}</td>
-          <td class="text-muted small">{{ o[4]|dtminute }}</td>
-          <td class="text-end">
-            <div class="d-flex gap-1 justify-content-end">
-              <form method="post" action="{{ url_for('maker.advance', order_id=o[0]) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-primary" type="submit">推到下一状态</button>
-              </form>
-              {% if o[3] == 'PENDING' %}
-                <form method="post" action="{{ url_for('maker.cancel_order', order_id=o[0]) }}"
-                      onsubmit="return confirm('取消后原料会退回、积分会扣回，确定取消这张单吗？');">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="btn btn-sm btn-outline-danger" type="submit">取消</button>
-                </form>
-              {% endif %}
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 kds-grid">
+    {% for o in queue %}
+      <div class="col">
+        <article class="kds-ticket h-100" data-order-id="{{ o.order_id }}" data-status="{{ o.order_status }}">
+          <div class="kds-ticket-body">
+            <div class="kds-ticket-header">
+              <div class="kds-ticket-id">
+                <span class="kds-pickup">#{{ o.pickup_no }}</span>
+                <span class="kds-order-no">{{ o.order_no }}</span>
+              </div>
+              <div class="kds-ticket-meta">
+                <span class="kds-status kds-status--{{ o.order_status|lower }}">{{ o.status_label }}</span>
+                <span class="kds-time">{{ o.order_time|dtminute }}</span>
+              </div>
             </div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+
+            {% if o['items'] %}
+              <ul class="kds-items">
+                {% for item in o['items'] %}
+                  <li class="kds-item">
+                    <div class="kds-item-title">
+                      <span>{{ item.product_name }}</span>
+                      <span class="kds-item-qty">×{{ item.qty }}</span>
+                    </div>
+                    {% if item.specs %}
+                      <div class="kds-item-specs">{{ item.specs|join(' · ') }}</div>
+                    {% endif %}
+                    {% if item.toppings %}
+                      <div class="kds-item-toppings">
+                        + {% for t in item.toppings %}{{ t.name }} ×{{ t.qty }}{% if not loop.last %}、{% endif %}{% endfor %}
+                      </div>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <div class="kds-items-empty text-muted small">暂无饮品明细</div>
+            {% endif %}
+          </div>
+
+          <div class="kds-ticket-footer">
+            <form class="flex-grow-1" method="post" action="{{ url_for('maker.advance', order_id=o.order_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn w-100 {{ 'btn-outline-primary' if o.order_status == 'READY' else 'btn-primary' }}" type="submit">
+                {{ o.action_label }}
+              </button>
+            </form>
+            {% if o.can_cancel %}
+              <form method="post" action="{{ url_for('maker.cancel_order', order_id=o.order_id) }}"
+                    onsubmit="return confirm('取消后原料会退回、积分会扣回，确定取消这张单吗？');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-outline-danger kds-cancel-btn" type="submit">取消</button>
+              </form>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+    {% endfor %}
   </div>
 {% endif %}
 
