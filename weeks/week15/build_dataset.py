@@ -3,8 +3,11 @@
 """第 15 周 · 销量数据集构造：一键重跑脚本。
 
 步骤：
-  1. 用 project/data/generate_seed.py 生成 365 天历史种子
+  1. 用 project/data/generate_seed.py --realism 生成 365 天历史种子
      （2025-10-01 ~ 2026-09-30，覆盖全部 7 类法定节日），输出 SQL + 原始 CSV；
+     真实化分布档：连续时段分布、商品长尾偏好与季节、1000 名会员渐进注册、
+     日销量波动 σ≈12% + 缓慢增长 + 周五小高峰、每月发券与积分兑换；
+     默认档（主库 7 天演示数据）不传 --realism，输出保持原样；
   2. 在独立数据库 milktea_shop_history 中装载 18 表结构 + 365 天数据
      （**不动主库 milktea_shop**，v1.0/v2.0 的 7 天基准与回归快照保持原样）；
   3. 执行 project/sql/12-dataset/feature_dataset.sql，生成 dbo.tbl_feature_dataset
@@ -102,6 +105,7 @@ def generate_seed(start: str, days: int, seed: int, raw_dir: Path) -> Path:
         sys.executable, "-X", "utf8", str(ROOT / "project/data/generate_seed.py"),
         "--days", str(days), "--start-date", start, "--seed", str(seed),
         "--output-dir", str(raw_dir), "--export-sql", "--sql-output", str(seed_sql),
+        "--realism",
     ], log_path=raw_dir / "generate-seed.log")
     if code != 0:
         raise SystemExit(f"生成种子失败，见 {raw_dir / 'generate-seed.log'}")

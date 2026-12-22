@@ -3,6 +3,7 @@
 仿真造数引擎 (generate_seed.py)
 用于生成 17 张核心表的高保真业务数据，严格保证进销存台账自洽与物理约束。
 （第 15 周起：带节假日销量倍率，可造 365 天历史覆盖全部 7 类节日）
+（第 15 周起：--realism 真实化分布档，用于 365 天历史数据集；默认档不变）
 
 进销存平衡式:
 期初库存 + 采购入库 - 销售配方耗用 - 打烊报损 = 期末库存
@@ -13,6 +14,7 @@ import os
 import sys
 import random
 import argparse
+import math
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Tuple, Optional
 
@@ -52,6 +54,49 @@ def holiday_of(d):
         if start <= iso <= end:
             return name, factor
     return None
+
+# ------------------------------------------------------------------------------
+# 真实化分布档（--realism，第 15 周 365 天历史数据集使用）
+#   默认档保持不变：主库 7 天演示数据、回归基线、历史报告数字都基于默认档。
+#   真实化档修正统计上的"假"：
+#     - 下单时段用连续三峰分布，不再有零订单真空段；
+#     - 商品按长尾偏好加权并带季节系数（夏季水果茶/冰品、冬季奶茶/纯茶）；
+#     - 会员池 1000 人、一年内渐进注册（200 人开局），期初积分为 0；
+#     - 日销量波动 σ≈12%、缓慢增长趋势、周五小高峰；
+#     - 每月 1 日发活动券，会员可积分兑换（写 REDEEM 流水），券按有效期使用/过期。
+# ------------------------------------------------------------------------------
+REALISM_MEMBER_COUNT = 1000
+REALISM_MEMBER_SHARE = 0.50
+REALISM_PRODUCT_POPULARITY = {
+    1: 3.2, 2: 2.2, 3: 2.0, 4: 3.0, 5: 1.1, 6: 1.6, 7: 1.5, 8: 1.4, 9: 1.8, 10: 2.0,
+    11: 1.2, 12: 1.0, 13: 1.0, 14: 0.9, 15: 0.8, 16: 1.2, 17: 1.3, 18: 0.9, 19: 1.4,
+    20: 1.4, 21: 1.8, 22: 2.4, 23: 1.2, 24: 1.6, 25: 1.5, 26: 1.3, 27: 0.35, 28: 1.6, 29: 1.4,
+}
+REALISM_SURNAMES = ["王", "李", "张", "刘", "陈", "杨", "赵", "黄", "周", "吴",
+                    "徐", "孙", "胡", "朱", "高", "林", "何", "郭", "马", "罗",
+                    "梁", "宋", "郑", "谢", "韩", "唐", "冯", "于", "董", "萧",
+                    "程", "曹", "袁", "邓", "许", "傅", "沈", "曾", "彭", "吕"]
+REALISM_GIVENNAMES = ["伟", "芳", "娜", "敏", "静", "丽", "强", "磊", "洋", "艳",
+                      "勇", "军", "杰", "娟", "涛", "明", "超", "秀英", "霞", "平",
+                      "刚", "桂英", "建华", "文", "萍", "俊", "洁", "鑫", "婷", "宇",
+                      "浩", "欣", "悦", "嘉", "琪", "梓涵", "晨", "阳", "帆", "琳",
+                      "雪", "慧", "子轩", "雨欣", "思远", "佳怡", "浩然", "丹", "斌", "岚"]
+REALISM_PHONE_PREFIXES = ["138", "139", "136", "137", "150", "151", "158", "159",
+                          "182", "186", "187", "177", "176", "135", "152", "188"]
+
+
+def _realism_minute_weights():
+    weights = []
+    for m in range(600, 1320):  # 10:00 ~ 21:59
+        base = 0.15
+        noon = 0.30 * math.exp(-0.5 * ((m - 750) / 35.0) ** 2)   # 12:30 午高峰
+        tea = 0.28 * math.exp(-0.5 * ((m - 930) / 40.0) ** 2)    # 15:30 下午茶
+        eve = 0.27 * math.exp(-0.5 * ((m - 1170) / 48.0) ** 2)   # 19:30 晚高峰
+        weights.append(base + noon + tea + eve)
+    return weights
+
+
+REALISM_MINUTE_WEIGHTS = _realism_minute_weights()
 
 # ==============================================================================
 # 1. 静态主数据定义 (Master Data)
@@ -589,11 +634,12 @@ for r in RECIPES:
 # ==============================================================================
 
 class ShopSimulation:
-    def __init__(self, days: int = 7, start_date_str: str = "2026-09-17", seed: int = DEFAULT_SEED, enable_variance: bool = False):
+    def __init__(self, days: int = 7, start_date_str: str = "2026-09-17", seed: int = DEFAULT_SEED, enable_variance: bool = False, realism: bool = False):
         self.days = days
         self.start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
         self.seed = seed
         self.enable_variance = enable_variance
+        self.realism = realism
 
         random.seed(self.seed)
 
@@ -659,6 +705,8 @@ class ShopSimulation:
 
         # 会员资金/积分管理
         self.member_points: Dict[int, int] = {}
+        self.active_member_ids: List[int] = []
+        self.pending_member_regs: Dict[date, List[int]] = {}
 
         # 待到货采购单队列: arrival_date -> list of po_id
         self.pending_deliveries: Dict[date, List[int]] = {}
@@ -670,50 +718,53 @@ class ShopSimulation:
 
     def init_simulation(self):
         """初始化会员池与期初结转库存流水"""
-        # 1. 初始化 80 名会员 (刘洋、周婷、吴磊领衔)
-        vip_names = ["刘洋", "周婷", "吴磊", "张强", "李思思", "王俊", "赵若曦", "钱宇", "孙茜", "周博"]
-        surnames = ["王", "李", "张", "刘", "陈", "杨", "赵", "黄", "周", "吴", "徐", "孙", "胡", "朱", "高"]
-        givennames = ["伟", "芳", "娜", "敏", "静", "丽", "强", "磊", "洋", "艳", "勇", "军", "杰", "娟", "涛", "明", "超", "秀英", "霞", "平"]
+        if self.realism:
+            self._init_members_realism()
+        else:
+            # 1. 初始化 80 名会员 (刘洋、周婷、吴磊领衔)
+            vip_names = ["刘洋", "周婷", "吴磊", "张强", "李思思", "王俊", "赵若曦", "钱宇", "孙茜", "周博"]
+            surnames = ["王", "李", "张", "刘", "陈", "杨", "赵", "黄", "周", "吴", "徐", "孙", "胡", "朱", "高"]
+            givennames = ["伟", "芳", "娜", "敏", "静", "丽", "强", "磊", "洋", "艳", "勇", "军", "杰", "娟", "涛", "明", "超", "秀英", "霞", "平"]
 
-        for i in range(1, 81):
-            name = vip_names[i-1] if i <= len(vip_names) else f"{random.choice(surnames)}{random.choice(givennames)}"
-            phone = f"138{i:08d}"
-            # 会员注册时间在营业日前 30~90 天
-            reg_date = (self.start_date - timedelta(days=random.randint(15, 90))).strftime("%Y-%m-%d")
-            init_pts = random.randint(20, 200) if i > 3 else (320 if i == 1 else (94 if i == 2 else 1240))
+            for i in range(1, 81):
+                name = vip_names[i-1] if i <= len(vip_names) else f"{random.choice(surnames)}{random.choice(givennames)}"
+                phone = f"138{i:08d}"
+                # 会员注册时间在营业日前 30~90 天
+                reg_date = (self.start_date - timedelta(days=random.randint(15, 90))).strftime("%Y-%m-%d")
+                init_pts = random.randint(20, 200) if i > 3 else (320 if i == 1 else (94 if i == 2 else 1240))
             
-            member = {
-                "member_id": self.next_member_id,
-                "member_code": f"M{i:03d}",
-                "member_phone": phone,
-                "member_name": name,
-                "register_date": reg_date,
-                "points_balance": init_pts
-            }
-            self.tbl_member.append(member)
-            self.member_points[self.next_member_id] = init_pts
-            self.next_member_id += 1
+                member = {
+                    "member_id": self.next_member_id,
+                    "member_code": f"M{i:03d}",
+                    "member_phone": phone,
+                    "member_name": name,
+                    "register_date": reg_date,
+                    "points_balance": init_pts
+                }
+                self.tbl_member.append(member)
+                self.member_points[self.next_member_id] = init_pts
+                self.next_member_id += 1
 
-        # 2. 初始预发部分优惠券 (活动赠与 或 积分兑换)
-        for i in range(1, 25):
-            mid = random.randint(1, 40)
-            valid_start = self.start_date - timedelta(days=5)
-            valid_end = valid_start + timedelta(days=30)
-            coupon = {
-                "coupon_id": self.next_coupon_id,
-                "coupon_code": f"CP{valid_start.strftime('%Y%m%d')}{i:03d}",
-                "member_id": mid,
-                "coupon_name": "5元无门槛券",
-                "source": "CAMPAIGN" if i % 2 == 0 else "POINTS_EXCHANGE",
-                "discount_amount": 5.00,
-                "min_order_amount": 0.00,
-                "valid_from": f"{valid_start} 00:00:00",
-                "valid_to": f"{valid_end} 23:59:59",
-                "status": "UNUSED",
-                "used_time": None
-            }
-            self.tbl_coupon.append(coupon)
-            self.next_coupon_id += 1
+            # 2. 初始预发部分优惠券 (活动赠与 或 积分兑换)
+            for i in range(1, 25):
+                mid = random.randint(1, 40)
+                valid_start = self.start_date - timedelta(days=5)
+                valid_end = valid_start + timedelta(days=30)
+                coupon = {
+                    "coupon_id": self.next_coupon_id,
+                    "coupon_code": f"CP{valid_start.strftime('%Y%m%d')}{i:03d}",
+                    "member_id": mid,
+                    "coupon_name": "5元无门槛券",
+                    "source": "CAMPAIGN" if i % 2 == 0 else "POINTS_EXCHANGE",
+                    "discount_amount": 5.00,
+                    "min_order_amount": 0.00,
+                    "valid_from": f"{valid_start} 00:00:00",
+                    "valid_to": f"{valid_end} 23:59:59",
+                    "status": "UNUSED",
+                    "used_time": None
+                }
+                self.tbl_coupon.append(coupon)
+                self.next_coupon_id += 1
 
         # 3. 生成 Day 1 08:00:00 的期初结转库存流水 (OPENING)
         # 符合 DOM-04 ('PURCHASE_IN') 和 DOM-05 ('OPENING')
@@ -732,6 +783,104 @@ class ShopSimulation:
                 "remark": "期初建账盘点录入"
             })
             self.next_ledger_id += 1
+
+    # ------------------------------------------------------------------
+    # 真实化分布档（--realism）辅助方法；默认档不调用，随机流不受影响
+    # ------------------------------------------------------------------
+    def _add_coupon(self, member_id: int, source: str, discount_amount: float,
+                    min_order_amount: float, start_d: date) -> Dict[str, Any]:
+        valid_start = start_d
+        valid_end = start_d + timedelta(days=30)
+        cid = self.next_coupon_id
+        self.next_coupon_id += 1
+        if min_order_amount <= 0:
+            cname = f"{int(discount_amount)}元无门槛券"
+        else:
+            cname = f"满{int(min_order_amount)}减{int(discount_amount)}券"
+        coupon = {
+            "coupon_id": cid,
+            "coupon_code": f"CP{valid_start.strftime('%Y%m%d')}{cid:05d}",
+            "member_id": member_id,
+            "coupon_name": cname,
+            "source": source,
+            "discount_amount": discount_amount,
+            "min_order_amount": min_order_amount,
+            "valid_from": f"{valid_start} 00:00:00",
+            "valid_to": f"{valid_end} 23:59:59",
+            "status": "UNUSED",
+            "used_time": None
+        }
+        self.tbl_coupon.append(coupon)
+        return coupon
+
+    def _init_members_realism(self):
+        """1000 名会员：约 200 名前已注册，其余一年内渐进注册；期初积分为 0（积分全部来自流水）。"""
+        vip_names = ["刘洋", "周婷", "吴磊", "张强", "李思思", "王俊", "赵若曦", "钱宇", "孙茜", "周博"]
+        used_phones = set()
+
+        def make_phone():
+            while True:
+                ph = random.choice(REALISM_PHONE_PREFIXES) + f"{random.randint(0, 99999999):08d}"
+                if ph not in used_phones:
+                    used_phones.add(ph)
+                    return ph
+
+        total = REALISM_MEMBER_COUNT
+        initial_before = 200
+        regs = []
+        for i in range(1, total + 1):
+            if i <= len(vip_names):
+                name = vip_names[i - 1]
+            else:
+                name = random.choice(REALISM_SURNAMES) + random.choice(REALISM_GIVENNAMES)
+            phone = make_phone()
+            if i <= initial_before:
+                reg = self.start_date - timedelta(days=random.randint(1, 180))
+            else:
+                reg = self.start_date + timedelta(days=random.randint(0, max(0, self.days - 1)))
+            member = {
+                "member_id": self.next_member_id,
+                "member_code": f"M{i:04d}",
+                "member_phone": phone,
+                "member_name": name,
+                "register_date": reg.strftime("%Y-%m-%d"),
+                "points_balance": 0
+            }
+            self.tbl_member.append(member)
+            self.member_points[self.next_member_id] = 0
+            regs.append((reg, self.next_member_id))
+            self.next_member_id += 1
+        regs.sort(key=lambda x: (x[0], x[1]))
+        for reg, mid in regs:
+            if reg < self.start_date:
+                self.active_member_ids.append(mid)
+            else:
+                self.pending_member_regs.setdefault(reg, []).append(mid)
+
+    def _realism_day_start(self, current_d: date, date_str: str):
+        """真实化档每日开头：新会员注册生效、过期券标记、每月 1 日发活动券。"""
+        for mid in self.pending_member_regs.get(current_d, []):
+            self.active_member_ids.append(mid)
+        today_start = f"{date_str} 00:00:00"
+        for c in self.tbl_coupon:
+            if c["status"] == "UNUSED" and c["valid_to"] < today_start:
+                c["status"] = "EXPIRED"
+        if current_d.day == 1 and self.active_member_ids:
+            for _ in range(15):
+                mid = random.choice(self.active_member_ids)
+                self._add_coupon(mid, "CAMPAIGN", 5.00, 0.00, current_d)
+
+    def _realism_product_weight(self, product: Dict[str, Any], d: date) -> float:
+        base = REALISM_PRODUCT_POPULARITY.get(product["product_id"], 1.0)
+        cat = product["category_id"]
+        m = d.month
+        if cat in (2, 4):
+            factor = 1.25 if m in (6, 7, 8, 9) else (0.80 if m in (12, 1, 2) else 1.0)
+        elif cat in (1, 3):
+            factor = 1.15 if m in (12, 1, 2) else (0.95 if m in (6, 7, 8) else 1.0)
+        else:
+            factor = 1.0
+        return base * factor
 
     def run(self):
         """主推进循环: 逐日推演"""
@@ -755,6 +904,8 @@ class ShopSimulation:
     def simulate_day(self, current_d: date, is_weekend: bool, is_last_day: bool):
         """单日推进: 到货验收 -> 客流点单 -> 打烊报损 -> 补货巡检"""
         date_str = current_d.strftime("%Y-%m-%d")
+        if self.realism:
+            self._realism_day_start(current_d, date_str)
 
         # ----------------------------------------------------------------------
         # ① 08:30~09:30 采购到货验收 (Arrival & Receiving)
@@ -826,8 +977,16 @@ class ShopSimulation:
         hol = holiday_of(current_d)
         if hol is not None:
             base_mean *= hol[1]
-        daily_order_count = int(random.normalvariate(base_mean, base_sd))
-        daily_order_count = max(180, min(daily_order_count, 700))
+        if self.realism:
+            # 真实化档：日级冲击（σ≈均值的 12%）、缓慢增长趋势、周五小高峰
+            progress = (current_d - self.start_date).days / max(1, self.days - 1)
+            growth = 0.90 + 0.20 * progress
+            dow_factor = 1.10 if current_d.weekday() == 4 else (0.96 if current_d.weekday() == 0 else 1.0)
+            daily_order_count = int(base_mean * growth * dow_factor * random.normalvariate(1.0, 0.12))
+            daily_order_count = max(80, min(daily_order_count, 900))
+        else:
+            daily_order_count = int(random.normalvariate(base_mean, base_sd))
+            daily_order_count = max(180, min(daily_order_count, 700))
 
         # 模拟特定日期的高峰原料沽清测试
         # 在第 7 天下午将 I031 (芒果) 设为沽清，保留至期末供第 4 周写售罄视图做真实查询证据！
@@ -930,6 +1089,14 @@ class ShopSimulation:
     def generate_daily_timestamps(self, current_d: date, count: int) -> List[datetime]:
         """按真实营业时间 (10:00~22:00) 双峰分布生成订单时间戳"""
         # 午高峰 12:00~13:30 (权重 30%), 下午茶 14:30~16:00 (权重 35%), 晚高峰 18:00~20:00 (权重 20%), 其余平缓 (15%)
+        if self.realism:
+            minutes = random.choices(range(600, 1320), weights=REALISM_MINUTE_WEIGHTS, k=count)
+            times = []
+            for m in minutes:
+                sec = random.randint(0, 59)
+                times.append(datetime(current_d.year, current_d.month, current_d.day, m // 60, m % 60, sec))
+            times.sort()
+            return times
         times = []
         for _ in range(count):
             p = random.random()
@@ -1011,9 +1178,13 @@ class ShopSimulation:
         self.next_order_id += 1
         order_no = f"{current_d.strftime('%Y%m%d')}-{pickup_no:04d}"
 
-        # 1. 会员识别 (60% 概率为会员)
-        is_member = (random.random() < 0.60)
-        member_id = random.randint(1, len(self.tbl_member)) if is_member else None
+        # 1. 会员识别（默认档 60% 概率；真实化档 50% 且只从已注册会员里选）
+        if self.realism:
+            is_member = bool(self.active_member_ids) and (random.random() < REALISM_MEMBER_SHARE)
+            member_id = random.choice(self.active_member_ids) if is_member else None
+        else:
+            is_member = (random.random() < 0.60)
+            member_id = random.randint(1, len(self.tbl_member)) if is_member else None
 
         # 2. 挑选 1~3 款明细成品
         item_count = random.choices([1, 2, 3], weights=[0.70, 0.25, 0.05])[0]
@@ -1033,7 +1204,13 @@ class ShopSimulation:
 
             # 尝试最多 6 次挑选库存充沛的商品
             for _ in range(6):
-                product = random.choice(available_products)
+                if self.realism:
+                    product = random.choices(
+                        available_products,
+                        weights=[self._realism_product_weight(p, current_d) for p in available_products]
+                    )[0]
+                else:
+                    product = random.choice(available_products)
                 pid = product["product_id"]
                 base_p = float(product["base_price"])
 
@@ -1061,10 +1238,20 @@ class ShopSimulation:
                     )[0]
                     sugar_id = SPEC_MAP[("SUGAR", sugar_code)]
 
-                    # 冰量分布
+                    # 冰量分布（真实化档按季节调整热饮比例）
+                    if self.realism:
+                        _m = current_d.month
+                        if _m in (12, 1, 2):
+                            ice_weights = [0.05, 0.10, 0.40, 0.45]
+                        elif _m in (6, 7, 8):
+                            ice_weights = [0.12, 0.33, 0.53, 0.02]
+                        else:
+                            ice_weights = [0.10, 0.35, 0.45, 0.10]
+                    else:
+                        ice_weights = [0.10, 0.35, 0.45, 0.10]
                     ice_code = random.choices(
                         ["NO_ICE", "LESS", "NORMAL", "HOT"],
-                        weights=[0.10, 0.35, 0.45, 0.10]
+                        weights=ice_weights
                     )[0]
                     ice_id = SPEC_MAP[("ICE", ice_code)]
 
@@ -1130,20 +1317,41 @@ class ShopSimulation:
 
         items_total = sum(item["subtotal"] for item in line_items)
 
-        # 3. 优惠券使用判定
+        # 3. 优惠券使用判定（真实化档：先按积分享兑换、再按有效期选券）
         coupon_id = None
         discount_amount = 0.00
+        order_ts_str = o_time.strftime("%Y-%m-%d %H:%M:%S")
+        if self.realism and member_id and self.member_points.get(member_id, 0) >= 500 and random.random() < 0.02:
+            self.member_points[member_id] -= 500
+            redeemed = self._add_coupon(member_id, "POINTS_EXCHANGE", 5.00, 0.00, current_d)
+            self.tbl_points_ledger.append({
+                "point_ledger_id": self.next_point_ledger_id,
+                "member_id": member_id,
+                "point_type": "REDEEM",
+                "point_change": -500,
+                "order_id": None,
+                "coupon_id": redeemed["coupon_id"],
+                "change_time": order_ts_str
+            })
+            self.next_point_ledger_id += 1
         if member_id and items_total >= 10.0:
-            # 查找该会员是否有未使用的有效券
-            unused_coupon = next(
-                (c for c in self.tbl_coupon if c["member_id"] == member_id and c["status"] == "UNUSED"),
-                None
-            )
+            if self.realism:
+                unused_coupon = next(
+                    (c for c in self.tbl_coupon
+                     if c["member_id"] == member_id and c["status"] == "UNUSED"
+                     and c["valid_from"] <= order_ts_str <= c["valid_to"]),
+                    None
+                )
+            else:
+                unused_coupon = next(
+                    (c for c in self.tbl_coupon if c["member_id"] == member_id and c["status"] == "UNUSED"),
+                    None
+                )
             if unused_coupon:
                 coupon_id = unused_coupon["coupon_id"]
                 discount_amount = min(items_total, float(unused_coupon["discount_amount"]))
                 unused_coupon["status"] = "USED"
-                unused_coupon["used_time"] = o_time.strftime("%Y-%m-%d %H:%M:%S")
+                unused_coupon["used_time"] = order_ts_str
 
         amount_due = max(0.00, items_total - discount_amount)
         amount_paid = amount_due
@@ -1514,6 +1722,8 @@ def main():
     parser.add_argument("--export-sql", action="store_true", help="是否导出 SQL Server 种子脚本")
     parser.add_argument("--sql-output", type=str, default="project/sql/04-seed/seed_data.sql", help="SQL 脚本输出路径")
     parser.add_argument("--enable-stocktake-variance", action="store_true", help="是否注入第 8 周实物盘点未知损耗")
+    parser.add_argument("--realism", action="store_true",
+                        help="真实化分布档（第 15 周 365 天历史数据集使用）：连续时段/商品长尾与季节/会员扩容/日级波动/全年发券与积分兑换")
 
     args = parser.parse_args()
 
@@ -1522,12 +1732,15 @@ def main():
     print(f"[CONFIG] 随机种子: {args.seed} (100% 确定性复现)")
     if args.enable_stocktake_variance:
         print("[WARN] 第 8 周实物未知损耗注入: 已启用 (--enable-stocktake-variance)")
+    if args.realism:
+        print("[CONFIG] 真实化分布档: 已启用 (--realism)")
 
     sim = ShopSimulation(
         days=args.days,
         start_date_str=args.start_date,
         seed=args.seed,
-        enable_variance=args.enable_stocktake_variance
+        enable_variance=args.enable_stocktake_variance,
+        realism=args.realism
     )
 
     sim.run()
