@@ -26,13 +26,25 @@ def menu():
 
 
 def _parse_items(form) -> list:
-    """把表单解析成下单参数。价格一律由服务端重算，这里只取「选了哪些」。"""
+    """把表单解析成下单参数。价格一律由服务端重算，这里只取「选了哪些」。
+
+    支持两种控件命名：
+    - 索引命名（单选药丸）：``cup_spec_id_<idx>`` / ``sugar_spec_id_<idx>`` / ``ice_spec_id_<idx>``
+    - 平行列表（兼容旧提交）：``cup_spec_id`` / ``sugar_spec_id`` / ``ice_spec_id``
+    """
     items = []
     product_ids = form.getlist("product_id")
     cup_ids = form.getlist("cup_spec_id")
     sugar_ids = form.getlist("sugar_spec_id")
     ice_ids = form.getlist("ice_spec_id")
     qtys = form.getlist("qty")
+
+    def _spec_id(field: str, fallback: list, idx: int) -> int:
+        indexed = form.get("%s_%d" % (field, idx))
+        if indexed is not None and str(indexed).strip() != "":
+            return int(indexed)
+        return int(fallback[idx])
+
     for idx, product_id in enumerate(product_ids):
         qty_raw = qtys[idx] if idx < len(qtys) else "0"
         if not qty_raw.strip().isdigit() or int(qty_raw) == 0:
@@ -43,9 +55,9 @@ def _parse_items(form) -> list:
         items.append(
             {
                 "product_id": int(product_id),
-                "cup_spec_id": int(cup_ids[idx]),
-                "sugar_spec_id": int(sugar_ids[idx]),
-                "ice_spec_id": int(ice_ids[idx]),
+                "cup_spec_id": _spec_id("cup_spec_id", cup_ids, idx),
+                "sugar_spec_id": _spec_id("sugar_spec_id", sugar_ids, idx),
+                "ice_spec_id": _spec_id("ice_spec_id", ice_ids, idx),
                 "qty": int(qty_raw),
                 "toppings": toppings,
             }
