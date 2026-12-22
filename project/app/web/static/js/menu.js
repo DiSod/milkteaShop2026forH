@@ -12,6 +12,88 @@
 (function () {
   "use strict";
 
+  var searchInput = document.querySelector("[data-menu-search]");
+  var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-menu-tab]"));
+  var groups = Array.prototype.slice.call(document.querySelectorAll("[data-menu-group]"));
+  var searchEmpty = document.querySelector("[data-menu-empty]");
+
+  function setActiveTab(groupId) {
+    tabs.forEach(function (tab) {
+      tab.classList.toggle("is-active", tab.getAttribute("data-menu-tab") === groupId);
+    });
+  }
+
+  function applySearch() {
+    var q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    var visibleTotal = 0;
+    var firstVisibleGroup = null;
+
+    groups.forEach(function (group) {
+      var items = Array.prototype.slice.call(group.querySelectorAll("[data-menu-item]"));
+      var groupVisible = 0;
+      items.forEach(function (item) {
+        var text = (item.getAttribute("data-search-text") || item.textContent || "").toLowerCase();
+        var match = !q || text.indexOf(q) !== -1;
+        item.hidden = !match;
+        if (match) groupVisible += 1;
+      });
+      group.hidden = groupVisible === 0;
+      visibleTotal += groupVisible;
+      if (groupVisible > 0 && !firstVisibleGroup) {
+        firstVisibleGroup = group.getAttribute("data-menu-group");
+      }
+    });
+
+    if (searchEmpty) {
+      searchEmpty.hidden = visibleTotal > 0 || !q;
+    }
+    if (firstVisibleGroup) {
+      var activeTab = document.querySelector("[data-menu-tab].is-active");
+      var activeId = activeTab ? activeTab.getAttribute("data-menu-tab") : "";
+      var activeGroup = activeId ? document.querySelector('[data-menu-group="' + activeId + '"]') : null;
+      if (!activeGroup || activeGroup.hidden) {
+        setActiveTab(firstVisibleGroup);
+      }
+    }
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", applySearch);
+    searchInput.addEventListener("search", applySearch);
+    searchInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") e.preventDefault();
+    });
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var targetId = tab.getAttribute("data-menu-tab");
+      if (searchInput && searchInput.value.trim()) {
+        var targetGroup = document.querySelector('[data-menu-group="' + targetId + '"]');
+        if (targetGroup && targetGroup.hidden) {
+          searchInput.value = "";
+          applySearch();
+        }
+      }
+      setActiveTab(targetId);
+    });
+  });
+
+  if (groups.length && tabs.length && "IntersectionObserver" in window) {
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && !entry.target.hidden) {
+            setActiveTab(entry.target.getAttribute("data-menu-group"));
+          }
+        });
+      },
+      { rootMargin: "-96px 0px -65% 0px", threshold: 0 }
+    );
+    groups.forEach(function (g) { observer.observe(g); });
+  }
+
+
   var MAX_LINES = 20;
   var MAX_QTY_PER_LINE = 20;
 
