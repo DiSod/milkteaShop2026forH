@@ -353,17 +353,22 @@ def test_cashier_place_validates_before_opening_session(client, instrumented_db)
             "ice_spec_id": "4",
             "qty": "1",
         },
+        follow_redirects=False,
     )
-    assert bad_phone.status_code == 400
-    assert "手机号必须是 11 位数字" in bad_phone.get_data(as_text=True)
+    assert bad_phone.status_code == 303
+    with client.session_transaction() as sess:
+        assert ("error", "手机号必须是 11 位数字") in (sess.get("_flashes") or [])
 
     empty_cart = client.post(
         "/cashier/order",
         data={"member_phone": "13800000001"},
+        follow_redirects=False,
     )
-    assert empty_cart.status_code == 400
-    assert "请至少选择一个商品" in empty_cart.get_data(as_text=True)
+    assert empty_cart.status_code == 303
+    with client.session_transaction() as sess:
+        assert any("请至少选择一个商品" in msg for _cat, msg in (sess.get("_flashes") or []))
 
+    # 校验阶段不打开任何数据库连接（不跟随 303 跳转至 GET /cashier）
     assert instrumented_db["connects"] == 0
     assert instrumented_db["sessions"] == []
 
