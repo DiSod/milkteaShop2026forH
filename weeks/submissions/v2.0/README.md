@@ -27,7 +27,7 @@
 | 分析查询 | 0（只有 1 处 `ROW_NUMBER`） | **窗口 6 段 + 递归 3 段**（30 + 15 条断言） |
 | 业务事务脚本 | 0（事务在 Python 里） | **2 段 T-SQL**（`order_transaction.sql` 三部分含订单完成事务 / `restock_transaction.sql` 两段） |
 | 库内断言 | 16 项回归 | **22 项回归 + 130 条可编程对象断言** |
-| 应用层测试 | 46 条 | **65 条**（含 P-2 直调过程的 3 条、不 mock 的直连库 3 条） |
+| 应用层测试 | 46 条 | **161 条**（含 P-2 直调过程的 3 条、不 mock 的直连库 3 条；Stitch 改造新增 96 条） |
 | 负控 | 无 | **变异测试 11 条**（注入 11 / 捕获 11 / 盲区 0）+ 断言审计 421 点 + 干净克隆复现 |
 
 ## 三、这一版立了什么不变量
@@ -59,7 +59,7 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-trans
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\order_transaction.sql
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\restock_transaction.sql
 
-# 4) 回归（22 项）与应用层（65 条）
+# 4) 回归（22 项）与应用层（161 条）
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\tests\regression.sql
 cd project\app; python -m pytest -q
 ```
@@ -112,3 +112,14 @@ weeks/submissions/v2.0/
    有意保留（见 ISSUE-024 §2）。
 2. **品类树的真实数据仍是平的**：`parent_category_id` 全为 NULL，多级展示靠临时表构造三级树演示；
    不补数据是为了不改 18 表冻结线之外的数据语义。
+
+## 七、交付后的一次界面分支合并（2026-12-22）
+
+`feat/stitch-ui-polish` 已并入 `main`（合并提交 `5fd9554`），改动只在应用层：
+
+- MD3 样式统一；库管台改页签；收银台改多行购物车与内联券选择；KDS 票卡布局。
+- 只读页复用同一个数据库会话（`open_session(read_only=True)`，各 service 支持可选 `session`）。
+- POST 可恢复错误（校验失败、业务规则不满足）改为 **闪现提示 + 303 返回原页签**，并按同源 Referer 防开放重定向；GET 的 403 / 404 / 405 仍走独立错误页。
+- 应用层测试 65 → **161** 条，真 HTTP 冒烟 15 项全通过。
+
+进一步说明见 `report.md` §5.3。
