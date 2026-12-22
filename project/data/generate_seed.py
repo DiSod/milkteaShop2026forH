@@ -2,6 +2,7 @@
 奶茶店经营数据库 (茶颜小铺 · 单店)
 仿真造数引擎 (generate_seed.py)
 用于生成 17 张核心表的高保真业务数据，严格保证进销存台账自洽与物理约束。
+（第 15 周起：带节假日销量倍率，可造 365 天历史覆盖全部 7 类节日）
 
 进销存平衡式:
 期初库存 + 采购入库 - 销售配方耗用 - 打烊报损 = 期末库存
@@ -25,6 +26,32 @@ if sys.stdout.encoding != 'utf-8':
 
 # 固定全局随机种子，确保可复现性
 DEFAULT_SEED = 2026
+
+# ------------------------------------------------------------------------------
+# 节假日销量档（第 15 周·销量数据集构造）
+#   90 天窗口装不下全部 7 类法定节日，第四阶段取 365 天历史
+#   （2025-10-01 ~ 2026-09-30）覆盖：国庆(2025) → 元旦 → 春节 → 清明 → 五一 → 端午 → 中秋。
+#   默认 7 天（2026-09-17 ~ 2026-09-23）不落在任何节日区间内，输出保持不变。
+# ------------------------------------------------------------------------------
+HOLIDAY_RANGES = [
+    ("2025-10-01", "2025-10-07", "国庆", 1.40),
+    ("2026-01-01", "2026-01-03", "元旦", 1.15),
+    ("2026-02-16", "2026-02-22", "春节", 1.30),
+    ("2026-04-04", "2026-04-06", "清明", 1.20),
+    ("2026-05-01", "2026-05-05", "五一", 1.30),
+    ("2026-06-19", "2026-06-21", "端午", 1.20),
+    ("2026-09-25", "2026-09-27", "中秋", 1.25),
+    ("2026-10-01", "2026-10-07", "国庆", 1.40),
+]
+
+
+def holiday_of(d):
+    """返回 (节日名, 销量倍率)；不是节假日返回 None。"""
+    iso = d.isoformat()
+    for start, end, name, factor in HOLIDAY_RANGES:
+        if start <= iso <= end:
+            return name, factor
+    return None
 
 # ==============================================================================
 # 1. 静态主数据定义 (Master Data)
@@ -793,9 +820,14 @@ class ShopSimulation:
         # ----------------------------------------------------------------------
         # ② 10:00~22:00 营业客流与点单消费 (Poisson & Peak Hours)
         # ----------------------------------------------------------------------
-        # 平日 200~280 单 (均值 240)，周末 320~380 单 (均值 350)
-        daily_order_count = int(random.normalvariate(350, 15) if is_weekend else random.normalvariate(240, 12))
-        daily_order_count = max(180, min(daily_order_count, 420))
+        # 平日 200~280 单 (均值 240)，周末 320~380 单 (均值 350)；节假日再乘倍率
+        base_mean = 350.0 if is_weekend else 240.0
+        base_sd = 15.0 if is_weekend else 12.0
+        hol = holiday_of(current_d)
+        if hol is not None:
+            base_mean *= hol[1]
+        daily_order_count = int(random.normalvariate(base_mean, base_sd))
+        daily_order_count = max(180, min(daily_order_count, 700))
 
         # 模拟特定日期的高峰原料沽清测试
         # 在第 7 天下午将 I031 (芒果) 设为沽清，保留至期末供第 4 周写售罄视图做真实查询证据！
@@ -920,8 +952,31 @@ class ShopSimulation:
         times.sort()
         return times
 
-    def can_fulfill_item(self, pid: int, cup_id: int, sugar_id: Optional[int], toppings: List[Tuple[Any, int, float]], qty: int = 1) -> bool:
-        """检查单项饮品所需原料是否充沛，若原料不足则自动触发该原料沽清并拒绝本单品"""
+    def item_ingredient_usage(self, pid: int, cup_id: int, sugar_id: Optional[int], toppings: List[Tuple[Any, int, float]], qty: int = 1) -> Dict[int, float]:
+        """返回一张饮品明细消耗的原料 {ingredient_id: qty}（配方 + 糖度 + 小料）"""
+        usage: Dict[int, float] = {}
+        for r in RECIPE_BASE_INDEX.get((pid, cup_id), []):
+            ing_id = r["ingredient_id"]
+            usage[ing_id] = usage.get(ing_id, 0.0) + float(r["qty"]) * qty
+        if sugar_id is not None:
+            sugar_r = RECIPE_SUGAR_INDEX.get((pid, cup_id, sugar_id))
+            if sugar_r:
+                ing_id = sugar_r["ingredient_id"]
+                usage[ing_id] = usage.get(ing_id, 0.0) + float(sugar_r["qty"]) * qty
+        for top, top_qty, _ in toppings:
+            ing_id = top["ingredient_id"]
+            usage[ing_id] = usage.get(ing_id, 0.0) + float(top["qty_per_serving"]) * top_qty * qty
+        return usage
+
+    def can_fulfill_item(self, pid: int, cup_id: int, sugar_id: Optional[int], toppings: List[Tuple[Any, int, float]], qty: int = 1, reserved: Optional[Dict[int, float]] = None) -> bool:
+        """检查单项饮品所需原料是否充沛，若原料不足则自动触发该原料沽清并拒绝本单品。
+        reserved: 同一订单内前面明细已经占用的原料量（下单时逐行预检、最后统一扣减）。"""
+        reserved = reserved or {}
+        for ing_id, needed in self.item_ingredient_usage(pid, cup_id, sugar_id, toppings, qty).items():
+            if self.current_stock[ing_id] - reserved.get(ing_id, 0.0) < needed:
+                self.is_sold_out[ing_id] = 1
+                return False
+        return True
         # 1. 检查基础配方
         for r in RECIPE_BASE_INDEX.get((pid, cup_id), []):
             ing_id = r["ingredient_id"]
@@ -971,6 +1026,7 @@ class ShopSimulation:
                 if p["product_status"] == "ON_SALE" and not (self.is_sold_out[31] and p["product_id"] in (22, 24))
             ]
 
+        planned_usage: Dict[int, float] = {}
         for line_no in range(1, item_count + 1):
             chosen_item = None
             available_products = get_available_products()
@@ -1025,8 +1081,8 @@ class ShopSimulation:
                     toppings_chosen.append((top, top_qty, top_extra))
                     topping_subtotal += top_extra * top_qty
 
-                # 原料充足性预检
-                if self.can_fulfill_item(pid, cup_id, sugar_id, toppings_chosen, qty):
+                # 原料充足性预检（扣除本单前面明细已占用的量）
+                if self.can_fulfill_item(pid, cup_id, sugar_id, toppings_chosen, qty, planned_usage):
                     subtotal = unit_price * qty + topping_subtotal
                     chosen_item = {
                         "line_no": line_no,
@@ -1039,27 +1095,37 @@ class ShopSimulation:
                         "subtotal": subtotal,
                         "toppings": toppings_chosen
                     }
+                    # 记账本单占用
+                    for ing_id, used in self.item_ingredient_usage(pid, cup_id, sugar_id, toppings_chosen, qty).items():
+                        planned_usage[ing_id] = planned_usage.get(ing_id, 0.0) + used
                     break
 
             # 若多次未挑中，回退至纯茶 P012 (四季春茶) 或纯水 P027
             if not chosen_item:
-                fallback_pid = 12 if self.current_stock[3] > 10 else 27
-                fallback_base = 4.00 if fallback_pid == 12 else 2.00
                 cid = SPEC_MAP[("CUP", "M")]
-                sid = SPEC_MAP[("SUGAR", "NONE")] if fallback_pid == 12 else None
-                iid = SPEC_MAP[("ICE", "NORMAL")] if fallback_pid == 12 else None
-                chosen_item = {
-                    "line_no": line_no,
-                    "product_id": fallback_pid,
-                    "qty": 1,
-                    "unit_price": fallback_base,
-                    "cup_spec_id": cid,
-                    "sugar_spec_id": sid,
-                    "ice_spec_id": iid,
-                    "subtotal": fallback_base,
-                    "toppings": []
-                }
+                fb_order = (12, 27) if self.current_stock[3] > 10 else (27, 12)
+                for fallback_pid, fallback_base in ((fb_order[0], 4.00 if fb_order[0] == 12 else 2.00), (fb_order[1], 4.00 if fb_order[1] == 12 else 2.00)):
+                    sid = SPEC_MAP[("SUGAR", "NONE")] if fallback_pid == 12 else None
+                    iid = SPEC_MAP[("ICE", "NORMAL")] if fallback_pid == 12 else None
+                    if not self.can_fulfill_item(fallback_pid, cid, sid, [], 1, planned_usage):
+                        continue
+                    chosen_item = {
+                        "line_no": line_no,
+                        "product_id": fallback_pid,
+                        "qty": 1,
+                        "unit_price": fallback_base,
+                        "cup_spec_id": cid,
+                        "sugar_spec_id": sid,
+                        "ice_spec_id": iid,
+                        "subtotal": fallback_base,
+                        "toppings": []
+                    }
+                    for ing_id, used in self.item_ingredient_usage(fallback_pid, cid, sid, [], 1).items():
+                        planned_usage[ing_id] = planned_usage.get(ing_id, 0.0) + used
+                    break
 
+            if chosen_item is None:
+                break  # 连纯茶/纯水都凑不出原料：本单少一行明细
             line_items.append(chosen_item)
 
         items_total = sum(item["subtotal"] for item in line_items)

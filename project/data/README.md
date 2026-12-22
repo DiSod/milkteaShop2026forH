@@ -116,3 +116,11 @@ $$
   3. 数据库补建 `tbl_stocktake`（盘点单头）与 `tbl_stocktake_detail`（盘点明细）；
   4. 数据库流水表扩展 `STOCKTAKE` 盘盈盘亏类型，执行平账迁移。
 - **价值**：第 8 周无须凭空捏造假数据，本脚本可一键为重构实验提供完整的进销存冲突与平账数据源！
+
+---
+
+## ⑥ 节假日倍率与长周期数据（第 15 周）
+
+- `generate_seed.py` 内置 7 类法定节日的销量倍率（1.15 ~ 1.40），见 `HOLIDAY_RANGES`；非节假日倍率为 1。
+- 同一订单多条明细会累计「已预留原料」，避免叠加占用导致负库存误报（`item_ingredient_usage` + `can_fulfill_item(..., reserved)`）。
+- 365 天历史数据放在独立库 `milktea_shop_history`，构建与质检见 [`weeks/week15/`](../../weeks/week15/README.md)。
