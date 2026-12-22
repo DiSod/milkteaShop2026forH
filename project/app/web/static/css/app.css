@@ -846,10 +846,34 @@ body.has-cart-bar {
 
 .cart-sheet .offcanvas-footer {
   display: flex;
-  gap: .5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
   justify-content: flex-end;
   padding: .9rem 1.5rem calc(.9rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--md-outline-variant);
+}
+
+.cart-sheet-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  margin-right: .25rem;
+}
+
+.cart-feedback,
+.config-feedback {
+  padding: .5rem .85rem;
+  margin-bottom: .75rem;
+  font-size: .8125rem;
+}
+
+.cart-line-qty {
+  min-width: 1.5rem;
+  text-align: center;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--md-on-surface);
 }
 
 .cart-empty {

@@ -2,6 +2,8 @@
    必须放在 <form> 内 —— 栏上的「提交订单」是 type="submit"，提交的就是当前表单。
    无 JS 时整条栏保持 hidden，页面底部那个 `data-page-submit` 按钮照常可用。 #}
 
+<div data-cart-hidden-inputs hidden></div>
+
 <div class="cart-bar" data-cart-bar hidden>
   <button type="button" class="cart-bar-summary" data-bs-toggle="offcanvas"
           data-bs-target="#cartSheet" aria-controls="cartSheet" aria-label="查看购物车">
@@ -22,11 +24,16 @@
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="关闭"></button>
   </div>
   <div class="offcanvas-body">
+    <div class="alert alert-warning cart-feedback" data-cart-feedback hidden role="status" aria-live="polite"></div>
     <div class="cart-empty" data-cart-empty>还没有选择饮品。点一下菜单里的卡片开始。</div>
     <div class="cart-list" data-cart-list></div>
   </div>
   <div class="offcanvas-footer">
     <button type="button" class="btn btn-outline-secondary me-auto" data-cart-clear>清空</button>
+    <div class="cart-sheet-summary" aria-live="polite">
+      <span class="cart-bar-count" data-cart-sheet-count>0 杯</span>
+      <span class="cart-bar-total" data-cart-sheet-total>¥0.00</span>
+    </div>
     <button type="button" class="btn btn-outline-primary" data-bs-dismiss="offcanvas">继续点单</button>
     <button type="submit" class="btn btn-primary" data-cart-submit>
       <i class="bi bi-bag-check me-1"></i>提交订单

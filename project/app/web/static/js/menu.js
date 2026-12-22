@@ -1,168 +1,420 @@
-/* 点单页交互（可选增强：禁用 JS 时表单照常可提交）
+/* 点单页交互（渐进增强：禁用 JS 时静态表单照常可提交）
  *
- * 三块能力：
- *   1. 二级菜单对话框：选杯型/数量/加料时实时算「小计」；点「加入订单」把数量
- *      置为 1（若还是 0）并关闭；关闭后卡片上显示「已选 N 杯」
- *   2. 底部悬浮栏：常驻显示「N 杯 · 合计 ¥X」，数量为 0 时禁用提交
- *   3. 购物车面板（底部弹出）：列出已选饮品，可 −/+ 改数量、可点「改」回到
- *      该饮品的对话框、可清空
- *
- * 全部状态都存在对话框里的原生表单控件上（qty select），脚本不另存一份，
- * 因此提交给服务端的始终是那套平行列表，_parse_items 一行不用改。
+ * 架构：
+ *   1. 客户端内存购物车（cart 数组）：每行独立保存 productId / cupSpecId /
+ *      sugarSpecId / iceSpecId / qty / toppingIds，支持同款饮品多种定制规格。
+ *   2. 共享规格配置对话框（#drinkConfigurator）：新增默认 1 杯、实时显示单价与小计、
+ *      支持 1–20 杯；编辑时回填对应购物车行，互不干扰。
+ *   3. 表单同步：禁用静态兜底对话框里的控件，并在表单内写入与 _parse_items 完全一致的
+ *      平行列表隐藏域（product_id / cup_spec_id / sugar_spec_id / ice_spec_id /
+ *      qty / topping_id_N），保证删除或修改行后加料下标始终对齐。
  */
 (function () {
   "use strict";
 
-  var modals = Array.prototype.slice.call(document.querySelectorAll("[data-drink-modal]"));
+  var MAX_LINES = 20;
+  var MAX_QTY_PER_LINE = 20;
+
+  var fallbackModals = Array.prototype.slice.call(document.querySelectorAll("[data-drink-modal]"));
+  var configModal = document.querySelector("[data-drink-configurator]");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".drink-card[data-product-id]"));
   var bar = document.querySelector("[data-cart-bar]");
   var countEl = document.querySelector("[data-cart-count]");
   var totalEl = document.querySelector("[data-cart-total]");
+  var sheetCountEl = document.querySelector("[data-cart-sheet-count]");
+  var sheetTotalEl = document.querySelector("[data-cart-sheet-total]");
   var submitBtns = Array.prototype.slice.call(document.querySelectorAll("[data-cart-submit]"));
   var listEl = document.querySelector("[data-cart-list]");
   var emptyEl = document.querySelector("[data-cart-empty]");
   var clearBtn = document.querySelector("[data-cart-clear]");
+  var cartFeedbackEl = document.querySelector("[data-cart-feedback]");
+  var hiddenContainer = document.querySelector("[data-cart-hidden-inputs]");
 
-  if (!modals.length) return;
+  if (!fallbackModals.length || !configModal) return;
+
+  var orderForm = (hiddenContainer && hiddenContainer.closest("form")) ||
+    (bar && bar.closest("form")) ||
+    document.querySelector("form");
+
+  var configTitle = configModal.querySelector("[data-config-title]");
+  var configSub = configModal.querySelector("[data-config-sub]");
+  var configFeedback = configModal.querySelector("[data-config-feedback]");
+  var configCup = configModal.querySelector("[data-config-cup]");
+  var configSugar = configModal.querySelector("[data-config-sugar]");
+  var configIce = configModal.querySelector("[data-config-ice]");
+  var configQty = configModal.querySelector("[data-config-qty]");
+  var configSubtotal = configModal.querySelector("[data-config-subtotal]");
+  var configSaveBtn = configModal.querySelector("[data-config-save]");
+  var configToppings = Array.prototype.slice.call(configModal.querySelectorAll("[data-config-topping]"));
+
+  var catalog = Object.create(null);
+  var sugarNameById = Object.create(null);
+  var iceNameById = Object.create(null);
+  var toppingById = Object.create(null);
+
+  if (configSugar) {
+    Array.prototype.slice.call(configSugar.options).forEach(function (opt) {
+      sugarNameById[parseInt(opt.value, 10)] = opt.textContent.trim();
+    });
+  }
+  if (configIce) {
+    Array.prototype.slice.call(configIce.options).forEach(function (opt) {
+      iceNameById[parseInt(opt.value, 10)] = opt.textContent.trim();
+    });
+  }
+  configToppings.forEach(function (box) {
+    var tid = parseInt(box.value, 10);
+    toppingById[tid] = {
+      id: tid,
+      name: (box.dataset.toppingName || "").trim(),
+      price: parseFloat(box.dataset.price || "0")
+    };
+  });
+
+  fallbackModals.forEach(function (modal) {
+    var pidInput = modal.querySelector('input[name="product_id"]');
+    if (!pidInput) return;
+    var productId = parseInt(pidInput.value, 10);
+    var titleEl = modal.querySelector(".modal-title");
+    var subEl = modal.querySelector(".modal-sub");
+    var cupSel = modal.querySelector("[data-cup]");
+    var cups = [];
+    var cupById = Object.create(null);
+
+    if (cupSel) {
+      Array.prototype.slice.call(cupSel.options).forEach(function (opt) {
+        var cid = parseInt(opt.value, 10);
+        var cup = {
+          id: cid,
+          name: (opt.dataset.cupName || opt.textContent.split("·")[0]).trim(),
+          label: opt.textContent.trim(),
+          price: parseFloat(opt.dataset.price || "0"),
+          soldOut: Boolean(opt.disabled)
+        };
+        cups.push(cup);
+        cupById[cid] = cup;
+      });
+    }
+
+    catalog[productId] = {
+      id: productId,
+      name: titleEl ? titleEl.textContent.trim() : "",
+      sub: subEl ? subEl.textContent.trim() : "",
+      cups: cups,
+      cupById: cupById
+    };
+  });
+
+  var cart = [];
+  var nextLineId = 0;
+  var activeProductId = null;
+  var editingLineId = null;
+  var cartNotice = "";
 
   function money(n) {
     return "¥" + n.toFixed(2);
   }
 
-  function qty(modal) {
-    var sel = modal.querySelector("[data-qty]");
-    return sel ? parseInt(sel.value, 10) || 0 : 0;
+  function sortIds(ids) {
+    return ids.slice().sort(function (a, b) { return a - b; });
   }
 
-  function setQty(modal, n) {
-    var sel = modal.querySelector("[data-qty]");
-    if (!sel) return;
-    var max = sel.options.length - 1;
-    n = Math.max(0, Math.min(max, n));
-    sel.value = String(n);
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  function variantKey(productId, cupSpecId, sugarSpecId, iceSpecId, toppingIds) {
+    return [
+      productId,
+      cupSpecId,
+      sugarSpecId,
+      iceSpecId,
+      sortIds(toppingIds).join(",")
+    ].join("|");
   }
 
-  function chosenCup(modal) {
-    var sel = modal.querySelector("[data-cup]");
-    if (!sel) return null;
-    return sel.options[sel.selectedIndex] || null;
+  function lineKey(line) {
+    return variantKey(
+      line.productId,
+      line.cupSpecId,
+      line.sugarSpecId,
+      line.iceSpecId,
+      line.toppingIds
+    );
   }
 
-  function cupPrice(modal) {
-    var opt = chosenCup(modal);
-    return opt ? parseFloat(opt.dataset.price || "0") : 0;
-  }
-
-  function cupLabel(modal) {
-    var opt = chosenCup(modal);
-    if (!opt) return "";
-    return opt.textContent.split("·")[0].trim();
-  }
-
-  function toppingTotal(modal) {
-    var sum = 0;
-    modal.querySelectorAll("[data-topping]:checked").forEach(function (box) {
-      sum += parseFloat(box.dataset.price || "0");
+  function lineUnitPrice(line) {
+    var product = catalog[line.productId];
+    var cup = product && product.cupById[line.cupSpecId];
+    var sum = cup ? cup.price : 0;
+    line.toppingIds.forEach(function (tid) {
+      if (toppingById[tid]) sum += toppingById[tid].price;
     });
     return sum;
   }
 
-  function toppingCount(modal) {
-    return modal.querySelectorAll("[data-topping]:checked").length;
+  function disableFallbackInputs() {
+    fallbackModals.forEach(function (modal) {
+      modal.querySelectorAll("input, select, textarea").forEach(function (el) {
+        el.disabled = true;
+      });
+    });
   }
 
-  function unitPrice(modal) {
-    return cupPrice(modal) + toppingTotal(modal);
+  function appendHidden(container, name, value) {
+    var input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = String(value);
+    container.appendChild(input);
   }
 
-  function title(modal) {
-    var el = modal.querySelector(".modal-title");
-    return el ? el.textContent.trim() : "";
+  function syncHiddenInputs() {
+    disableFallbackInputs();
+    if (!hiddenContainer) return;
+    hiddenContainer.innerHTML = "";
+    cart.forEach(function (line, idx) {
+      appendHidden(hiddenContainer, "product_id", line.productId);
+      appendHidden(hiddenContainer, "cup_spec_id", line.cupSpecId);
+      appendHidden(hiddenContainer, "sugar_spec_id", line.sugarSpecId);
+      appendHidden(hiddenContainer, "ice_spec_id", line.iceSpecId);
+      appendHidden(hiddenContainer, "qty", line.qty);
+      line.toppingIds.forEach(function (tid) {
+        appendHidden(hiddenContainer, "topping_id_" + idx, tid);
+      });
+    });
   }
 
-  function refreshSubtotal(modal) {
-    var out = modal.querySelector("[data-subtotal]");
-    if (!out) return;
-    var each = unitPrice(modal);
-    var n = qty(modal);
-    out.textContent = n > 0
-      ? "小计 " + money(each * n) + "（" + money(each) + " × " + n + "）"
-      : "请选择数量";
-  }
-
-  function refreshCard(modal) {
-    var card = document.querySelector('[data-bs-target="#' + modal.id + '"]');
-    if (!card) return;
-    var picked = card.querySelector("[data-picked]");
-    if (!picked) return;
-    var n = qty(modal);
-    if (n > 0) {
-      picked.textContent = "已选 " + n + " 杯";
-      picked.hidden = false;
-      card.classList.add("is-picked");
+  function showConfigFeedback(msg) {
+    if (!configFeedback) return;
+    if (msg) {
+      configFeedback.textContent = msg;
+      configFeedback.hidden = false;
     } else {
-      picked.hidden = true;
-      card.classList.remove("is-picked");
+      configFeedback.textContent = "";
+      configFeedback.hidden = true;
     }
   }
 
-  function cartLine(modal) {
-    var n = qty(modal);
-    var extra = toppingCount(modal);
-    var label = title(modal);
+  function renderCartFeedback() {
+    if (!cartFeedbackEl) return;
+    var msg = cartNotice;
+    if (!msg && cart.length >= MAX_LINES) {
+      msg = "当前已达单笔订单 " + MAX_LINES + " 行上限，可修改已有项或直接提交订单。";
+    }
+    if (msg) {
+      cartFeedbackEl.textContent = msg;
+      cartFeedbackEl.hidden = false;
+    } else {
+      cartFeedbackEl.textContent = "";
+      cartFeedbackEl.hidden = true;
+    }
+  }
+
+  function readConfigState() {
+    var cupSpecId = configCup ? parseInt(configCup.value, 10) : 0;
+    var sugarSpecId = configSugar ? parseInt(configSugar.value, 10) : 0;
+    var iceSpecId = configIce ? parseInt(configIce.value, 10) : 0;
+    var qtyVal = configQty ? parseInt(configQty.value, 10) || 1 : 1;
+    qtyVal = Math.max(1, Math.min(MAX_QTY_PER_LINE, qtyVal));
+
+    var toppingIds = [];
+    configToppings.forEach(function (box) {
+      if (box.checked) toppingIds.push(parseInt(box.value, 10));
+    });
+    toppingIds = sortIds(toppingIds);
+
+    return {
+      productId: activeProductId,
+      cupSpecId: cupSpecId,
+      sugarSpecId: sugarSpecId,
+      iceSpecId: iceSpecId,
+      qty: qtyVal,
+      toppingIds: toppingIds
+    };
+  }
+
+  function refreshConfigSubtotal() {
+    if (!configSubtotal || activeProductId === null) return;
+    var draft = readConfigState();
+    var unit = lineUnitPrice(draft);
+    var sub = unit * draft.qty;
+    configSubtotal.textContent = "单价 " + money(unit) + " · 小计 " + money(sub);
+  }
+
+  function openConfigurator(productId, lineToEdit) {
+    var product = catalog[productId];
+    if (!product) return;
+
+    activeProductId = productId;
+    editingLineId = lineToEdit ? lineToEdit.id : null;
+
+    if (configTitle) configTitle.textContent = product.name;
+    if (configSub) configSub.textContent = product.sub;
+
+    if (configCup) {
+      configCup.innerHTML = "";
+      product.cups.forEach(function (cup) {
+        var opt = document.createElement("option");
+        opt.value = String(cup.id);
+        opt.textContent = cup.label;
+        opt.disabled = cup.soldOut;
+        configCup.appendChild(opt);
+      });
+    }
+
+    if (lineToEdit) {
+      if (configCup) configCup.value = String(lineToEdit.cupSpecId);
+      if (configSugar) configSugar.value = String(lineToEdit.sugarSpecId);
+      if (configIce) configIce.value = String(lineToEdit.iceSpecId);
+      if (configQty) configQty.value = String(Math.max(1, Math.min(MAX_QTY_PER_LINE, lineToEdit.qty)));
+      var picked = Object.create(null);
+      lineToEdit.toppingIds.forEach(function (tid) { picked[tid] = true; });
+      configToppings.forEach(function (box) {
+        box.checked = Boolean(picked[parseInt(box.value, 10)]);
+      });
+      if (configSaveBtn) configSaveBtn.textContent = "保存修改";
+    } else {
+      var defaultCup = product.cups.filter(function (c) { return !c.soldOut; })[0] || product.cups[0];
+      if (configCup && defaultCup) configCup.value = String(defaultCup.id);
+      if (configSugar && configSugar.options.length) configSugar.selectedIndex = 0;
+      if (configIce && configIce.options.length) configIce.selectedIndex = 0;
+      if (configQty) configQty.value = "1";
+      configToppings.forEach(function (box) { box.checked = false; });
+      if (configSaveBtn) configSaveBtn.textContent = "加入订单";
+    }
+
+    showConfigFeedback("");
+    refreshConfigSubtotal();
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(configModal).show();
+    }
+  }
+
+  function refreshCards() {
+    var cupsByProduct = Object.create(null);
+    cart.forEach(function (line) {
+      cupsByProduct[line.productId] = (cupsByProduct[line.productId] || 0) + line.qty;
+    });
+
+    cards.forEach(function (card) {
+      var pid = parseInt(card.dataset.productId, 10);
+      var picked = card.querySelector("[data-picked]");
+      if (!picked) return;
+      var n = cupsByProduct[pid] || 0;
+      if (n > 0) {
+        picked.textContent = "已选 " + n + " 杯";
+        picked.hidden = false;
+        card.classList.add("is-picked");
+      } else {
+        picked.hidden = true;
+        card.classList.remove("is-picked");
+      }
+    });
+  }
+
+  function buildCartRow(line) {
+    var product = catalog[line.productId];
+    var label = product ? product.name : "";
+    var cup = product && product.cupById[line.cupSpecId];
+    var cupName = cup ? cup.name : "";
+    var sugarName = sugarNameById[line.sugarSpecId] || "";
+    var iceName = iceNameById[line.iceSpecId] || "";
+    var toppingNames = line.toppingIds
+      .map(function (tid) { return toppingById[tid] ? toppingById[tid].name : ""; })
+      .filter(Boolean);
 
     var row = document.createElement("div");
     row.className = "cart-line";
+    row.dataset.lineId = String(line.id);
 
     var main = document.createElement("div");
     main.className = "cart-line-main";
+
     var name = document.createElement("span");
     name.className = "cart-line-name";
     name.textContent = label;
+
+    var parts = [];
+    if (cupName) parts.push(cupName);
+    if (sugarName) parts.push(sugarName);
+    if (iceName) parts.push(iceName);
+    parts.push(line.qty + " 杯");
+    if (toppingNames.length) parts.push("加料：" + toppingNames.join("、"));
+
     var sub = document.createElement("span");
     sub.className = "cart-line-sub";
-    sub.textContent = cupLabel(modal) + " · " + n + " 杯" + (extra ? " · 加料 " + extra + " 份" : "");
+    sub.textContent = parts.join(" · ");
+
     main.appendChild(name);
     main.appendChild(sub);
 
     var right = document.createElement("div");
     right.className = "cart-line-right";
+
     var price = document.createElement("span");
     price.className = "cart-line-price";
-    price.textContent = money(unitPrice(modal) * n);
+    price.textContent = money(lineUnitPrice(line) * line.qty);
     right.appendChild(price);
 
-    [
-      { text: "−", cls: "btn-outline-secondary", aria: "减少 " + label + " 的数量", step: -1 },
-      { text: "+", cls: "btn-outline-secondary", aria: "增加 " + label + " 的数量", step: 1 }
-    ].forEach(function (spec) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn btn-sm " + spec.cls;
-      b.textContent = spec.text;
-      b.setAttribute("aria-label", spec.aria);
-      b.addEventListener("click", function () {
-        setQty(modal, qty(modal) + spec.step);
-        refreshSubtotal(modal);
-        renderCart();
-      });
-      right.appendChild(b);
+    var decBtn = document.createElement("button");
+    decBtn.type = "button";
+    decBtn.className = "btn btn-sm btn-outline-secondary";
+    decBtn.textContent = "−";
+    decBtn.setAttribute("aria-label", "减少 " + label + " 的数量");
+    decBtn.addEventListener("click", function () {
+      var idx = cart.indexOf(line);
+      if (idx === -1) return;
+      cartNotice = "";
+      if (line.qty <= 1) {
+        cart.splice(idx, 1);
+      } else {
+        line.qty -= 1;
+      }
+      renderCart();
     });
+    right.appendChild(decBtn);
 
-    var edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "btn btn-sm btn-outline-primary";
-    edit.textContent = "改";
-    edit.setAttribute("aria-label", "修改 " + label + " 的规格");
-    edit.addEventListener("click", function () {
+    var qtyBadge = document.createElement("span");
+    qtyBadge.className = "cart-line-qty";
+    qtyBadge.textContent = String(line.qty);
+    qtyBadge.setAttribute("aria-label", "当前数量 " + line.qty + " 杯");
+    right.appendChild(qtyBadge);
+
+    var incBtn = document.createElement("button");
+    incBtn.type = "button";
+    incBtn.className = "btn btn-sm btn-outline-secondary";
+    incBtn.textContent = "+";
+    incBtn.setAttribute("aria-label", "增加 " + label + " 的数量");
+    if (line.qty >= MAX_QTY_PER_LINE) {
+      incBtn.disabled = true;
+      incBtn.title = "单行最多 " + MAX_QTY_PER_LINE + " 杯";
+    }
+    incBtn.addEventListener("click", function () {
+      if (line.qty >= MAX_QTY_PER_LINE) {
+        cartNotice = "「" + label + "」已达单行上限 " + MAX_QTY_PER_LINE + " 杯。";
+        renderCartFeedback();
+        return;
+      }
+      line.qty += 1;
+      cartNotice = line.qty >= MAX_QTY_PER_LINE
+        ? "「" + label + "」已达单行上限 " + MAX_QTY_PER_LINE + " 杯。"
+        : "";
+      renderCart();
+    });
+    right.appendChild(incBtn);
+
+    var editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-sm btn-outline-primary";
+    editBtn.textContent = "改";
+    editBtn.setAttribute("aria-label", "修改 " + label + " 的规格");
+    editBtn.addEventListener("click", function () {
       var sheet = document.getElementById("cartSheet");
       if (sheet && window.bootstrap && window.bootstrap.Offcanvas) {
         var inst = window.bootstrap.Offcanvas.getInstance(sheet);
         if (inst) inst.hide();
       }
-      window.bootstrap.Modal.getOrCreateInstance(modal).show();
+      openConfigurator(line.productId, line);
     });
-    right.appendChild(edit);
+    right.appendChild(editBtn);
 
     row.appendChild(main);
     row.appendChild(right);
@@ -170,67 +422,161 @@
   }
 
   function renderCart() {
-    var chosen = modals.filter(function (m) { return qty(m) > 0; });
-    var cups = chosen.reduce(function (s, m) { return s + qty(m); }, 0);
-    var total = chosen.reduce(function (s, m) { return s + unitPrice(m) * qty(m); }, 0);
+    syncHiddenInputs();
 
-    modals.forEach(refreshCard);
+    var cups = cart.reduce(function (s, line) { return s + line.qty; }, 0);
+    var total = cart.reduce(function (s, line) { return s + lineUnitPrice(line) * line.qty; }, 0);
+
+    refreshCards();
 
     if (countEl) countEl.textContent = cups + " 杯";
     if (totalEl) totalEl.textContent = money(total);
+    if (sheetCountEl) sheetCountEl.textContent = cups + " 杯";
+    if (sheetTotalEl) sheetTotalEl.textContent = money(total);
+
     submitBtns.forEach(function (b) { b.disabled = cups === 0; });
     if (bar) bar.hidden = cups === 0;
     document.body.classList.toggle("has-cart-bar", cups > 0);
 
     if (listEl) {
       listEl.innerHTML = "";
-      chosen.forEach(function (modal) { listEl.appendChild(cartLine(modal)); });
+      cart.forEach(function (line) { listEl.appendChild(buildCartRow(line)); });
     }
-    if (emptyEl) emptyEl.hidden = chosen.length > 0;
+    if (emptyEl) emptyEl.hidden = cart.length > 0;
+    renderCartFeedback();
   }
 
-  modals.forEach(function (modal) {
-    modal.addEventListener("change", function () {
-      refreshSubtotal(modal);
-      renderCart();
-    });
-    modal.addEventListener("hidden.bs.modal", function () {
-      refreshCard(modal);
-      renderCart();
-    });
+  function handleSave() {
+    if (activeProductId === null) return;
+    var draft = readConfigState();
+    var key = lineKey(draft);
 
-    var add = modal.querySelector("[data-add]");
-    if (add) {
-      add.addEventListener("click", function () {
-        if (qty(modal) === 0) setQty(modal, 1);
-        refreshSubtotal(modal);
-        if (window.bootstrap && window.bootstrap.Modal) {
-          window.bootstrap.Modal.getOrCreateInstance(modal).hide();
+    if (editingLineId !== null) {
+      var editIdx = -1;
+      for (var i = 0; i < cart.length; i++) {
+        if (cart[i].id === editingLineId) {
+          editIdx = i;
+          break;
         }
-        renderCart();
-      });
+      }
+      if (editIdx === -1) {
+        editingLineId = null;
+      } else {
+        var otherIdx = -1;
+        for (var j = 0; j < cart.length; j++) {
+          if (j !== editIdx && lineKey(cart[j]) === key) {
+            otherIdx = j;
+            break;
+          }
+        }
+        if (otherIdx !== -1) {
+          var combined = cart[otherIdx].qty + draft.qty;
+          if (combined > MAX_QTY_PER_LINE) {
+            showConfigFeedback(
+              "相同规格已在购物车中有 " + cart[otherIdx].qty + " 杯，合并后超过单行上限 " +
+              MAX_QTY_PER_LINE + " 杯。"
+            );
+            return;
+          }
+          cart[otherIdx].qty = combined;
+          cart.splice(editIdx, 1);
+        } else {
+          cart[editIdx].cupSpecId = draft.cupSpecId;
+          cart[editIdx].sugarSpecId = draft.sugarSpecId;
+          cart[editIdx].iceSpecId = draft.iceSpecId;
+          cart[editIdx].qty = draft.qty;
+          cart[editIdx].toppingIds = draft.toppingIds;
+        }
+      }
+    } else {
+      var existingIdx = -1;
+      for (var k = 0; k < cart.length; k++) {
+        if (lineKey(cart[k]) === key) {
+          existingIdx = k;
+          break;
+        }
+      }
+      if (existingIdx !== -1) {
+        var existing = cart[existingIdx];
+        if (existing.qty + draft.qty > MAX_QTY_PER_LINE) {
+          var remain = MAX_QTY_PER_LINE - existing.qty;
+          showConfigFeedback(
+            remain > 0
+              ? ("该规格购物车已有 " + existing.qty + " 杯，单行最多 " + MAX_QTY_PER_LINE +
+                 " 杯，最多还可再加 " + remain + " 杯。")
+              : ("该规格已达单行上限 " + MAX_QTY_PER_LINE + " 杯。")
+          );
+          return;
+        }
+        existing.qty += draft.qty;
+      } else {
+        if (cart.length >= MAX_LINES) {
+          showConfigFeedback("一张订单最多 " + MAX_LINES + " 行商品，已达上限，请先调整或提交购物车。");
+          return;
+        }
+        cart.push({
+          id: ++nextLineId,
+          productId: draft.productId,
+          cupSpecId: draft.cupSpecId,
+          sugarSpecId: draft.sugarSpecId,
+          iceSpecId: draft.iceSpecId,
+          qty: draft.qty,
+          toppingIds: draft.toppingIds
+        });
+      }
     }
 
-    refreshSubtotal(modal);
+    cartNotice = "";
+    editingLineId = null;
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(configModal).hide();
+    }
+    renderCart();
+  }
+
+  cards.forEach(function (card) {
+    card.removeAttribute("data-bs-toggle");
+    card.removeAttribute("data-bs-target");
+    card.addEventListener("click", function () {
+      var pid = parseInt(card.dataset.productId, 10);
+      openConfigurator(pid, null);
+    });
   });
+
+  configModal.addEventListener("change", function () {
+    showConfigFeedback("");
+    refreshConfigSubtotal();
+  });
+
+  configModal.addEventListener("hidden.bs.modal", function () {
+    editingLineId = null;
+    showConfigFeedback("");
+  });
+
+  if (configSaveBtn) {
+    configSaveBtn.addEventListener("click", handleSave);
+  }
 
   if (clearBtn) {
     clearBtn.addEventListener("click", function () {
-      modals.forEach(function (m) {
-        var sel = m.querySelector("[data-qty]");
-        if (sel) {
-          sel.value = "0";
-          sel.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-        refreshSubtotal(m);
-      });
+      cart = [];
+      cartNotice = "";
       renderCart();
     });
   }
 
-  if (bar) bar.hidden = true;          /* 有商品后由 renderCart 显示 */
+  if (orderForm) {
+    orderForm.addEventListener("submit", function (e) {
+      syncHiddenInputs();
+      if (!cart.length) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  if (bar) bar.hidden = true;
   document.querySelectorAll("[data-page-submit]").forEach(function (el) {
-    el.hidden = true;          /* 有悬浮栏就不再需要页面底部那颗按钮 */
+    el.hidden = true;
   });
 
   renderCart();
