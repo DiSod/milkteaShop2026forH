@@ -16,12 +16,18 @@ bp = Blueprint("member", __name__)
 def menu():
     member = current_member()
     data = catalog.member_menu_page(member["member_id"], role="MEMBER")
+    my_coupons = data["my_coupons"]
+    coupon_raw = (request.args.get("coupon_id") or "").strip()
+    requested_id = int(coupon_raw) if coupon_raw.isdigit() else None
+    available_ids = {c["coupon_id"] for c in my_coupons}
+    selected_coupon_id = requested_id if requested_id in available_ids else None
     return render_template(
         "menu.html",
         member=member,
         cards=data["cards"],
         options=data["options"],
-        my_coupons=data["my_coupons"],
+        my_coupons=my_coupons,
+        selected_coupon_id=selected_coupon_id,
     )
 
 

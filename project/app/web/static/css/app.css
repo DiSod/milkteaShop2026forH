@@ -999,11 +999,43 @@ body.has-cart-bar {
   white-space: nowrap;
 }
 
+.cart-bar-price-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .3rem;
+  white-space: nowrap;
+}
+
+.cart-bar-total-label {
+  font-size: .75rem;
+  color: var(--md-on-surface-variant);
+}
+
 .cart-bar-total {
   font-size: 1.0625rem;
   font-weight: 500;
   color: var(--md-primary-dark);
   white-space: nowrap;
+}
+
+.cart-bar-coupon {
+  display: inline-flex;
+  align-items: center;
+  padding: .15rem .55rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cart-bar-coupon.is-applied {
+  background-color: #cdeadd;
+  color: #0b5b46;
+}
+
+.cart-bar-coupon.is-ineligible {
+  background-color: #fff4e0;
+  color: #6b4700;
 }
 
 .cart-bar-hint {
@@ -1015,6 +1047,10 @@ body.has-cart-bar {
 
 .cart-bar.is-empty .cart-bar-total { color: var(--md-on-surface-variant); }
 .cart-bar.is-empty .cart-bar-hint { visibility: hidden; }
+
+@media (max-width: 576px) {
+  .cart-bar-hint { display: none; }
+}
 
 .cart-bar-submit { flex: 0 0 auto; }
 .cart-bar-submit:disabled { opacity: .45; }
@@ -1133,6 +1169,85 @@ body.has-cart-bar {
   text-align: center;
   font-size: .875rem;
   font-weight: 500;
+  color: var(--md-on-surface);
+}
+
+.cart-coupon-section {
+  margin-top: .75rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--md-outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.cart-coupon-slot [data-coupon-picker] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: .35rem !important;
+}
+
+.cart-coupon-slot .form-select {
+  width: 100%;
+}
+
+.cart-coupon-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .55rem .75rem;
+  border-radius: 10px;
+  font-size: .8125rem;
+}
+
+.cart-coupon-status.is-applied {
+  background-color: #e8f5e9;
+  color: #1b5e20;
+  border-left: 3px solid var(--md-primary);
+}
+
+.cart-coupon-status.is-ineligible {
+  background-color: #fff4e0;
+  color: #5c3d00;
+  border-left: 3px solid #e08b00;
+}
+
+.cart-coupon-note {
+  font-size: .75rem;
+  color: var(--md-on-surface-variant);
+}
+
+.cart-summary {
+  margin-top: .75rem;
+  padding: .75rem .9rem;
+  border-radius: 12px;
+  background-color: var(--md-surface-dim);
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+
+.cart-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: .875rem;
+  color: var(--md-on-surface-variant);
+}
+
+.cart-summary-discount {
+  color: var(--md-primary-dark);
+}
+
+.cart-summary-total {
+  margin-top: .2rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--md-outline-variant);
+  font-size: 1rem;
+  font-weight: 600;
   color: var(--md-on-surface);
 }
 
@@ -1420,6 +1535,13 @@ main.container {
   box-shadow: none;
 }
 
+.btn-primary:disabled,
+.btn-primary.disabled {
+  background-color: var(--md-primary);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
 /* --- 徽章：tonal 胶囊 --- */
 .badge {
   padding: .3rem .6rem;
@@ -1610,6 +1732,8 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .coupon-name { font-weight: 500; }
 .coupon-meta { font-size: .8125rem; color: var(--md-on-surface-variant); margin-top: .15rem; }
 .coupon-code { margin-top: .35rem; font-size: .75rem; }
+.coupon-action { flex: 0 0 auto; align-self: center; }
+.coupon-action .btn { display: inline-flex; align-items: center; justify-content: center; }
 .price-was { margin-left: .35rem; font-size: .75rem; color: var(--md-on-surface-variant); text-decoration: line-through; }
 
 /* 店长台区间汇总的四格卡（第 10 周整合） */

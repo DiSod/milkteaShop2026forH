@@ -9,7 +9,12 @@
           data-bs-target="#cartSheet" aria-controls="cartSheet" aria-label="查看购物车">
     <i class="bi bi-bag"></i>
     <span class="cart-bar-count" data-cart-count>0 杯</span>
-    <span class="cart-bar-total" data-cart-total>¥0.00</span>
+    <span class="cart-bar-coupon" data-cart-bar-coupon hidden></span>
+    <span class="cart-bar-price-group">
+      <span class="cart-bar-total-label" data-cart-total-label hidden>预计实付</span>
+      <span class="cart-bar-total" data-cart-total>¥0.00</span>
+      <span class="cart-bar-subtotal price-was" data-cart-bar-subtotal hidden>¥0.00</span>
+    </span>
     <span class="cart-bar-hint">查看购物车</span>
   </button>
   <button type="submit" class="btn btn-primary cart-bar-submit" data-cart-submit>
@@ -27,6 +32,31 @@
     <div class="alert alert-warning cart-feedback" data-cart-feedback hidden role="status" aria-live="polite"></div>
     <div class="cart-empty" data-cart-empty>还没有选择饮品。点一下菜单里的卡片开始。</div>
     <div class="cart-list" data-cart-list></div>
+
+    <div class="cart-coupon-section" data-cart-coupon-section hidden>
+      <div class="cart-coupon-slot" data-cart-coupon-slot></div>
+      <div class="cart-coupon-status" data-cart-coupon-status hidden>
+        <span class="cart-coupon-status-text" data-cart-coupon-status-text></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary cart-coupon-clear"
+                data-cart-coupon-clear hidden>不使用优惠券</button>
+      </div>
+      <div class="cart-coupon-note">预计优惠仅供参考，最终实付与券核销以提交后服务端计算为准。</div>
+    </div>
+
+    <div class="cart-summary" data-cart-summary hidden>
+      <div class="cart-summary-row">
+        <span>商品小计</span>
+        <span data-cart-subtotal>¥0.00</span>
+      </div>
+      <div class="cart-summary-row cart-summary-discount" data-cart-discount-row hidden>
+        <span>优惠券抵扣</span>
+        <span data-cart-discount>-¥0.00</span>
+      </div>
+      <div class="cart-summary-row cart-summary-total">
+        <span data-cart-payable-label>预计实付</span>
+        <span data-cart-payable>¥0.00</span>
+      </div>
+    </div>
   </div>
   <div class="offcanvas-footer">
     <button type="button" class="btn btn-outline-secondary me-auto" data-cart-clear>清空</button>
