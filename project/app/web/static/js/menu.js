@@ -129,6 +129,8 @@
   var payableLabelEl = document.querySelector("[data-cart-payable-label]");
   var payableEl = document.querySelector("[data-cart-payable]");
   var lastState = { cups: 0, couponIneligible: false };
+  var draftKey = "milktea_cart_draft:" + window.location.pathname;
+  var restoringDraft = false;
 
   if (!fallbackModals.length || !configModal) return;
 
@@ -681,6 +683,7 @@
     }
 
     renderCartFeedback();
+    saveDraft();
   }
 
   function handleSave() {
@@ -798,6 +801,8 @@
     clearBtn.addEventListener("click", function () {
       cart = [];
       cartNotice = "";
+      if (couponSelect) couponSelect.value = "";
+      clearDraft();
       renderCart();
     });
   }
@@ -817,7 +822,119 @@
     });
   }
 
+
+  function clearDraft() {
+    try {
+      window.sessionStorage.removeItem(draftKey);
+    } catch (_err) {
+      /* 受限浏览器禁用存储时静默降级 */
+    }
+  }
+
+  function saveDraft() {
+    if (restoringDraft) return;
+    var couponVal = couponSelect ? String(couponSelect.value || "") : "";
+    if (!cart.length && !couponVal) {
+      clearDraft();
+      return;
+    }
+    try {
+      var serialized = cart.map(function (line) {
+        return {
+          productId: line.productId,
+          cupSpecId: line.cupSpecId,
+          sugarSpecId: line.sugarSpecId,
+          iceSpecId: line.iceSpecId,
+          qty: line.qty,
+          toppingIds: line.toppingIds
+        };
+      });
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({ lines: serialized, coupon: couponVal })
+      );
+    } catch (_err) {
+      /* 忽略存储受限或配额异常 */
+    }
+  }
+
+  function findEnabledOption(sel, value) {
+    if (!sel || value === undefined || value === null || value === "") return null;
+    var target = String(value);
+    for (var i = 0; i < sel.options.length; i += 1) {
+      var opt = sel.options[i];
+      if (String(opt.value) === target && !opt.disabled) return opt;
+    }
+    return null;
+  }
+
+  function restoreDraft() {
+    if (document.querySelector(".alert-success") || document.querySelector("[data-clear-cart-draft]")) {
+      clearDraft();
+      return;
+    }
+    var raw = null;
+    try {
+      raw = window.sessionStorage.getItem(draftKey);
+    } catch (_err) {
+      return;
+    }
+    if (!raw) return;
+
+    var parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (_err) {
+      clearDraft();
+      return;
+    }
+    if (!parsed || typeof parsed !== "object") return;
+
+    restoringDraft = true;
+    try {
+      var lines = Array.isArray(parsed.lines) ? parsed.lines : [];
+      var restored = [];
+      lines.forEach(function (entry) {
+        if (restored.length >= MAX_LINES || !entry || typeof entry !== "object") return;
+        var pid = parseInt(entry.productId, 10);
+        var prod = productById[pid];
+        if (!prod) return;
+        var cupId = parseInt(entry.cupSpecId, 10);
+        var cupOk = prod.cups && prod.cups.some(function (c) { return c.id === cupId && !c.disabled; });
+        if (!cupOk) return;
+        var sugarId = parseInt(entry.sugarSpecId, 10);
+        if (!sugarNameById[sugarId]) return;
+        var iceId = parseInt(entry.iceSpecId, 10);
+        if (!iceNameById[iceId]) return;
+        var savedQty = parseInt(entry.qty, 10) || 0;
+        if (savedQty <= 0) return;
+        var validToppings = Array.isArray(entry.toppingIds)
+          ? sortIds(entry.toppingIds.map(function (v) { return parseInt(v, 10); }).filter(function (id) { return Boolean(toppingById[id]); }))
+          : [];
+        restored.push({
+          id: ++nextLineId,
+          productId: pid,
+          cupSpecId: cupId,
+          sugarSpecId: sugarId,
+          iceSpecId: iceId,
+          qty: Math.min(MAX_QTY_PER_LINE, savedQty),
+          toppingIds: validToppings
+        });
+      });
+      if (restored.length) {
+        cart = restored;
+      }
+      if (couponSelect && parsed.coupon && !couponSelect.value) {
+        var opt = findEnabledOption(couponSelect, parsed.coupon);
+        if (opt) couponSelect.value = opt.value;
+      }
+    } finally {
+      restoringDraft = false;
+    }
+  }
+
   mountCouponPicker();
+  restoreDraft();
 
   if (bar) bar.hidden = true;
   document.querySelectorAll("[data-page-submit]").forEach(function (el) {
