@@ -1,16 +1,103 @@
-"""优惠券数据访问：查券、核销、退回。
+"""优惠券数据访问：模板维护、批量发券、查券、核销、退回。
 
-**发券不在这里。** v1.0 的券是建库时由
-``project/sql/11-migration/migration-07-coupon-redemption.sql`` 默认发放的
-静态数据（3 位会员各 2 张）；运行时发券（活动发券、积分兑换券）属于 v2.0。
-
-两条约定：
+说明：
+  · v1.0 建库时由 ``project/sql/11-migration/migration-07-coupon-redemption.sql``
+    默认发放 6 张种子券；店长 CRM 与营销模块支持运行时创建/启停模板并批量发券。
+  · 模板不提供物理删除（``tbl_coupon`` 通过外键引用 ``template_id``），统一通过
+    ``is_active = 0`` 停用下线。
   · ``mark_used`` 用 ``WHERE status='UNUSED' AND 当前时间在有效期内`` 的
     受影响行数判成败（乐观并发）。**这条 SQL 不能带 ``SET NOCOUNT ON``**，
     否则 ``cursor.rowcount`` 恒为 -1，"券已被用掉"就检测不出来。
   · 退券：过滤唯一索引 ``uq_order_header_coupon`` 已排除 ``CANCELLED`` 状态，
     取消订单可直接保留 ``coupon_id`` 作为审计关联，仅需 ``release`` 把券退回 ``UNUSED``。
 """
+
+
+def list_templates(s) -> list:
+    """列出全部优惠券模板（启用优先，按模板编号升序）。"""
+    return s.query(
+        """
+        SELECT template_id, template_code, template_name, source,
+               discount_amount, min_order_amount, is_active, created_at
+          FROM tbl_coupon_template
+         ORDER BY is_active DESC, template_id ASC
+        """
+    )
+
+
+def get_template(s, template_id: int):
+    """按主键查单条优惠券模板。"""
+    return s.query_one(
+        """
+        SELECT template_id, template_code, template_name, source,
+               discount_amount, min_order_amount, is_active, created_at
+          FROM tbl_coupon_template
+         WHERE template_id = ?
+        """,
+        (template_id,),
+    )
+
+
+def find_template_by_code(s, template_code: str):
+    """按模板编码查重。"""
+    return s.query_one(
+        """
+        SELECT template_id, template_code
+          FROM tbl_coupon_template
+         WHERE template_code = ?
+        """,
+        (template_code,),
+    )
+
+
+def insert_template(
+    s,
+    template_code: str,
+    template_name: str,
+    source: str,
+    discount_amount,
+    min_order_amount,
+    is_active: int = 1,
+) -> int:
+    """新建优惠券模板并返回自增主键。不提交。"""
+    s.execute(
+        """
+        INSERT INTO tbl_coupon_template
+            (template_code, template_name, source, discount_amount, min_order_amount, is_active)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (template_code, template_name, source, discount_amount, min_order_amount, is_active),
+    )
+    return s.identity()
+
+
+def set_template_active(s, template_id: int, is_active: int) -> int:
+    """切换模板启用/停用状态（不做物理删除）。不提交。"""
+    return s.execute(
+        """
+        UPDATE tbl_coupon_template
+           SET is_active = ?
+         WHERE template_id = ?
+        """,
+        (1 if is_active else 0, template_id),
+    )
+
+
+def insert_coupons_batch(s, rows: list) -> int:
+    """在同一事务内批量插入优惠券实例（status='UNUSED', used_time=NULL）。不提交。
+
+    ``rows`` 中每项为 ``(coupon_code, member_id, template_id, valid_from, valid_to)``。
+    """
+    sql = """
+        INSERT INTO tbl_coupon
+            (coupon_code, member_id, template_id, valid_from, valid_to, status, used_time)
+        VALUES (?, ?, ?, ?, ?, 'UNUSED', NULL)
+    """
+    count = 0
+    for row in rows:
+        s.execute(sql, row)
+        count += 1
+    return count
 
 
 def list_for_member(s, member_id: int) -> list:
