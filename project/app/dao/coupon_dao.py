@@ -60,15 +60,18 @@ def insert_template(
     is_active: int = 1,
 ) -> int:
     """新建优惠券模板并返回自增主键。不提交。"""
-    s.execute(
+    row = s.query_one(
         """
+        DECLARE @out TABLE (template_id INT);
         INSERT INTO tbl_coupon_template
             (template_code, template_name, source, discount_amount, min_order_amount, is_active)
-        VALUES (?, ?, ?, ?, ?, ?)
+        OUTPUT INSERTED.template_id INTO @out (template_id)
+        VALUES (?, ?, ?, ?, ?, ?);
+        SELECT template_id FROM @out;
         """,
         (template_code, template_name, source, discount_amount, min_order_amount, is_active),
     )
-    return s.identity()
+    return int(row[0])
 
 
 def set_template_active(s, template_id: int, is_active: int) -> int:

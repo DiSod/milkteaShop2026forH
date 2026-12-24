@@ -736,7 +736,7 @@ def test_live_manager_create_po_and_details_with_output_inserted():
         suppliers = purchase_dao.list_active_suppliers(s)
         ingredients = [row for row in stock_dao.list_ingredients(s) if row[10]]
         mgr_row = s.query_one(
-            "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+            "SELECT TOP 1 employee_id FROM tbl_employee WHERE position = 'MANAGER' ORDER BY employee_id"
         )
         assert suppliers and ingredients and mgr_row
 
@@ -772,7 +772,7 @@ def test_live_manager_create_po_and_details_with_output_inserted():
             "  FROM tbl_purchase_order_detail WHERE purchase_order_id = ?",
             (po_id,),
         )
-        assert hdr == (po_no, "ORDERED")
+        assert tuple(hdr) == (po_no, "ORDERED")
         assert det[0] == ingredient_id
         assert Decimal(str(det[1])) == Decimal("100.000")
         assert Decimal(str(det[2])) == Decimal("0.000")
@@ -793,7 +793,7 @@ def test_live_next_purchase_no_non_numeric_suffix_and_concurrent_unique():
         supplier_id = int(purchase_dao.list_active_suppliers(s)[0][0])
         mgr_id = int(
             s.query_one(
-                "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+                "SELECT TOP 1 employee_id FROM tbl_employee WHERE position = 'MANAGER' ORDER BY employee_id"
             )[0]
         )
         purchase_dao.create_purchase_order(s, prefix + "009", supplier_id, test_date, mgr_id)
@@ -808,7 +808,7 @@ def test_live_next_purchase_no_non_numeric_suffix_and_concurrent_unique():
             sup_id = int(purchase_dao.list_active_suppliers(s)[0][0])
             mgr = int(
                 s.query_one(
-                    "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+                    "SELECT TOP 1 employee_id FROM tbl_employee WHERE position = 'MANAGER' ORDER BY employee_id"
                 )[0]
             )
             po_no = purchase_dao.next_purchase_no(s, order_date=test_date)

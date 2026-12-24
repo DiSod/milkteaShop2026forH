@@ -179,7 +179,7 @@ class _InMemoryCRMStore:
             ordered = sorted(self.templates, key=lambda t: (-int(bool(t["is_active"])), t["template_id"]))
             return [self._template_tuple(t) for t in ordered]
 
-        if norm.startswith("INSERT INTO tbl_coupon_template"):
+        if "INSERT INTO tbl_coupon_template" in norm:
             code, name, source, discount, min_order, is_active = params
             tid = self._next_tpl_id
             self._next_tpl_id += 1
@@ -196,6 +196,8 @@ class _InMemoryCRMStore:
                 }
             )
             self.last_identity = tid
+            if "OUTPUT INSERTED.template_id" in norm:
+                return [(tid,)]
             return None
 
         if "SELECT CAST(SCOPE_IDENTITY() AS INT)" in norm:
