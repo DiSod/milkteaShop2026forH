@@ -1828,3 +1828,106 @@ flex-wrap: wrap;
   border-color: #93000a;
   color: #ffffff;
 }
+
+/* ---------- 店长 CRM 与优惠券营销工作区 ---------- */
+.crm-panel {
+  border-radius: 16px;
+}
+
+.crm-panel .card-body {
+  padding: 1.15rem 1.25rem;
+}
+
+.crm-section-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--md-on-surface);
+  letter-spacing: 0;
+}
+
+.crm-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.crm-search-wrap {
+  position: relative;
+  flex: 1 1 190px;
+  min-width: 180px;
+}
+
+.crm-search-icon {
+  position: absolute;
+  left: .7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--md-on-surface-variant);
+  pointer-events: none;
+  font-size: .875rem;
+}
+
+.crm-search-input {
+  padding-left: 2rem;
+}
+
+.crm-filter-select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 150px;
+}
+
+.crm-inner-table {
+  box-shadow: none;
+  border-radius: 12px;
+}
+
+.crm-inner-table .table > :not(caption) > * > * {
+  padding: .55rem .7rem;
+}
+
+.crm-member-table .table > :not(caption) > * > * {
+  padding: .48rem .42rem;
+  font-size: .8125rem;
+}
+
+.crm-member-table .badge {
+  padding: .22rem .48rem;
+  font-size: .72rem;
+}
+
+.crm-tier-blackgold {
+  background-color: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+}
+
+.crm-target-summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .65rem .85rem;
+  border-radius: 10px;
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-primary-container);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.crm-target-summary i {
+  color: var(--md-primary);
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+@media (min-width: 992px) {
+  .crm-sticky-aside {
+    position: sticky;
+    top: 5rem;
+  }
+}
+

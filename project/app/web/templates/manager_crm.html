@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+{% block title %}会员 CRM 与优惠券营销{% endblock %}
+{% block content %}
+{% set matched_count = members|length %}
+{% set segment_parts = [] %}
+{% if filters.member_tier %}{% set _ = segment_parts.append(filters.member_tier) %}{% endif %}
+{% if filters.activity_level %}{% set _ = segment_parts.append(filters.activity_level) %}{% endif %}
+{% if filters.q %}{% set _ = segment_parts.append('关键词「' ~ filters.q ~ '」') %}{% endif %}
+{% set segment_label = segment_parts|join(' · ') if segment_parts else '全部会员' %}
+
+<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-3">
+  <div>
+    <h4 class="mb-1">会员 CRM 与优惠券营销</h4>
+    <p class="text-muted small mb-0">按价值等级与活跃度筛选会员，管理优惠券模板并批量发券</p>
+  </div>
+  <div>
+    <button class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
+            type="button"
+            data-bs-toggle="modal"
+            data-bs-target="#newTemplateModal">
+      <i class="bi bi-plus-lg"></i>
+      <span>新建优惠券模板</span>
+    </button>
+  </div>
+</div>
+
+<div class="row g-3 align-items-start">
+  {# ==================== 左侧主栏：会员消费画像 ==================== #}
+  <section class="col-lg-8">
+    <div class="card crm-panel">
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <h2 class="crm-section-title mb-0">会员消费画像</h2>
+          <span class="small text-muted crm-tabular" id="matchCounter">
+            已匹配 {{ matched_count }} 位会员
+          </span>
+        </div>
+
+        <form class="crm-filter-bar mb-3" method="get" action="{{ url_for('manager.crm_page') }}" id="crmFilterForm">
+          <div class="crm-search-wrap">
+            <i class="bi bi-search crm-search-icon" aria-hidden="true"></i>
+            <input class="form-control form-control-sm crm-search-input"
+                   id="memberSearch"
+                   name="q"
+                   type="search"
+                   value="{{ filters.q }}"
+                   placeholder="搜索姓名、手机号或编号"
+                   aria-label="搜索会员姓名、手机号或编号">
+          </div>
+          <select class="form-select form-select-sm crm-filter-select"
+                  id="tierFilter"
+                  name="member_tier"
+                  aria-label="价值等级筛选">
+            <option value="">价值等级: 全部</option>
+            {% for tier in tiers %}
+              <option value="{{ tier }}" {% if filters.member_tier == tier %}selected{% endif %}>价值等级: {{ tier }}</option>
+            {% endfor %}
+          </select>
+          <select class="form-select form-select-sm crm-filter-select"
+                  id="activityFilter"
+                  name="activity_level"
+                  aria-label="活跃度筛选">
+            <option value="">活跃度: 全部</option>
+            {% for level in activity_levels %}
+              <option value="{{ level }}" {% if filters.activity_level == level %}selected{% endif %}>活跃度: {{ level }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">筛选</button>
+          {% if filters.member_tier or filters.activity_level or filters.q %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('manager.crm_page') }}">重置</a>
+          {% endif %}
+        </form>
+
+        <div class="table-responsive crm-inner-table crm-member-table">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th>会员编号</th>
+                <th>姓名</th>
+                <th>手机号</th>
+                <th>价值等级</th>
+                <th>活跃度</th>
+                <th class="text-end">订单</th>
+                <th class="text-end">累计消费</th>
+                <th class="text-end">客单均价</th>
+                <th class="text-end">积分</th>
+                <th class="text-end">最近下单</th>
+              </tr>
+            </thead>
+            <tbody id="memberTableBody">
+            {% if members %}
+              {% for m in members %}
+                <tr>
+                  <td class="crm-tabular text-muted"><code>{{ m.member_code }}</code></td>
+                  <td class="fw-medium">{{ m.member_name }}</td>
+                  <td class="crm-tabular text-muted">{{ m.member_phone_masked }}</td>
+                  <td>
+                    {% if m.member_tier == '黑金会员' %}
+                      <span class="badge crm-tier-blackgold">{{ m.member_tier }}</span>
+                    {% elif m.member_tier == '黄金会员' %}
+                      <span class="badge bg-success">{{ m.member_tier }}</span>
+                    {% elif m.member_tier == '白银会员' %}
+                      <span class="badge bg-primary">{{ m.member_tier }}</span>
+                    {% else %}
+                      <span class="badge bg-secondary">{{ m.member_tier }}</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if m.activity_level == '高频活跃' %}
+                      <span class="badge bg-success">{{ m.activity_level }}</span>
+                    {% elif m.activity_level == '中频稳定' %}
+                      <span class="badge bg-primary">{{ m.activity_level }}</span>
+                    {% elif m.activity_level == '低频尝鲜' %}
+                      <span class="badge bg-secondary">{{ m.activity_level }}</span>
+                    {% else %}
+                      <span class="badge bg-warning">{{ m.activity_level }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="crm-tabular text-end">{{ m.total_orders }}单</td>
+                  <td class="crm-tabular text-end fw-medium">¥{{ '%.2f'|format(m.total_spent) }}</td>
+                  <td class="crm-tabular text-end text-muted">¥{{ '%.2f'|format(m.avg_order_spent) }}</td>
+                  <td class="crm-tabular text-end text-muted">{{ m.points_balance }}分</td>
+                  <td class="crm-tabular text-end text-muted">{{ m.last_order_time.strftime('%Y-%m-%d') if m.last_order_time else '—' }}</td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="10" class="text-center text-muted py-4">
+                  当前筛选条件下暂无匹配会员，请调整等级、活跃度或搜索关键词。
+                </td>
+              </tr>
+            {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ==================== 右侧操作栏：定向批量发券 ==================== #}
+  <aside class="col-lg-4 crm-sticky-aside">
+    <div class="card crm-panel">
+      <div class="card-body">
+        <h2 class="crm-section-title mb-3">定向批量发券</h2>
+
+        <div class="crm-target-summary mb-3">
+          <i class="bi bi-people"></i>
+          <span class="crm-tabular">当前目标人群：{{ segment_label }} · {{ matched_count }} 位会员</span>
+        </div>
+
+        <form method="post" action="{{ url_for('manager.issue_coupons') }}" id="issueCouponsForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="issue_token" value="{{ issue_token }}">
+          <input type="hidden" name="member_tier" value="{{ filters.member_tier }}">
+          <input type="hidden" name="activity_level" value="{{ filters.activity_level }}">
+          <input type="hidden" name="q" value="{{ filters.q }}">
+
+          <div class="mb-3">
+            <label class="form-label" for="couponTemplateSelect">选择优惠券模板</label>
+            <select class="form-select form-select-sm"
+                    id="couponTemplateSelect"
+                    name="template_id"
+                    {% if not active_templates %}disabled{% endif %}
+                    required>
+              {% if active_templates %}
+                {% for t in active_templates %}
+                  <option value="{{ t.template_id }}">
+                    {{ t.template_name }} · {{ t.template_code }}
+                  </option>
+                {% endfor %}
+              {% else %}
+                <option value="">暂无启用的优惠券模板</option>
+              {% endif %}
+            </select>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label" for="validFrom">生效日期</label>
+              <input class="form-control form-control-sm crm-tabular"
+                     id="validFrom"
+                     name="valid_from"
+                     type="date"
+                     value="{{ default_valid_from }}"
+                     required>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="validTo">失效日期</label>
+              <input class="form-control form-control-sm crm-tabular"
+                     id="validTo"
+                     name="valid_to"
+                     type="date"
+                     value="{{ default_valid_to }}"
+                     required>
+            </div>
+          </div>
+
+          <button class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2"
+                  id="issueSubmitBtn"
+                  type="submit"
+                  {% if matched_count == 0 or not active_templates or matched_count > max_batch_size %}disabled{% endif %}>
+            <i class="bi bi-ticket-perforated" id="issueSubmitIcon"></i>
+            <span class="crm-tabular" id="issueSubmitLabel">向 {{ matched_count }} 位会员发放优惠券</span>
+          </button>
+
+          {% if matched_count == 0 %}
+            <div class="form-text mt-2">当前分群没有匹配会员，请先调整左侧筛选条件。</div>
+          {% elif matched_count > max_batch_size %}
+            <div class="form-text text-danger mt-2">单次批量发券上限为 {{ max_batch_size }} 位会员，请先缩小筛选范围后分批发放。</div>
+          {% elif not active_templates %}
+            <div class="form-text mt-2">请先启用或新建一个优惠券模板后再发放。</div>
+          {% else %}
+            <div class="form-text mt-2">同一事务内为每位匹配会员发放 1 张唯一券码（已持有同模板有效券的会员将自动跳过），发放后立即可在会员「我的券」中查看与核销。</div>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </aside>
+</div>
+
+{# ==================== 底部通栏卡片：优惠券模板管理 ==================== #}
+<section class="card crm-panel mt-3">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <h2 class="crm-section-title mb-0">优惠券模板管理</h2>
+      <span class="small text-muted">共 {{ templates|length }} 个模板 · 停用不会影响已发放的历史优惠券</span>
+    </div>
+
+    <div class="table-responsive crm-inner-table">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>模板编号</th>
+            <th>模板名称</th>
+            <th>发放类型</th>
+            <th class="text-end">面额</th>
+            <th>使用门槛</th>
+            <th>状态</th>
+            <th class="text-end">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% if templates %}
+          {% for t in templates %}
+            <tr>
+              <td class="crm-tabular text-muted"><code>{{ t.template_code }}</code></td>
+              <td class="fw-medium">{{ t.template_name }}</td>
+              <td class="text-muted">{{ t.source_label }}</td>
+              <td class="crm-tabular text-end fw-medium">¥{{ '%.2f'|format(t.discount_amount) }}</td>
+              <td class="crm-tabular text-muted">
+                {% if t.min_order_amount and t.min_order_amount > 0 %}
+                  满¥{{ '%.2f'|format(t.min_order_amount) }}
+                {% else %}
+                  无门槛
+                {% endif %}
+              </td>
+              <td>
+                {% if t.is_active %}
+                  <span class="badge bg-success">启用</span>
+                {% else %}
+                  <span class="badge bg-secondary">停用</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <form class="d-inline" method="post" action="{{ url_for('manager.toggle_coupon_template', template_id=t.template_id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="member_tier" value="{{ filters.member_tier }}">
+                  <input type="hidden" name="activity_level" value="{{ filters.activity_level }}">
+                  <input type="hidden" name="q" value="{{ filters.q }}">
+                  {% if t.is_active %}
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">停用</button>
+                  {% else %}
+                    <button class="btn btn-sm btn-outline-primary" type="submit">启用</button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">暂无优惠券模板，请点击右上角「新建优惠券模板」。</td>
+          </tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+{# ==================== 弹窗：新建优惠券模板 ==================== #}
+<div class="modal fade" id="newTemplateModal" tabindex="-1" aria-labelledby="newTemplateModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="newTemplateModalLabel">新建优惠券模板</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <form method="post" action="{{ url_for('manager.create_coupon_template') }}">
+        <div class="modal-body">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="member_tier" value="{{ filters.member_tier }}">
+          <input type="hidden" name="activity_level" value="{{ filters.activity_level }}">
+          <input type="hidden" name="q" value="{{ filters.q }}">
+
+          <div class="mb-3">
+            <label class="form-label" for="tplCode">模板编码（唯一，≤20 字符）</label>
+            <input class="form-control form-control-sm"
+                   id="tplCode"
+                   name="template_code"
+                   maxlength="20"
+                   placeholder="例如：TPL_WEEKEND_3"
+                   required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="tplName">模板名称（≤20 字符）</label>
+            <input class="form-control form-control-sm"
+                   id="tplName"
+                   name="template_name"
+                   maxlength="20"
+                   placeholder="例如：周末满减3元"
+                   required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="tplSource">发放类型</label>
+            <select class="form-select form-select-sm" id="tplSource" name="source" required>
+              {% for code, label in sources.items() %}
+                <option value="{{ code }}">{{ label }}（{{ code }}）</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label" for="tplDiscount">立减金额（元）</label>
+              <input class="form-control form-control-sm text-end crm-tabular"
+                     id="tplDiscount"
+                     name="discount_amount"
+                     type="number"
+                     min="0.01"
+                     step="0.01"
+                     placeholder="3.00"
+                     required>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="tplMinOrder">最低消费门槛（元）</label>
+              <input class="form-control form-control-sm text-end crm-tabular"
+                     id="tplMinOrder"
+                     name="min_order_amount"
+                     type="number"
+                     min="0"
+                     step="0.01"
+                     value="0.00"
+                     required>
+            </div>
+          </div>
+          <div class="form-text mt-2">新模板默认立即启用，可在「定向批量发券」中直接选用。</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-sm btn-primary">保存模板</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var filterForm = document.getElementById("crmFilterForm");
+    if (filterForm) {
+      ["tierFilter", "activityFilter"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) {
+          el.addEventListener("change", function () {
+            filterForm.submit();
+          });
+        }
+      });
+    }
+
+    var issueForm = document.getElementById("issueCouponsForm");
+    var issueBtn = document.getElementById("issueSubmitBtn");
+    var issueIcon = document.getElementById("issueSubmitIcon");
+    var issueLabel = document.getElementById("issueSubmitLabel");
+    if (issueForm && issueBtn && issueIcon && issueLabel) {
+      var initialDisabled = issueBtn.disabled;
+      var initialLabelText = issueLabel.textContent;
+      var initialIconClass = issueIcon.className;
+
+      var resetSubmitState = function () {
+        issueForm.dataset.submitting = "0";
+        issueBtn.disabled = initialDisabled;
+        issueIcon.className = initialIconClass;
+        issueLabel.textContent = initialLabelText;
+      };
+
+      window.addEventListener("pageshow", resetSubmitState);
+
+      issueForm.addEventListener("submit", function (e) {
+        if (issueForm.dataset.submitting === "1") {
+          e.preventDefault();
+          return;
+        }
+        issueForm.dataset.submitting = "1";
+        issueBtn.disabled = true;
+        issueIcon.className = "bi bi-hourglass-split";
+        issueLabel.textContent = "正在发放优惠券...";
+      });
+    }
+  })();
+</script>
+{% endblock %}

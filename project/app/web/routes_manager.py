@@ -1,19 +1,68 @@
-"""店长工作台：经营日报 + 商品档案维护。
+"""店长工作台：经营日报 + 商品档案维护 + 会员 CRM 与优惠券营销。
 
-店长是唯一同时拥有"看"与"改"商品档案权限的岗位，所以工作台分两块：
-上面是当天经营快照（``vw_daily_business_summary``，只读），
-下面是商品档案的增 / 改 / 下架。
+店长是唯一同时拥有"看"与"改"商品档案、优惠券模板与定向发券权限的岗位：
+  · ``/manager``：经营快照（``vw_daily_business_summary``）与商品档案增 / 改 / 下架；
+  · ``/manager/crm``：会员消费画像筛选、优惠券模板启停与新建、定向分群批量发券。
 """
 
+from datetime import date, timedelta
 import logging
+import secrets
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from service import admin
+from service import admin, crm
+from service.errors import BusinessRuleViolation
 from web.security import current_staff, staff_required
 
 log = logging.getLogger(__name__)
 bp = Blueprint("manager", __name__)
+
+_ISSUE_TOKENS_KEY = "_crm_issue_tokens"
+_MAX_ISSUE_TOKENS = 10
+
+
+def _mint_issue_token(member_ids) -> str:
+    """为发券表单签发一次性防重提交令牌，并绑定当前预览分群快照（人数 + 摘要）。"""
+    token = secrets.token_urlsafe(16)
+    ids = list(member_ids)
+    snapshot = {
+        "count": len(ids),
+        "digest": crm.cohort_digest(ids),
+    }
+    raw = session.get(_ISSUE_TOKENS_KEY)
+    tokens = dict(raw) if isinstance(raw, dict) else {}
+    tokens[token] = snapshot
+    if len(tokens) > _MAX_ISSUE_TOKENS:
+        for stale in list(tokens.keys())[:-_MAX_ISSUE_TOKENS]:
+            tokens.pop(stale, None)
+    session[_ISSUE_TOKENS_KEY] = tokens
+    session.modified = True
+    return token
+
+
+def _consume_issue_token(submitted: str) -> dict:
+    """消费一次性防重令牌，防止重复点击或刷新表单导致重复发券，并返回预览分群快照。"""
+    token = (submitted or "").strip()
+    if not token:
+        raise BusinessRuleViolation("发券请求已过期或重复提交，请刷新页面后重试")
+    raw = session.get(_ISSUE_TOKENS_KEY)
+    tokens = dict(raw) if isinstance(raw, dict) else {}
+    if token not in tokens:
+        raise BusinessRuleViolation("请勿重复提交发券请求，请刷新页面查看结果")
+    snapshot = tokens.pop(token)
+    session[_ISSUE_TOKENS_KEY] = tokens
+    session.modified = True
+    return snapshot
+
+
+def _crm_redirect_url() -> str:
+    params = {}
+    for key in ("member_tier", "activity_level", "q"):
+        val = (request.form.get(key) or "").strip()
+        if val:
+            params[key] = val
+    return url_for("manager.crm_page", **params)
 
 
 @bp.route("/manager")
@@ -27,6 +76,91 @@ def index():
         statuses=admin.STATUS_LABEL,
         **data,
     )
+
+
+@bp.route("/manager/crm")
+@staff_required("MANAGER")
+def crm_page():
+    staff = current_staff("MANAGER")
+    data = crm.workspace(
+        staff["role"],
+        member_tier=request.args.get("member_tier", ""),
+        activity_level=request.args.get("activity_level", ""),
+        search=request.args.get("q", ""),
+    )
+    today = date.today()
+    preview_ids = [m["member_id"] for m in data["members"]]
+    return render_template(
+        "manager_crm.html",
+        staff=staff,
+        issue_token=_mint_issue_token(preview_ids),
+        max_batch_size=crm.MAX_BATCH_ISSUE_SIZE,
+        default_valid_from=today.isoformat(),
+        default_valid_to=(today + timedelta(days=30)).isoformat(),
+        **data,
+    )
+
+
+@bp.route("/manager/crm/templates", methods=["POST"])
+@staff_required("MANAGER")
+def create_coupon_template():
+    staff = current_staff("MANAGER")
+    template_id = crm.create_template(
+        staff["role"],
+        request.form.get("template_code"),
+        request.form.get("template_name"),
+        request.form.get("source"),
+        request.form.get("discount_amount"),
+        request.form.get("min_order_amount"),
+    )
+    log.info("新建优惠券模板 template_id=%s", template_id)
+    flash("优惠券模板已创建（编号 %d）" % template_id, "success")
+    return redirect(_crm_redirect_url())
+
+
+@bp.route("/manager/crm/templates/<int:template_id>/toggle", methods=["POST"])
+@staff_required("MANAGER")
+def toggle_coupon_template(template_id: int):
+    staff = current_staff("MANAGER")
+    result = crm.toggle_template(staff["role"], template_id)
+    state_label = "启用" if result["is_active"] else "停用"
+    log.info("切换优惠券模板状态 template_id=%s is_active=%s", template_id, result["is_active"])
+    flash("优惠券模板「%s」已%s" % (result["template_name"], state_label), "success")
+    return redirect(_crm_redirect_url())
+
+
+@bp.route("/manager/crm/issue", methods=["POST"])
+@staff_required("MANAGER")
+def issue_coupons():
+    staff = current_staff("MANAGER")
+    snapshot = _consume_issue_token(request.form.get("issue_token"))
+    result = crm.issue_coupons(
+        staff["role"],
+        request.form.get("template_id"),
+        request.form.get("valid_from"),
+        request.form.get("valid_to"),
+        member_tier=request.form.get("member_tier", ""),
+        activity_level=request.form.get("activity_level", ""),
+        search=request.form.get("q", ""),
+        expected_member_count=snapshot["count"],
+        expected_cohort_digest=snapshot["digest"],
+    )
+    log.info(
+        "批量发放优惠券 template_id=%s count=%s skipped=%s",
+        result["template_id"],
+        result["issued_count"],
+        result["skipped_count"],
+    )
+    msg = "已成功向 %d 位会员发放「%s」优惠券（有效期 %s 至 %s）" % (
+        result["issued_count"],
+        result["template_name"],
+        result["valid_from"].strftime("%Y-%m-%d"),
+        result["valid_to"].strftime("%Y-%m-%d"),
+    )
+    if result["skipped_count"] > 0:
+        msg += "，已自动跳过 %d 位已持有该模板有效券的会员" % result["skipped_count"]
+    flash(msg, "success")
+    return redirect(_crm_redirect_url())
 
 
 @bp.route("/manager/product/new", methods=["POST"])

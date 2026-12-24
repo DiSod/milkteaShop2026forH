@@ -86,3 +86,55 @@ def find_employee_login(s, employee_code: str):
         """,
         (employee_code,),
     )
+
+
+def _escape_like(text: str) -> str:
+    """转义 SQL Server LIKE 通配符，防止用户输入 % / _ / [ 改变匹配语义。"""
+    return (
+        text.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+        .replace("[", "\\[")
+    )
+
+
+def list_consumption_profiles(
+    s,
+    member_tier: str = None,
+    activity_level: str = None,
+    search: str = None,
+) -> list:
+    """查询 vw_member_consumption_profile，支持按价值等级、活跃度与关键词筛选。"""
+    clauses = ["1 = 1"]
+    params = []
+
+    if member_tier:
+        clauses.append("member_tier = ?")
+        params.append(member_tier)
+    if activity_level:
+        clauses.append("activity_level = ?")
+        params.append(activity_level)
+    if search:
+        pattern = "%" + _escape_like(search) + "%"
+        clauses.append(
+            "(member_name LIKE ? ESCAPE '\\' "
+            "OR member_phone LIKE ? ESCAPE '\\' "
+            "OR member_code LIKE ? ESCAPE '\\')"
+        )
+        params.extend([pattern, pattern, pattern])
+
+    sql = (
+        """
+        SELECT member_id, member_code, member_name, member_phone,
+               register_date, points_balance, total_orders, total_spent,
+               avg_order_spent, first_order_time, last_order_time,
+               member_tier, activity_level
+          FROM vw_member_consumption_profile
+         WHERE """
+        + " AND ".join(clauses)
+        + """
+         ORDER BY total_spent DESC, total_orders DESC, member_id ASC
+        """
+    )
+    return s.query(sql, tuple(params))
+

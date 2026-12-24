@@ -33,6 +33,7 @@
         {% endif %}
         {% if g.current_role == 'MANAGER' %}
           <a class="nav-link {{ 'active' if ep == 'manager.index' }}" href="{{ url_for('manager.index') }}"><i class="bi bi-speedometer2"></i>店长台</a>
+          <a class="nav-link {{ 'active' if ep == 'manager.crm_page' }}" href="{{ url_for('manager.crm_page') }}"><i class="bi bi-people"></i>会员与营销</a>
         {% endif %}
       {% endif %}
     </div>
