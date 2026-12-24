@@ -119,6 +119,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tbl_order_detail_topping       TO role_m
 GRANT SELECT, INSERT, UPDATE, DELETE ON tbl_points_ledger              TO role_manager;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tbl_stock_ledger               TO role_manager;
 GRANT SELECT                         ON vw_product_stock_availability  TO role_manager;
+GRANT SELECT                         ON vw_topping_stock_availability  TO role_manager;
 GRANT SELECT                         ON vw_order_detail_full           TO role_manager;
 GRANT SELECT                         ON vw_ingredient_reorder_alert    TO role_manager;
 GRANT SELECT                         ON vw_member_consumption_profile  TO role_manager;
@@ -136,6 +137,7 @@ GRANT SELECT                 ON tbl_product_category     TO role_cashier;
 GRANT SELECT                 ON tbl_spec_option          TO role_cashier;
 GRANT SELECT                 ON tbl_topping              TO role_cashier;
 GRANT SELECT                 ON vw_product_stock_availability TO role_cashier;
+GRANT SELECT                 ON vw_topping_stock_availability TO role_cashier;
 GRANT SELECT                 ON vw_order_detail_full     TO role_cashier;
 GO
 
@@ -148,6 +150,7 @@ GRANT SELECT                 ON tbl_product              TO role_maker;
 GRANT SELECT                 ON tbl_spec_option          TO role_maker;
 GRANT SELECT                 ON tbl_topping              TO role_maker;
 GRANT SELECT                 ON vw_product_stock_availability TO role_maker;
+GRANT SELECT                 ON vw_topping_stock_availability TO role_maker;
 GO
 
 -- 2.4 库管员（role_stocker）：物料台账 + 采购验收 + 补货预警

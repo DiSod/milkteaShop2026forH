@@ -10,7 +10,7 @@ import logging
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from service import stock
-from service.errors import BusinessRuleViolation, ValidationError
+from service.errors import BusinessRuleViolation, NotFound, ValidationError
 from web.security import current_staff, staff_required
 
 log = logging.getLogger(__name__)
@@ -131,4 +131,26 @@ def toggle_sold_out():
         % ("已标记手工沽清" if result["is_sold_out"] else "已取消手工沽清", result["ingredient_name"]),
         "success",
     )
+    return redirect(url_for("stocker.index", tab=tab))
+
+
+@bp.route("/stocker/ingredient/<int:ingredient_id>/toggle-86", methods=["POST"])
+@staff_required("STOCKER", "MANAGER")
+def toggle_86(ingredient_id: int):
+    staff = current_staff()
+    tab = _resolve_tab(request.form.get("tab"), "alerts")
+    try:
+        result = stock.toggle_sold_out(staff["role"], ingredient_id)
+    except (ValidationError, BusinessRuleViolation, NotFound) as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("stocker.index", tab=tab))
+    log.info(
+        "一键切换手工沽清 ingredient=%s is_sold_out=%s",
+        result["ingredient_id"],
+        result["is_sold_out"],
+    )
+    if result["is_sold_out"]:
+        flash("已手工沽清：%s（相关饮品与加料已同步置灰）" % result["ingredient_name"], "success")
+    else:
+        flash("已恢复在售：%s（库存充足时相关饮品与加料将自动恢复可选）" % result["ingredient_name"], "success")
     return redirect(url_for("stocker.index", tab=tab))

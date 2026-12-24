@@ -97,6 +97,11 @@ def options(role: str = "MEMBER", session=None) -> dict:
                 "topping_code": r[1],
                 "topping_name": r[2],
                 "extra_price": float(r[3]),
+                "sold_out": (
+                    (not bool(r[6])) or bool(r[5]) or (r[4] or 0) <= 0
+                    if len(r) > 6
+                    else False
+                ),
             }
             for r in toppings
         ],

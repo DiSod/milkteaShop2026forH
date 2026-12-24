@@ -107,6 +107,10 @@ def _default_responder(sql: str, params):
             (3, "SUGAR", "HALF", "半糖", Decimal("0.00"), 1),
             (4, "ICE", "LESS", "少冰", Decimal("0.00"), 1),
         ]
+    if "FROM vw_topping_stock_availability" in sql:
+        return [
+            (1, "T01", "黑糖珍珠", Decimal("2.00"), Decimal("20"), 0, 1, "充足在售"),
+        ]
     if "FROM tbl_topping" in sql:
         return [
             (1, "T01", "黑糖珍珠", Decimal("2.00")),

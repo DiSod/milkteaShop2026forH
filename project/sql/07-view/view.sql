@@ -321,6 +321,49 @@ PRINT N'【视图】5/5 vw_order_detail_full 创建完成。';
 GO
 
 /* ============================================================
+ * 6. vw_topping_stock_availability（加料/小料理论可售份数与在售状态推导）
+ * ------------------------------------------------------------
+ * 业务背景：
+ *   关联 tbl_topping 与 tbl_ingredient，基于原料结存（qty_on_hand）、
+ *   单份用量（qty_per_serving）与人工沽清标记（is_sold_out）动态推导
+ *   每项在用加料的理论可售份数与在售状态，供前台点单页与收银台在结账前
+ *   实时禁用售罄小料，同时避免向 role_cashier / role_maker 暴露 tbl_ingredient。
+ * ============================================================ */
+CREATE OR ALTER VIEW vw_topping_stock_availability AS
+SELECT
+    t.topping_id                                                    AS topping_id,
+    t.topping_code                                                  AS topping_code,
+    t.topping_name                                                  AS topping_name,
+    t.ingredient_id                                                 AS ingredient_id,
+    t.extra_price                                                   AS extra_price,
+    t.qty_per_serving                                               AS qty_per_serving,
+    ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0)  AS theor_servings,
+    CAST(i.is_sold_out AS INT)                                      AS is_ingredient_sold_out,
+    CASE
+        WHEN t.is_active = 0 OR i.is_active = 0                                  THEN 0
+        WHEN i.is_sold_out = 1                                                   THEN 0
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) <= 0 THEN 0
+        ELSE 1
+    END                                                             AS is_available,
+    CASE
+        WHEN t.is_active = 0 OR i.is_active = 0                                  THEN N'已下架'
+        WHEN i.is_sold_out = 1                                                   THEN N'临时沽清'
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) <= 0 THEN N'原料售罄'
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) < 15 THEN N'紧张预警'
+        ELSE N'充足在售'
+    END                                                             AS sale_status
+FROM tbl_topping t
+JOIN tbl_ingredient i
+    ON i.ingredient_id = t.ingredient_id
+WHERE t.is_active = 1
+  AND i.is_active = 1
+  AND t.qty_per_serving > 0;
+GO
+
+PRINT N'【视图】6/6 vw_topping_stock_availability 创建完成。';
+GO
+
+/* ============================================================
  * 验证：回显各视图前 3 行样例数据
  * ============================================================ */
 PRINT N'【视图】=== 视图 1 样例：商品库存可做杯数（前 3 条） ===';
@@ -354,5 +397,12 @@ FROM vw_order_detail_full
 ORDER BY order_id DESC, line_no ASC;
 GO
 
-PRINT N'【视图】5 个视图已全部创建并校验成功！';
+PRINT N'【视图】=== 视图 6 样例：加料库存可用性（前 3 条） ===';
+SELECT TOP 3
+    topping_code, topping_name, extra_price, theor_servings, is_ingredient_sold_out, is_available, sale_status
+FROM vw_topping_stock_availability
+ORDER BY theor_servings ASC, topping_id ASC;
+GO
+
+PRINT N'【视图】6 个视图已全部创建并校验成功！';
 GO

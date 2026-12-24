@@ -32,9 +32,9 @@ def list_specs(s) -> list:
 def list_toppings(s) -> list:
     return s.query(
         """
-        SELECT topping_id, topping_code, topping_name, extra_price
-        FROM tbl_topping
-        WHERE is_active = 1
+        SELECT topping_id, topping_code, topping_name, extra_price,
+               theor_servings, is_ingredient_sold_out, is_available, sale_status
+        FROM vw_topping_stock_availability
         ORDER BY topping_id
         """
     )

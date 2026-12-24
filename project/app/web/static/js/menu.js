@@ -169,7 +169,8 @@
     toppingById[tid] = {
       id: tid,
       name: (box.dataset.toppingName || "").trim(),
-      price: parseFloat(box.dataset.price || "0")
+      price: parseFloat(box.dataset.price || "0"),
+      soldOut: Boolean(box.disabled)
     };
   });
 
@@ -318,7 +319,7 @@
 
     var toppingIds = [];
     configToppings.forEach(function (box) {
-      if (box.checked) toppingIds.push(parseInt(box.value, 10));
+      if (box.checked && !box.disabled) toppingIds.push(parseInt(box.value, 10));
     });
     toppingIds = sortIds(toppingIds);
 
@@ -369,7 +370,7 @@
       var picked = Object.create(null);
       lineToEdit.toppingIds.forEach(function (tid) { picked[tid] = true; });
       configToppings.forEach(function (box) {
-        box.checked = Boolean(picked[parseInt(box.value, 10)]);
+        box.checked = !box.disabled && Boolean(picked[parseInt(box.value, 10)]);
       });
       if (configSaveBtn) configSaveBtn.textContent = "保存修改";
     } else {
@@ -909,7 +910,7 @@
         var savedQty = parseInt(entry.qty, 10) || 0;
         if (savedQty <= 0) return;
         var validToppings = Array.isArray(entry.toppingIds)
-          ? sortIds(entry.toppingIds.map(function (v) { return parseInt(v, 10); }).filter(function (id) { return Boolean(toppingById[id]); }))
+          ? sortIds(entry.toppingIds.map(function (v) { return parseInt(v, 10); }).filter(function (id) { return Boolean(toppingById[id] && !toppingById[id].soldOut); }))
           : [];
         restored.push({
           id: ++nextLineId,

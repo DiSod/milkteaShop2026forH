@@ -188,3 +188,25 @@ def set_sold_out(role: str, ingredient_id, is_sold_out) -> dict:
         s.commit()
 
     return {"ingredient_id": ingredient_id, "ingredient_name": name, "is_sold_out": target}
+
+
+def toggle_sold_out(role: str, ingredient_id) -> dict:
+    """一键翻转原料的手工沽清状态（仅限 STOCKER / MANAGER）。"""
+    _require_stock(role)
+    try:
+        ingredient_id = int(ingredient_id)
+    except (TypeError, ValueError):
+        raise ValidationError("原料无效")
+
+    with db.open_session(db_user_for(role)) as s:
+        row = stock_dao.get_ingredient(s, ingredient_id)
+        if row is None:
+            raise NotFound("原料不存在")
+        name, current_sold_out, is_active = row[2], bool(row[9]), bool(row[10])
+        target = not current_sold_out
+        if target and not is_active:
+            raise BusinessRuleViolation("「%s」已停用，无需标记手工沽清" % name)
+        stock_dao.set_sold_out(s, ingredient_id, target)
+        s.commit()
+
+    return {"ingredient_id": ingredient_id, "ingredient_name": name, "is_sold_out": target}
