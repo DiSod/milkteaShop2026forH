@@ -6,10 +6,11 @@
 """
 
 from datetime import date, timedelta
+import json
 import logging
 import secrets
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
 from service import admin, crm, stock
 from service.errors import BusinessRuleViolation, NotFound, ValidationError
@@ -63,6 +64,28 @@ def _crm_redirect_url() -> str:
         if val:
             params[key] = val
     return url_for("manager.crm_page", **params)
+
+
+def _parse_save_payload() -> dict:
+    """解析抽屉提交的商品与配方负载（支持 application/json 或带 recipes_json 的表单）。"""
+    if request.is_json:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValidationError("请求体必须是有效的 JSON 对象")
+        return data
+    raw_recipes = request.form.get("recipes_json") or "[]"
+    try:
+        recipes = json.loads(raw_recipes)
+    except (TypeError, ValueError):
+        raise ValidationError("配方明细 JSON 无法解析")
+    return {
+        "product_code": request.form.get("product_code"),
+        "product_name": request.form.get("product_name"),
+        "category_id": request.form.get("category_id"),
+        "base_price": request.form.get("base_price"),
+        "product_status": request.form.get("product_status"),
+        "recipes": recipes,
+    }
 
 
 @bp.route("/manager")
@@ -161,6 +184,64 @@ def issue_coupons():
         msg += "，已自动跳过 %d 位已持有该模板有效券的会员" % result["skipped_count"]
     flash(msg, "success")
     return redirect(_crm_redirect_url())
+
+
+@bp.route("/manager/product/<int:product_id>/recipe", methods=["GET"])
+@staff_required("MANAGER")
+def product_recipe(product_id: int):
+    staff = current_staff("MANAGER")
+    return jsonify(admin.get_product_with_recipe(staff["role"], product_id))
+
+
+@bp.route("/manager/product/save", methods=["POST"])
+@staff_required("MANAGER")
+def save_new_product():
+    staff = current_staff("MANAGER")
+    payload = _parse_save_payload()
+    result = admin.save_product_with_recipe(
+        staff["role"],
+        None,
+        payload.get("product_code"),
+        payload.get("product_name"),
+        payload.get("category_id"),
+        payload.get("base_price"),
+        payload.get("product_status"),
+        payload.get("recipes"),
+    )
+    msg = (
+        "商品已创建并上架（编号 %d，已配置 %d 条配方）"
+        % (result["product_id"], result["recipe_count"])
+        if result["status"] == "ON_SALE"
+        else "商品已存为下架草稿（编号 %d）" % result["product_id"]
+    )
+    log.info("新建商品与配方 product_id=%s recipe_count=%s", result["product_id"], result["recipe_count"])
+    flash(msg, "success")
+    return jsonify({"ok": True, "message": msg, **result}), 201
+
+
+@bp.route("/manager/product/<int:product_id>/save", methods=["POST"])
+@staff_required("MANAGER")
+def save_edit_product(product_id: int):
+    staff = current_staff("MANAGER")
+    payload = _parse_save_payload()
+    result = admin.save_product_with_recipe(
+        staff["role"],
+        product_id,
+        payload.get("product_code"),
+        payload.get("product_name"),
+        payload.get("category_id"),
+        payload.get("base_price"),
+        payload.get("product_status"),
+        payload.get("recipes"),
+    )
+    msg = (
+        "商品 %d 与配方已保存并上架（共 %d 条配方）" % (product_id, result["recipe_count"])
+        if result["status"] == "ON_SALE"
+        else "商品 %d 已更新为下架草稿" % product_id
+    )
+    log.info("更新商品与配方 product_id=%s recipe_count=%s", product_id, result["recipe_count"])
+    flash(msg, "success")
+    return jsonify({"ok": True, "message": msg, **result}), 200
 
 
 @bp.route("/manager/product/new", methods=["POST"])

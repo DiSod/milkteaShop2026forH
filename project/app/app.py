@@ -78,6 +78,8 @@ _POST_ERROR_FALLBACK = {
     "manager.toggle_coupon_template": "manager.crm_page",
     "manager.issue_coupons": "manager.crm_page",
     "manager.create_purchase_orders_from_alerts": "stocker.index",
+    "manager.save_new_product": "manager.index",
+    "manager.save_edit_product": "manager.index",
 }
 
 
@@ -224,17 +226,17 @@ def create_app(config_object=Config) -> Flask:
 
     @app.errorhandler(HTTPException)
     def _http_error(exc: HTTPException):
-        """Flask/Werkzeug 自己抛的 HTTP 异常（405 等）也走统一错误页，别落进 500 兜底。"""
+        """Flask/Werkzeug 自己抛的 HTTP 异常（405/413 等）也走统一错误页，别落进 500 兜底。"""
         code = exc.code or 500
-        error = type(
-            "E",
-            (),
-            {
-                "code": (exc.name or "HTTP_ERROR").upper().replace(" ", "_"),
-                "message": _HTTP_MESSAGE.get(code, exc.description or "请求无法完成"),
-                "ref": g.get("request_id"),
-            },
-        )()
+        payload = {
+            "code": (exc.name or "HTTP_ERROR").upper().replace(" ", "_"),
+            "message": _HTTP_MESSAGE.get(code, exc.description or "请求无法完成"),
+            "request_id": g.get("request_id"),
+        }
+        if request.accept_mimetypes.best == "application/json":
+            return jsonify(payload), code
+        error = type("E", (), payload)()
+        error.ref = payload["request_id"]
         return render_template("error.html", error=error), code
 
     @app.errorhandler(Exception)

@@ -112,94 +112,262 @@
   </table>
 </div>
 
-<h6 class="mt-4">商品档案（{{ products|length }} 个）</h6>
-<div class="table-responsive">
-  <table class="table align-middle">
-    <thead>
-      <tr><th>#</th><th>编码</th><th>名称</th><th>分类</th>
-          <th class="text-end">单价</th><th>状态</th><th style="width:30rem">操作</th></tr>
-    </thead>
-    <tbody>
-    {% for p in products %}
-      <tr>
-        <td>{{ p[0] }}</td>
-        <td><code>{{ p[1] }}</code></td>
-        <td>{{ p[2] }}</td>
-        <td>{{ p[3] }}</td>
-        <td class="text-end">{{ '%.2f'|format(p[4]) }}</td>
-        <td>
-          {% if p[5] == 'ON_SALE' %}
-            <span class="badge bg-success">在售</span>
-          {% else %}
-            <span class="badge bg-secondary">已下架</span>
-          {% endif %}
-        </td>
-        <td>
-          <div class="d-flex flex-wrap gap-1 align-items-center">
-            <form class="d-flex gap-1" method="post"
-                  action="{{ url_for('manager.edit_product', product_id=p[0]) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input class="form-control form-control-sm" name="product_name" value="{{ p[2] }}"
-                     style="width:8rem" aria-label="商品名称">
-              <input class="form-control form-control-sm text-end" name="base_price"
-                     value="{{ '%.2f'|format(p[4]) }}" style="width:5rem" aria-label="单价">
-              <select class="form-select form-select-sm" name="product_status"
-                      style="width:6rem" aria-label="状态">
-                {% for code, label in statuses.items() %}
-                  <option value="{{ code }}" {% if p[5] == code %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-              </select>
-              <button class="btn btn-sm btn-outline-primary" type="submit">保存</button>
-            </form>
-            <form method="post" action="{{ url_for('manager.retire_product', product_id=p[0]) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="btn btn-sm btn-outline-danger" type="submit"
-                      {% if p[5] != 'ON_SALE' %}disabled{% endif %}>下架</button>
-            </form>
-          </div>
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+<section class="manager-archive-card mt-4" id="product-archive-section"
+         data-csrf-token="{{ csrf_token() }}"
+         data-save-new-url="{{ url_for('manager.save_new_product') }}">
+  <div class="manager-archive-header">
+    <div class="manager-archive-title-group">
+      <h5 class="manager-archive-title">商品档案（{{ products|length }} 个）</h5>
+      {% if missing_recipe_count > 0 %}
+        <span class="manager-missing-pill has-missing" id="missing-recipe-count-badge">
+          <i class="bi bi-exclamation-triangle"></i>
+          {{ missing_recipe_count }} 项待补全配方
+        </span>
+      {% else %}
+        <span class="manager-missing-pill" id="missing-recipe-count-badge">
+          <i class="bi bi-check-circle"></i>
+          全部已配置配方
+        </span>
+      {% endif %}
+    </div>
+    <div class="manager-archive-tools">
+      <div class="manager-search">
+        <i class="bi bi-search manager-search-icon" aria-hidden="true"></i>
+        <input class="form-control form-control-sm manager-search-input"
+               id="product-archive-search"
+               type="search"
+               placeholder="搜索编码或商品名称..."
+               aria-label="搜索编码或商品名称">
+      </div>
+      <button class="btn btn-primary btn-sm" id="btn-open-new-product" type="button">
+        <i class="bi bi-plus-lg me-1"></i>新建商品与配方
+      </button>
+    </div>
+  </div>
 
-<h6 class="mt-4">新建商品</h6>
-<form class="row g-2 align-items-end" method="post" action="{{ url_for('manager.create_product') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="col-auto">
-    <label class="form-label small mb-1" for="product_code">编码</label>
-    <input class="form-control form-control-sm" id="product_code" name="product_code" style="width:8rem">
-  </div>
-  <div class="col-auto">
-    <label class="form-label small mb-1" for="product_name">名称</label>
-    <input class="form-control form-control-sm" id="product_name" name="product_name" style="width:12rem">
-  </div>
-  <div class="col-auto">
-    <label class="form-label small mb-1" for="category_id">分类</label>
-    <select class="form-select form-select-sm" id="category_id" name="category_id" style="width:9rem">
-      {% for c in categories %}
-        <option value="{{ c[0] }}">{{ c[2] }}</option>
+  <div class="table-responsive manager-archive-table-wrap">
+    <table class="table align-middle" id="product-archive-table">
+      <thead>
+        <tr>
+          <th>编码</th>
+          <th>名称</th>
+          <th>分类</th>
+          <th class="text-end">单价</th>
+          <th>可售杯型与配方</th>
+          <th>状态</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in products %}
+        {% set meta = recipe_meta.get(p[0], {'cup_names': [], 'cup_count': 0, 'item_count': 0, 'has_recipe': False}) %}
+        {% set is_missing = not meta.has_recipe %}
+        <tr class="{{ 'manager-row-missing' if is_missing else '' }}"
+            data-product-row
+            data-product-id="{{ p[0] }}"
+            data-search-text="{{ (p[1] ~ ' ' ~ p[2] ~ ' ' ~ p[3])|lower }}">
+          <td class="tabular-nums"><code>{{ p[1] }}</code></td>
+          <td class="{{ 'fw-semibold' if is_missing else 'fw-medium' }}">{{ p[2] }}</td>
+          <td class="text-muted">{{ p[3] }}</td>
+          <td class="text-end tabular-nums">¥{{ '%.2f'|format(p[4]) }}</td>
+          <td>
+            {% if meta.has_recipe %}
+              <span class="text-muted tabular-nums">
+                {{ meta.cup_names|join(' / ') }} ({{ meta.item_count }}项)
+              </span>
+            {% else %}
+              <span class="manager-recipe-warning">
+                <i class="bi bi-exclamation-triangle"></i>
+                缺配方（菜单不可见）
+              </span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p[5] == 'ON_SALE' and meta.has_recipe %}
+              <span class="manager-status-pill manager-status-pill--sale">
+                <span class="manager-status-dot"></span>在售
+              </span>
+            {% elif p[5] == 'ON_SALE' and not meta.has_recipe %}
+              <span class="manager-status-pill manager-status-pill--pending">待配置</span>
+            {% else %}
+              <span class="manager-status-pill manager-status-pill--off">已下架</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-2">
+              {% if is_missing %}
+                <button class="btn btn-sm btn-outline-primary manager-fix-btn js-open-edit-drawer"
+                        type="button"
+                        data-product-id="{{ p[0] }}"
+                        data-recipe-url="{{ url_for('manager.product_recipe', product_id=p[0]) }}"
+                        data-save-url="{{ url_for('manager.save_edit_product', product_id=p[0]) }}">
+                  补全配方
+                </button>
+              {% else %}
+                <button class="btn btn-sm btn-link manager-edit-btn text-decoration-none px-2 js-open-edit-drawer"
+                        type="button"
+                        data-product-id="{{ p[0] }}"
+                        data-recipe-url="{{ url_for('manager.product_recipe', product_id=p[0]) }}"
+                        data-save-url="{{ url_for('manager.save_edit_product', product_id=p[0]) }}">
+                  编辑
+                </button>
+              {% endif %}
+              {% if p[5] == 'ON_SALE' %}
+                <form class="d-inline" method="post" action="{{ url_for('manager.retire_product', product_id=p[0]) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="btn btn-sm btn-outline-danger" type="submit">下架</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
       {% endfor %}
-    </select>
+      </tbody>
+    </table>
   </div>
-  <div class="col-auto">
-    <label class="form-label small mb-1" for="base_price">单价</label>
-    <input class="form-control form-control-sm text-end" id="base_price" name="base_price"
-           value="0.00" style="width:6rem">
+</section>
+
+<!-- 右侧滑出抽屉：一体化新建/编辑商品与配方 -->
+<div class="manager-drawer-backdrop" id="recipe-drawer-backdrop" aria-hidden="true"></div>
+<aside class="manager-drawer" id="recipe-drawer" role="dialog" aria-modal="true"
+       aria-labelledby="drawer-title" aria-hidden="true">
+  <header class="manager-drawer-header">
+    <div class="manager-drawer-title-wrap">
+      <i class="bi bi-list-check manager-drawer-title-icon" aria-hidden="true"></i>
+      <h2 class="manager-drawer-title" id="drawer-title">新建商品与配方</h2>
+    </div>
+    <button class="manager-drawer-close" id="btn-close-drawer" type="button" aria-label="关闭抽屉">
+      <i class="bi bi-x-lg"></i>
+    </button>
+  </header>
+
+  <div class="manager-drawer-body">
+    <!-- Section 1: 基础信息 -->
+    <section>
+      <div class="drawer-section-head">
+        <h3 class="drawer-section-title">基础信息</h3>
+      </div>
+      <div class="drawer-basic-grid">
+        <div class="drawer-field-box">
+          <label class="drawer-field-label" for="drawer-product-code">编码</label>
+          <input class="drawer-field-input tabular-nums" id="drawer-product-code"
+                 type="text" maxlength="16" placeholder="如 P031">
+        </div>
+        <div class="drawer-field-box">
+          <label class="drawer-field-label" for="drawer-product-name">名称</label>
+          <input class="drawer-field-input" id="drawer-product-name"
+                 type="text" maxlength="40" placeholder="如 桂花珍珠奶茶">
+        </div>
+        <div class="drawer-field-box">
+          <label class="drawer-field-label" for="drawer-category-id">分类</label>
+          <select class="drawer-field-input" id="drawer-category-id">
+            {% for c in categories %}
+              <option value="{{ c[0] }}">{{ c[2] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="drawer-field-box">
+          <label class="drawer-field-label" for="drawer-base-price">基础单价 (¥)</label>
+          <input class="drawer-field-input tabular-nums" id="drawer-base-price"
+                 type="number" min="0" max="9999.99" step="0.01" value="10.00">
+        </div>
+        <div class="drawer-field-box drawer-field-box--full">
+          <div>
+            <span class="drawer-field-label">当前状态</span>
+            <span class="small fw-medium" id="drawer-status-text">在售</span>
+          </div>
+          <span class="manager-status-pill manager-status-pill--sale" id="drawer-status-badge">
+            <span class="manager-status-dot"></span><span id="drawer-status-badge-label">立即上架</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: 可售杯型与配方 -->
+    <section>
+      <div class="drawer-section-head">
+        <h3 class="drawer-section-title">可售杯型与配方</h3>
+        <div class="scale-helper" id="scale-helper-wrap">
+          <span>按</span>
+          <input class="scale-factor-input tabular-nums" id="scale-factor-input"
+                 type="number" min="0.1" max="10" step="0.1" value="1.4" aria-label="缩放倍率">
+          <span>x</span>
+          <button class="scale-sync-btn" id="btn-scale-sync" type="button">
+            <i class="bi bi-arrow-repeat"></i>
+            <span id="btn-scale-sync-label">同步至大杯</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="cup-chips-row" id="drawer-cup-chips"></div>
+      <div class="cup-segmented" id="drawer-cup-tabs" role="tablist"></div>
+    </section>
+
+    <!-- Section 3: 行内原料编辑器 -->
+    <section>
+      <div class="recipe-editor-card">
+        <table class="recipe-editor-table">
+          <thead>
+            <tr>
+              <th>原料</th>
+              <th class="text-end" style="width:5.2rem">用量</th>
+              <th style="width:2.8rem">单位</th>
+              <th class="text-end" style="width:5.2rem">当前库存</th>
+              <th style="width:2.2rem"></th>
+            </tr>
+          </thead>
+          <tbody id="drawer-ingredient-tbody"></tbody>
+        </table>
+        <div class="recipe-add-bar">
+          <button class="recipe-add-btn" id="btn-add-ingredient" type="button">
+            <i class="bi bi-plus-lg"></i>添加原料
+          </button>
+        </div>
+      </div>
+
+      <!-- 糖度果糖梯度折叠区 -->
+      <div class="sugar-collapse-card">
+        <button class="sugar-collapse-toggle" id="btn-toggle-sugar" type="button" aria-expanded="false">
+          <span class="tabular-nums" id="sugar-summary-text">糖度果糖梯度：未配置（可选，点击展开）</span>
+          <i class="bi bi-chevron-down sugar-chevron" id="sugar-chevron" aria-hidden="true"></i>
+        </button>
+        <div class="sugar-panel d-none" id="sugar-panel">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 flex-grow-1">
+              <label class="small text-muted mb-0 text-nowrap" for="sugar-ingredient-select">甜味原料</label>
+              <select class="form-select form-select-sm" id="sugar-ingredient-select" style="max-width:12rem"></select>
+            </div>
+            <div class="d-flex align-items-center gap-1">
+              <button class="btn btn-sm btn-outline-primary" id="btn-fill-standard-sugar" type="button">
+                标准梯度
+              </button>
+              <button class="btn btn-sm btn-outline-secondary" id="btn-clear-sugar" type="button">
+                清空
+              </button>
+            </div>
+          </div>
+          <div class="sugar-tier-grid" id="sugar-tier-grid"></div>
+        </div>
+      </div>
+    </section>
   </div>
-  <div class="col-auto">
-    <label class="form-label small mb-1" for="product_status">状态</label>
-    <select class="form-select form-select-sm" id="product_status" name="product_status" style="width:6.5rem">
-      {% for code, label in statuses.items() %}
-        <option value="{{ code }}">{{ label }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="col-auto">
-    <button class="btn btn-sm btn-primary" type="submit">新建</button>
-  </div>
-</form>
+
+  <!-- Section 4: Sticky Drawer Footer -->
+  <footer class="manager-drawer-footer">
+    <div class="drawer-error-banner d-none" id="drawer-error-banner" role="alert">
+      <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+      <span id="drawer-error-text"></span>
+    </div>
+    <div class="readiness-banner is-warning" id="drawer-readiness-banner">
+      <i class="bi bi-exclamation-triangle" id="drawer-readiness-icon"></i>
+      <span id="drawer-readiness-text">请至少为 1 个杯型添加原料，方可上架销售</span>
+    </div>
+    <div class="drawer-actions-row">
+      <button class="btn btn-outline-primary" id="btn-save-draft" type="button">存为下架草稿</button>
+      <button class="btn btn-primary" id="btn-save-publish" type="button">保存并上架</button>
+    </div>
+  </footer>
+</aside>
 
 {% endblock %}
 
@@ -333,4 +501,6 @@
     }
   })();
 </script>
+<script id="manager-editor-ref" type="application/json">{{ editor_ref|tojson }}</script>
+<script src="{{ url_for('static', filename='js/manager_recipe_drawer.js') }}"></script>
 {% endblock %}
