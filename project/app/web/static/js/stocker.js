@@ -16,9 +16,13 @@
   var tabButtons = Array.prototype.slice.call(
     document.querySelectorAll('#stockerTabs [data-bs-toggle="tab"]')
   );
+  var ledgerTabInput = document.querySelector("[data-ledger-tab-input]");
   tabButtons.forEach(function (btn) {
     btn.addEventListener("shown.bs.tab", function () {
       var tabKey = btn.dataset.tab;
+      if (ledgerTabInput && tabKey) {
+        ledgerTabInput.value = tabKey;
+      }
       if (!tabKey || !window.history || !window.history.replaceState) return;
       try {
         var url = new URL(window.location.href);
@@ -29,6 +33,58 @@
       }
     });
   });
+
+  /* ── 1b. 店长低库存预警勾选与采购单按钮联动 ─────────────────── */
+  var selectAllLowStock = document.getElementById("select-all-low-stock");
+  var lowStockCheckboxes = Array.prototype.slice.call(
+    document.querySelectorAll(".low-stock-checkbox")
+  );
+  var generatePoBtn = document.getElementById("generate-po-btn");
+
+  function syncPoRowState(cb) {
+    var row = cb.closest("tr[data-po-row]");
+    if (!row) return;
+    var fields = Array.prototype.slice.call(row.querySelectorAll("[data-po-field]"));
+    fields.forEach(function (field) {
+      field.disabled = !cb.checked;
+    });
+    row.classList.toggle("table-light", !cb.checked);
+  }
+
+  function updateSelectedPoCount() {
+    var checkedCount = lowStockCheckboxes.filter(function (c) {
+      return c.checked;
+    }).length;
+    if (generatePoBtn) {
+      generatePoBtn.textContent = "生成采购单（已选 " + checkedCount + " 项）";
+      generatePoBtn.disabled = checkedCount === 0;
+    }
+    if (selectAllLowStock && lowStockCheckboxes.length > 0) {
+      selectAllLowStock.checked = checkedCount === lowStockCheckboxes.length;
+      selectAllLowStock.indeterminate =
+        checkedCount > 0 && checkedCount < lowStockCheckboxes.length;
+    }
+  }
+
+  if (lowStockCheckboxes.length > 0) {
+    lowStockCheckboxes.forEach(function (cb) {
+      syncPoRowState(cb);
+      cb.addEventListener("change", function () {
+        syncPoRowState(cb);
+        updateSelectedPoCount();
+      });
+    });
+    if (selectAllLowStock) {
+      selectAllLowStock.addEventListener("change", function () {
+        lowStockCheckboxes.forEach(function (cb) {
+          cb.checked = selectAllLowStock.checked;
+          syncPoRowState(cb);
+        });
+        updateSelectedPoCount();
+      });
+    }
+    updateSelectedPoCount();
+  }
 
   /* ── 2. 库存表的即时搜索与状态筛选 ────────────────────────────── */
   var searchInput = document.querySelector("[data-inventory-search]");

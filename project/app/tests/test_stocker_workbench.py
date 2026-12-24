@@ -128,6 +128,7 @@ def test_overview_splits_low_stock_and_manual_sold_out(monkeypatch):
     monkeypatch.setattr(stock_dao, "list_alerts", lambda _s: _sample_alerts())
     monkeypatch.setattr(purchase_dao, "list_open_lines", lambda _s: _sample_open_lines())
     monkeypatch.setattr(stock_dao, "ledger_drift", lambda _s: [])
+    monkeypatch.setattr(stock_dao, "list_ledger_history", lambda _s, **_kw: [])
 
     data = stock.overview("STOCKER")
     assert [a[1] for a in data["low_stock_alerts"]] == ["I019", "I054"]

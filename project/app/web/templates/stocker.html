@@ -88,6 +88,7 @@
         <thead>
           <tr>
             <th>采购单</th>
+            <th>供应商</th>
             <th>原料</th>
             <th class="text-end">订购</th>
             <th class="text-end">已收</th>
@@ -99,18 +100,19 @@
         <tbody>
         {% for l in open_lines %}
           <tr>
-            <td><code>{{ l[2] }}</code> <span class="text-muted small">{{ l[3] }}</span></td>
+            <td><code class="tabular-nums">{{ l[2] }}</code> <span class="text-muted small">{{ l[3] }}</span></td>
+            <td>{{ l[12] if l|length > 12 else '—' }}</td>
             <td>{{ l[6] }} <span class="text-muted small">{{ l[5] }}</span></td>
-            <td class="text-end">{{ l[8]|fmtqty }}</td>
-            <td class="text-end">{{ l[9]|fmtqty }}</td>
-            <td class="text-end">{{ l[10]|fmtqty }} {{ l[7] }}</td>
-            <td class="text-end">{{ l[11]|fmtprice }}</td>
+            <td class="text-end tabular-nums">{{ l[8]|fmtqty }}</td>
+            <td class="text-end tabular-nums">{{ l[9]|fmtqty }}</td>
+            <td class="text-end tabular-nums">{{ l[10]|fmtqty }} {{ l[7] }}</td>
+            <td class="text-end tabular-nums">{{ l[11]|fmtprice }}</td>
             <td>
               <form class="d-flex gap-1" method="post" action="{{ url_for('stocker.receive') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="detail_id" value="{{ l[0] }}">
                 <input type="hidden" name="tab" value="receive">
-                <input class="form-control form-control-sm text-end"
+                <input class="form-control form-control-sm text-end tabular-nums"
                        type="number"
                        name="qty"
                        min="0.001"
@@ -138,6 +140,103 @@
        role="tabpanel"
        aria-labelledby="tab-alerts"
        tabindex="0">
+    {% set is_manager = staff and staff.get('role') == 'MANAGER' %}
+    {% set active_suppliers = suppliers|default([]) %}
+    {% set pref_map = preferred_suppliers|default({}) %}
+    {% set cost_map = ingredient_costs|default({}) %}
+
+    {% if is_manager and low_stock_alerts %}
+    <form id="poFromAlertsForm" method="post" action="{{ url_for('manager.create_purchase_orders_from_alerts') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="stocker-po-header mt-2 mb-3">
+        <h6 class="mt-0 mb-0">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h6>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="text-muted small">按供应商自动分组生成采购单</span>
+          <button class="btn btn-primary btn-sm" id="generate-po-btn" type="submit" data-po-submit>
+            生成采购单（已选 {{ low_stock_alerts|length }} 项）
+          </button>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle stocker-po-table">
+          <thead>
+            <tr>
+              <th style="width:2.5rem">
+                <input class="form-check-input"
+                       id="select-all-low-stock"
+                       type="checkbox"
+                       checked
+                       aria-label="全选低库存原料">
+              </th>
+              <th>原料</th>
+              <th class="text-end">结存 / 补货点</th>
+              <th>预警</th>
+              <th style="min-width:10.5rem">供应商</th>
+              <th class="text-end" style="width:8.5rem">建议采购量</th>
+              <th class="text-end" style="width:7.5rem">单价 (元)</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for a in low_stock_alerts %}
+            {% set pref_sup = pref_map.get(a[0]) %}
+            {% set default_cost = cost_map.get(a[0], 0) %}
+            <tr data-po-row>
+              <td>
+                <input class="form-check-input low-stock-checkbox"
+                       type="checkbox"
+                       name="selected_ingredient_ids"
+                       value="{{ a[0] }}"
+                       checked
+                       aria-label="选择 {{ a[2] }}">
+              </td>
+              <td>
+                <span class="fw-medium">{{ a[2] }}</span>
+                <span class="text-muted small">{{ a[1] }}</span>
+              </td>
+              <td class="text-end tabular-nums">
+                {{ a[5]|fmtqty }} / {{ a[6]|fmtqty }} {{ a[3] }}
+              </td>
+              <td>
+                <span class="badge {{ 'bg-danger' if a[10] in (1, 2) else ('bg-warning' if a[10] == 3 else 'bg-secondary') }}">{{ a[9] }}</span>
+              </td>
+              <td>
+                <select class="form-select form-select-sm stocker-po-select"
+                        name="supplier_id_{{ a[0] }}"
+                        aria-label="{{ a[2] }} 供应商"
+                        data-po-field>
+                  <option value="">请选择供应商</option>
+                  {% for sup in active_suppliers %}
+                    <option value="{{ sup[0] }}" {{ 'selected' if pref_sup == sup[0] }}>{{ sup[2] }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <input class="form-control form-control-sm text-end tabular-nums"
+                       type="number"
+                       name="qty_ordered_{{ a[0] }}"
+                       min="0.001"
+                       step="0.001"
+                       value="{{ a[8]|fmtqty }}"
+                       aria-label="{{ a[2] }} 采购数量"
+                       data-po-field>
+              </td>
+              <td>
+                <input class="form-control form-control-sm text-end tabular-nums"
+                       type="number"
+                       name="unit_price_{{ a[0] }}"
+                       min="0"
+                       step="0.0001"
+                       value="{{ '%.4f'|format(default_cost|float) }}"
+                       aria-label="{{ a[2] }} 单价"
+                       data-po-field>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+    {% else %}
     <h6 class="mt-2">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h6>
     {% if low_stock_alerts %}
     <div class="table-responsive">
@@ -158,10 +257,10 @@
           <tr>
             <td>{{ a[2] }} <span class="text-muted small">{{ a[1] }}</span></td>
             <td>{{ a[3] }}</td>
-            <td class="text-end">{{ a[5]|fmtqty }}</td>
-            <td class="text-end">{{ a[6]|fmtqty }}</td>
-            <td class="text-end">{{ a[7]|fmtqty }}</td>
-            <td class="text-end"><strong>{{ a[8]|fmtqty }}</strong></td>
+            <td class="text-end tabular-nums">{{ a[5]|fmtqty }}</td>
+            <td class="text-end tabular-nums">{{ a[6]|fmtqty }}</td>
+            <td class="text-end tabular-nums">{{ a[7]|fmtqty }}</td>
+            <td class="text-end tabular-nums"><strong>{{ a[8]|fmtqty }}</strong></td>
             <td>
               <span class="badge {{ 'bg-danger' if a[10] in (1, 2) else ('bg-warning' if a[10] == 3 else 'bg-secondary') }}">{{ a[9] }}</span>
             </td>
@@ -172,6 +271,7 @@
     </div>
     {% else %}
     <p class="text-muted">所有原料都在补货点之上。</p>
+    {% endif %}
     {% endif %}
 
     <h6 class="mt-4">人工沽清的原料（{{ manual_sold_out|length }} 条）</h6>
@@ -346,6 +446,121 @@
     </div>
   </div>
 </div>
+
+{# ==================== 可折叠库存流水面板 ==================== #}
+{% set ledger_rows = ledger_history|default([]) %}
+{% set cur_filters = ledger_filters|default({'ingredient_id': none, 'ledger_type': ''}) %}
+{% set type_labels = ledger_type_labels|default({'PURCHASE_IN': '采购入库', 'SALES_USE': '销售扣料', 'LOSS': '报损出库', 'CANCEL_BACK': '取消回冲'}) %}
+{% set is_ledger_open = ledger_expanded|default(false) %}
+<section class="card mt-4 stocker-ledger-card" id="ledgerSection">
+  <div class="stocker-ledger-header">
+    <button class="stocker-ledger-toggle {{ '' if is_ledger_open else 'collapsed' }}"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#ledgerCollapse"
+            aria-expanded="{{ 'true' if is_ledger_open else 'false' }}"
+            aria-controls="ledgerCollapse">
+      <span class="d-inline-flex align-items-center gap-2">
+        <i class="bi bi-clock-history text-primary"></i>
+        <span class="stocker-ledger-title">库存流水记录</span>
+        <span class="tab-count">{{ ledger_rows|length }}</span>
+        <span class="text-muted small fw-normal">默认展示最近 100 条</span>
+      </span>
+      <i class="bi bi-chevron-down stocker-collapse-chevron"></i>
+    </button>
+  </div>
+  <div class="collapse {{ 'show' if is_ledger_open }}" id="ledgerCollapse">
+    <div class="card-body pt-2">
+      <form class="stocker-ledger-filters mb-3" method="get" action="{{ url_for('stocker.index') }}">
+        <input type="hidden" name="tab" value="{{ active_tab }}" data-ledger-tab-input>
+        <input type="hidden" name="show_ledger" value="1">
+        <select class="form-select form-select-sm stocker-ledger-select"
+                name="ledger_ingredient_id"
+                aria-label="按原料筛选流水">
+          <option value="">全部原料</option>
+          {% for i in ingredients %}
+            <option value="{{ i[0] }}" {{ 'selected' if cur_filters.ingredient_id == i[0] }}>{{ i[2] }} {{ i[1] }}</option>
+          {% endfor %}
+        </select>
+        <select class="form-select form-select-sm stocker-ledger-select"
+                name="ledger_type"
+                aria-label="按变动类型筛选流水">
+          <option value="">全部类型</option>
+          {% for code, label in type_labels.items() %}
+            <option value="{{ code }}" {{ 'selected' if cur_filters.ledger_type == code }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-outline-primary btn-sm" type="submit">筛选</button>
+        {% if cur_filters.ingredient_id or cur_filters.ledger_type %}
+          <a class="btn btn-outline-secondary btn-sm"
+             href="{{ url_for('stocker.index', tab=active_tab, show_ledger=1) }}">重置</a>
+        {% endif %}
+      </form>
+
+      {% if ledger_rows %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0 stocker-ledger-table">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>原料</th>
+              <th>类型</th>
+              <th class="text-end">变动量</th>
+              <th>关联单号</th>
+              <th>操作人</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in ledger_rows %}
+            {% set ltype = row[6] %}
+            {% set qty_val = row[7] %}
+            <tr>
+              <td class="text-muted tabular-nums text-nowrap">{{ row[1]|dtminute }}</td>
+              <td>
+                <span class="fw-medium">{{ row[4] }}</span>
+                <span class="text-muted small">{{ row[3] }}</span>
+              </td>
+              <td>
+                <span class="badge ledger-badge-{{ ltype|lower }}">
+                  {{ type_labels.get(ltype, ltype) }}
+                </span>
+              </td>
+              <td class="text-end tabular-nums fw-medium {{ 'text-success' if qty_val > 0 else ('text-danger' if ltype == 'LOSS' else 'text-muted') }}">
+                {% if qty_val > 0 %}+{% endif %}{{ qty_val|fmtqty }} {{ row[5] }}
+              </td>
+              <td class="tabular-nums text-nowrap">
+                {% if row[11] %}
+                  <code>{{ row[11] }}</code>
+                {% elif row[10] %}
+                  <code>订单 #{{ row[10] }}</code>
+                {% elif row[9] %}
+                  <code>采购 #{{ row[9] }}</code>
+                {% else %}
+                  <span class="text-muted">手工登记</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if row[13] %}
+                  {{ row[13] }}
+                {% elif row[12] %}
+                  员工 #{{ row[12] }}
+                {% else %}
+                  <span class="text-muted">系统自动</span>
+                {% endif %}
+              </td>
+              <td class="text-muted">{{ row[14] or '—' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted mb-0">没有符合条件的库存流水记录。</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
 
 {# 报损二次确认弹窗（所有行共用） #}
 <div class="modal fade" id="lossConfirmModal" tabindex="-1" aria-labelledby="lossConfirmTitle" aria-hidden="true">

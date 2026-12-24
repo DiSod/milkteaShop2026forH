@@ -132,3 +132,52 @@ def set_sold_out(s, ingredient_id: int, is_sold_out: bool) -> int:
         "UPDATE tbl_ingredient SET is_sold_out = ? WHERE ingredient_id = ?",
         (1 if is_sold_out else 0, ingredient_id),
     )
+
+
+def list_ledger_history(
+    s,
+    ingredient_id=None,
+    ledger_type=None,
+    limit: int = 100,
+    include_operator_name: bool = True,
+) -> list:
+    """查询近期库存变动流水，支持按原料与变动类型筛选（默认最多 100 条）。
+
+    ``role_manager`` 拥有 ``tbl_employee`` 的 ``SELECT`` 权限，可直接关联展示操作人姓名；
+    ``role_stocker`` 按最小权限原则未授予 ``tbl_employee`` 读取权限，调用方传
+    ``include_operator_name=False`` 时不关联 ``tbl_employee``，避免触发 229 越权错误。
+    """
+    safe_limit = max(1, min(int(limit), 500))
+    clauses = []
+    params = [safe_limit]
+
+    if ingredient_id is not None:
+        clauses.append("l.ingredient_id = ?")
+        params.append(int(ingredient_id))
+    if ledger_type:
+        clauses.append("l.ledger_type = ?")
+        params.append(str(ledger_type))
+
+    where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+
+    if include_operator_name:
+        operator_col = "e.employee_name AS operator_name"
+        employee_join = "  LEFT JOIN tbl_employee e ON e.employee_id = l.operator_id "
+    else:
+        operator_col = "CAST(NULL AS NVARCHAR(20)) AS operator_name"
+        employee_join = ""
+
+    return s.query(
+        "SELECT TOP (?) "
+        "       l.ledger_id, l.ledger_time, l.ingredient_id, i.ingredient_code, "
+        "       i.ingredient_name, i.unit, l.ledger_type, l.qty, l.ref_type, "
+        "       l.purchase_order_id, l.order_id, po.purchase_no, l.operator_id, "
+        "       " + operator_col + ", l.remark "
+        "  FROM tbl_stock_ledger l "
+        "  JOIN tbl_ingredient i ON i.ingredient_id = l.ingredient_id "
+        "  LEFT JOIN tbl_purchase_order po ON po.purchase_order_id = l.purchase_order_id "
+        + employee_join
+        + where_sql
+        + " ORDER BY l.ledger_time DESC, l.ledger_id DESC",
+        tuple(params),
+    )
