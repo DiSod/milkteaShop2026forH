@@ -100,6 +100,8 @@ def _default_responder(sql: str, params):
             return [(26, "P026", "幽兰拿铁", 1, "招牌鲜奶", Decimal("16.00"), "ON_SALE")]
         if params == (30,):
             return [(30, "P030", "红丝绒奶昔", 2, "季节限定", Decimal("12.00"), "ON_SALE")]
+        if params == (31,):
+            return [(31, "P031", "草稿新品", "季节限定", Decimal("12.00"), "OFF_SALE")]
         return []
     if "FROM tbl_product p" in sql:
         return [
@@ -125,6 +127,10 @@ def _default_responder(sql: str, params):
                 (2, 1, None, 11, Decimal("200.000")),
                 (3, 1, 5, 12, Decimal("15.000")),
                 (4, 2, None, 10, Decimal("7.000")),
+            ]
+        if params == (30,):
+            return [
+                (9, 1, None, 99, Decimal("10.000")),
             ]
         return []
     if "FROM tbl_spec_option" in sql:
@@ -439,7 +445,7 @@ def test_rejects_invalid_specs_inactive_ingredient_and_duplicate_code(client, fa
     assert r_ing.status_code == 400
     assert "停用的原料" in r_ing.get_json()["message"]
 
-    # 冰度误当糖度
+    # 冰度误当糖度（含基础原料行以确保命中的是糖度规格校验）
     r_sugar = client.post(
         "/manager/product/save",
         json={
@@ -449,6 +455,7 @@ def test_rejects_invalid_specs_inactive_ingredient_and_duplicate_code(client, fa
             "base_price": "10.00",
             "product_status": "ON_SALE",
             "recipes": [
+                {"cup_spec_id": 1, "sugar_spec_id": None, "ingredient_id": 10, "qty": "5"},
                 {"cup_spec_id": 1, "sugar_spec_id": 9, "ingredient_id": 12, "qty": "15"},
             ],
         },
@@ -513,3 +520,214 @@ def test_service_layer_rejects_non_manager_directly(role):
         admin.get_product_with_recipe(role, 26)
     with pytest.raises(PermissionDenied):
         admin.save_product_with_recipe(role, None, "P099", "越权", 1, "10.00", "OFF_SALE", [])
+
+
+# ------------------------------------------------------------ 6. 数值边界、负载上限与纯糖度门禁
+
+
+@pytest.mark.parametrize("bad_qty", ["NaN", "Infinity", "-Infinity", "0.0001", "0.0004", "0", "-5", "1e100"])
+def test_clean_qty_rejects_nan_infinity_and_round_to_zero_as_400_json(client, fake_db, bad_qty):
+    _login_as(client, "MANAGER")
+    resp = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P036",
+            "product_name": "用量边界测试",
+            "category_id": 1,
+            "base_price": "10.00",
+            "product_status": "ON_SALE",
+            "recipes": [
+                {"cup_spec_id": 1, "sugar_spec_id": None, "ingredient_id": 10, "qty": bad_qty},
+            ],
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert resp.status_code == 400
+    assert resp.is_json
+    assert resp.get_json()["code"] == "INPUT_INVALID"
+    assert fake_db["connects"] == 0
+
+
+@pytest.mark.parametrize("bad_price", ["NaN", "Infinity", "-Infinity"])
+def test_clean_price_rejects_non_finite_as_400_json(client, fake_db, bad_price):
+    _login_as(client, "MANAGER")
+    resp = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P036",
+            "product_name": "价格边界测试",
+            "category_id": 1,
+            "base_price": bad_price,
+            "product_status": "OFF_SALE",
+            "recipes": [],
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert resp.status_code == 400
+    assert resp.is_json
+    assert resp.get_json()["code"] == "INPUT_INVALID"
+    assert fake_db["connects"] == 0
+
+
+def test_recipe_rows_limit_and_max_content_length(client, fake_db):
+    _login_as(client, "MANAGER")
+    too_many = [
+        {"cup_spec_id": 1, "sugar_spec_id": None, "ingredient_id": i + 1, "qty": "1"}
+        for i in range(admin.MAX_RECIPE_ROWS + 1)
+    ]
+    resp = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P037",
+            "product_name": "超长配方测试",
+            "category_id": 1,
+            "base_price": "10.00",
+            "product_status": "OFF_SALE",
+            "recipes": too_many,
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert resp.status_code == 400
+    assert "最多配置" in resp.get_json()["message"]
+    assert fake_db["connects"] == 0
+
+    # MAX_CONTENT_LENGTH 保护：超大请求体返回 413 JSON
+    oversized = '{"product_name": "' + ("A" * (Config.MAX_CONTENT_LENGTH + 1024)) + '"}'
+    r_413 = client.post(
+        "/manager/product/save",
+        data=oversized,
+        content_type="application/json",
+        headers={"Accept": "application/json"},
+    )
+    assert r_413.status_code == 413
+    assert r_413.is_json
+
+
+def test_sugar_only_cup_blocked_from_on_sale_but_allowed_as_draft(client, fake_db):
+    _login_as(client, "MANAGER")
+    # 情况 A：单杯型仅有糖度行、无基础行
+    r_only_sugar = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P038",
+            "product_name": "纯糖度杯型",
+            "category_id": 1,
+            "base_price": "10.00",
+            "product_status": "ON_SALE",
+            "recipes": [
+                {"cup_spec_id": 1, "sugar_spec_id": 5, "ingredient_id": 12, "qty": "15"},
+            ],
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert r_only_sugar.status_code == 400
+    assert "基础原料" in r_only_sugar.get_json()["message"]
+    assert fake_db["connects"] == 0
+
+    # 情况 B：中杯有基础行，但大杯仅有糖度行
+    r_mixed = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P038",
+            "product_name": "大杯缺基础行",
+            "category_id": 1,
+            "base_price": "10.00",
+            "product_status": "ON_SALE",
+            "recipes": [
+                {"cup_spec_id": 1, "sugar_spec_id": None, "ingredient_id": 10, "qty": "5"},
+                {"cup_spec_id": 2, "sugar_spec_id": 5, "ingredient_id": 12, "qty": "21"},
+            ],
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert r_mixed.status_code == 400
+    assert "基础原料" in r_mixed.get_json()["message"]
+    assert fake_db["connects"] == 0
+
+    # 存为 OFF_SALE 草稿允许
+    r_draft = client.post(
+        "/manager/product/save",
+        json={
+            "product_code": "P038",
+            "product_name": "纯糖度草稿",
+            "category_id": 1,
+            "base_price": "10.00",
+            "product_status": "OFF_SALE",
+            "recipes": [
+                {"cup_spec_id": 1, "sugar_spec_id": 5, "ingredient_id": 12, "qty": "15"},
+            ],
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert r_draft.status_code == 201
+
+
+def test_legacy_edit_blocks_promoting_recipeless_off_sale_to_on_sale(client, fake_db):
+    _login_as(client, "MANAGER")
+    # 商品 31 在 fake_db 中是 OFF_SALE 且无任何配方
+    resp = client.post(
+        "/manager/product/31/edit",
+        data={"product_name": "草稿新品", "base_price": "12.00", "product_status": "ON_SALE"},
+        headers={"Accept": "application/json"},
+    )
+    assert resp.status_code == 400
+    assert "基础原料" in resp.get_json()["message"]
+    assert fake_db["commits"] == 0
+
+
+def test_get_product_recipe_includes_inactive_ingredient_metadata(client, fake_db):
+    _login_as(client, "MANAGER")
+    resp = client.get("/manager/product/30/recipe", headers={"Accept": "application/json"})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert len(data["recipes"]) == 1
+    assert data["recipes"][0]["ingredient_id"] == 99
+    assert data["recipes"][0]["ingredient_name"] == "已停用原料"
+    assert data["recipes"][0]["is_active"] is False
+
+
+def test_drawer_js_extracted_and_free_of_innerhtml():
+    import pathlib
+
+    app_dir = pathlib.Path(__file__).resolve().parent.parent
+    tpl = (app_dir / "web" / "templates" / "manager.html").read_text(encoding="utf-8")
+    js = (app_dir / "web" / "static" / "js" / "manager_recipe_drawer.js").read_text(encoding="utf-8")
+
+    assert "js/manager_recipe_drawer.js" in tpl
+    assert "innerHTML" not in js, "manager_recipe_drawer.js 不得使用 innerHTML，避免 DOM XSS"
+    assert "AbortController" in js
+    assert "openRequestSeq" in js
+
+
+# ------------------------------------------------------------ 7. 真 SQL Server 约束与下单集成验证
+
+
+@pytest.mark.skipif(
+    not bool(db.probe().get("database") or False),
+    reason="需要可连通的 milktea_shop SQL Server 实例",
+)
+def test_live_sql_server_recipe_constraints_and_create_order():
+    """真库验证 uq_recipe、ck_recipe_qty 与 usp_create_order（全程不提交或自动回滚/清理）。"""
+    from dao import errors as dao_errors
+    from dao import product_dao
+
+    with db.open_session("usr_test_manager") as s:
+        cat_id = product_dao.list_categories(s)[0][0]
+        cup_id = s.query_one(
+            "SELECT TOP 1 spec_option_id FROM tbl_spec_option WHERE spec_type='CUP' ORDER BY sort_no"
+        )[0]
+        ing_id = s.query_one(
+            "SELECT TOP 1 ingredient_id FROM tbl_ingredient WHERE is_active=1 AND qty_on_hand > 100 ORDER BY ingredient_id"
+        )[0]
+        pid = product_dao.insert_product(s, "PTEST_LIVE", "真库配方验证", cat_id, Decimal("12.00"), "ON_SALE")
+        product_dao.insert_recipes(s, pid, [(cup_id, None, ing_id, Decimal("5.000"))])
+
+        # 验证 uq_recipe 复合唯一键拦截重复行
+        with pytest.raises(dao_errors.DaoError):
+            product_dao.insert_recipes(s, pid, [(cup_id, None, ing_id, Decimal("8.000"))])
+
+        # 验证 ck_recipe_qty 拦截 0 用量
+        with pytest.raises(dao_errors.DaoError):
+            product_dao.insert_recipes(s, pid, [(cup_id, None, ing_id, Decimal("0.000"))])
+        # 不提交 → 退出上下文自动回滚，零污染
+

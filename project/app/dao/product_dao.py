@@ -94,7 +94,7 @@ def update_product_full(s, product_id: int, name: str, category_id: int,
 
 
 def list_recipe_summaries(s) -> list:
-    """按商品 + 杯型汇总有效配方项数（与 vw_product_stock_availability 口径对齐：qty > 0 且原料启用）。"""
+    """按商品 + 杯型汇总有效配方项数（与 vw_product_stock_availability 及无糖下单口径对齐）。"""
     return s.query(
         "SELECT r.product_id, r.cup_spec_id, cs.spec_name, cs.sort_no, COUNT(*) AS item_count "
         "  FROM tbl_recipe r "
@@ -102,6 +102,7 @@ def list_recipe_summaries(s) -> list:
         "  JOIN tbl_ingredient i ON i.ingredient_id = r.ingredient_id "
         " WHERE r.qty > 0 AND i.is_active = 1 "
         " GROUP BY r.product_id, r.cup_spec_id, cs.spec_name, cs.sort_no "
+        "HAVING SUM(CASE WHEN r.sugar_spec_id IS NULL THEN 1 ELSE 0 END) > 0 "
         " ORDER BY r.product_id, cs.sort_no, r.cup_spec_id"
     )
 

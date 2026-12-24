@@ -64,6 +64,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     CSRF_ENABLED = True
+    MAX_CONTENT_LENGTH = int(_env_first("APP_MAX_CONTENT_LENGTH", default=str(1024 * 1024)))
 
     @classmethod
     def connection_string(cls) -> str:

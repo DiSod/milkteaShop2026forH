@@ -22,6 +22,7 @@ STATUS_LABEL = {"ON_SALE": "在售", "OFF_SALE": "已下架"}
 MAX_CODE = 16
 MAX_NAME = 40
 MAX_RECIPE_QTY = Decimal("999999999.999")
+MAX_RECIPE_ROWS = 300
 
 
 def _require_manager(role: str) -> None:
@@ -34,6 +35,8 @@ def _clean_price(text) -> Decimal:
         price = Decimal(str(text).strip())
     except (InvalidOperation, AttributeError, ValueError):
         raise ValidationError("价格必须是数字")
+    if not price.is_finite():
+        raise ValidationError("价格必须是有效数字")
     if price < 0:
         raise ValidationError("价格不能为负")
     if price > Decimal("9999.9999"):
@@ -46,11 +49,19 @@ def _clean_qty(text) -> Decimal:
         qty = Decimal(str(text).strip())
     except (InvalidOperation, AttributeError, ValueError):
         raise ValidationError("原料用量必须是数字")
-    if qty <= 0:
-        raise ValidationError("原料用量必须大于 0")
+    if not qty.is_finite():
+        raise ValidationError("原料用量必须是有效数字")
     if qty > MAX_RECIPE_QTY:
         raise ValidationError("原料用量超出可用范围")
-    return qty.quantize(Decimal("0.001"))
+    try:
+        qty = qty.quantize(Decimal("0.001"))
+    except InvalidOperation:
+        raise ValidationError("原料用量超出可用范围")
+    if qty <= 0:
+        raise ValidationError("原料用量必须大于 0（最小支持 0.001）")
+    if qty > MAX_RECIPE_QTY:
+        raise ValidationError("原料用量超出可用范围")
+    return qty
 
 
 def _clean_text(value, field: str, limit: int) -> str:
@@ -68,6 +79,8 @@ def _clean_recipe_rows(recipe_rows) -> list:
         return []
     if not isinstance(recipe_rows, list):
         raise ValidationError("配方数据格式无效")
+    if len(recipe_rows) > MAX_RECIPE_ROWS:
+        raise ValidationError("单次最多配置 %d 条配方明细" % MAX_RECIPE_ROWS)
 
     cleaned = []
     seen_keys = set()
@@ -102,6 +115,24 @@ def _clean_recipe_rows(recipe_rows) -> list:
         cleaned.append((cup_spec_id, sugar_spec_id, ingredient_id, qty))
 
     return cleaned
+
+
+def _validate_on_sale_recipes(cleaned_recipes: list) -> None:
+    """上架销售门禁：至少 1 个杯型有基础原料，且每个已配置杯型均需至少 1 条基础原料（sugar_spec_id IS NULL）。"""
+    if not cleaned_recipes:
+        raise ValidationError(
+            "上架销售（在售）至少需要为 1 个杯型配置 1 条有效基础原料配方；请添加基础原料后再上架，或点击「存为下架草稿」"
+        )
+    all_cups = {cup_id for cup_id, _sugar_id, _ing_id, _qty in cleaned_recipes}
+    base_cups = {
+        cup_id
+        for cup_id, sugar_id, _ing_id, _qty in cleaned_recipes
+        if sugar_id is None
+    }
+    if not base_cups or (all_cups - base_cups):
+        raise ValidationError(
+            "每个可售杯型至少需要配置 1 条基础原料（与糖度无关），否则顾客选择「无糖」时无法下单；请补全基础原料或存为下架草稿"
+        )
 
 
 def _build_recipe_meta(products, recipe_summaries) -> tuple:
@@ -280,6 +311,25 @@ def get_product_with_recipe(role: str, product_id) -> dict:
         if prod is None:
             raise NotFound("商品不存在")
         recipes = product_dao.list_recipes_for_product(s, product_id)
+        all_ingredients = stock_dao.list_ingredients(s)
+
+    ing_lookup = {int(i[0]): i for i in all_ingredients}
+    recipe_items = []
+    for r in recipes:
+        ing_id = int(r[3])
+        ing = ing_lookup.get(ing_id)
+        recipe_items.append(
+            {
+                "recipe_id": int(r[0]),
+                "cup_spec_id": int(r[1]),
+                "sugar_spec_id": int(r[2]) if r[2] is not None else None,
+                "ingredient_id": ing_id,
+                "qty": float(r[4]),
+                "ingredient_name": ing[2] if ing else ("原料 #%d" % ing_id),
+                "unit": ing[3] if ing else "",
+                "is_active": bool(ing[10]) if ing else False,
+            }
+        )
 
     return {
         "product": {
@@ -291,16 +341,7 @@ def get_product_with_recipe(role: str, product_id) -> dict:
             "base_price": "%.2f" % Decimal(str(prod[5])),
             "product_status": prod[6],
         },
-        "recipes": [
-            {
-                "recipe_id": int(r[0]),
-                "cup_spec_id": int(r[1]),
-                "sugar_spec_id": int(r[2]) if r[2] is not None else None,
-                "ingredient_id": int(r[3]),
-                "qty": float(r[4]),
-            }
-            for r in recipes
-        ],
+        "recipes": recipe_items,
     }
 
 
@@ -335,10 +376,8 @@ def save_product_with_recipe(
         raise ValidationError("请选择商品分类")
 
     cleaned_recipes = _clean_recipe_rows(recipe_rows)
-    if status == "ON_SALE" and not cleaned_recipes:
-        raise ValidationError(
-            "上架销售（在售）至少需要为 1 个杯型配置 1 条有效原料配方；请添加原料后再上架，或点击「存为下架草稿」"
-        )
+    if status == "ON_SALE":
+        _validate_on_sale_recipes(cleaned_recipes)
 
     with db.open_session(db_user_for(role)) as s:
         known_categories = {int(row[0]) for row in product_dao.list_categories(s)}
@@ -415,8 +454,19 @@ def update(role: str, product_id, name, price, status) -> int:
         raise ValidationError("商品编号无效")
 
     with db.open_session(db_user_for(role)) as s:
-        if product_dao.get_product(s, product_id) is None:
+        existing = product_dao.get_product(s, product_id)
+        if existing is None:
             raise NotFound("商品不存在")
+        if status == "ON_SALE" and existing[5] != "ON_SALE":
+            active_ingredient_ids = {
+                int(i[0]) for i in stock_dao.list_ingredients(s) if i[10]
+            }
+            valid_rows = [
+                (int(r[1]), int(r[2]) if r[2] is not None else None, int(r[3]), r[4])
+                for r in product_dao.list_recipes_for_product(s, product_id)
+                if Decimal(str(r[4])) > 0 and int(r[3]) in active_ingredient_ids
+            ]
+            _validate_on_sale_recipes(valid_rows)
         changed = product_dao.update_product(s, product_id, name, price, status)
         s.commit()
     return changed
