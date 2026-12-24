@@ -66,6 +66,35 @@
     }
   }
 
+  var poFromAlertsForm = document.getElementById("poFromAlertsForm");
+  if (poFromAlertsForm) {
+    poFromAlertsForm.addEventListener("submit", function (event) {
+      if (poFromAlertsForm.dataset.submitting === "1") {
+        event.preventDefault();
+        return;
+      }
+      if (
+        typeof poFromAlertsForm.reportValidity === "function" &&
+        !poFromAlertsForm.reportValidity()
+      ) {
+        event.preventDefault();
+        return;
+      }
+      var checkedCount = lowStockCheckboxes.filter(function (c) {
+        return c.checked;
+      }).length;
+      if (checkedCount === 0) {
+        event.preventDefault();
+        return;
+      }
+      poFromAlertsForm.dataset.submitting = "1";
+      if (generatePoBtn) {
+        generatePoBtn.disabled = true;
+        generatePoBtn.textContent = "正在生成采购单…";
+      }
+    });
+  }
+
   if (lowStockCheckboxes.length > 0) {
     lowStockCheckboxes.forEach(function (cb) {
       syncPoRowState(cb);

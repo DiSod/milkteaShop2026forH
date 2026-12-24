@@ -17,10 +17,14 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from config import db_user_for
-from dao import db, purchase_dao, stock_dao
+from dao import db, order_dao, purchase_dao, stock_dao
 from service.errors import BusinessRuleViolation, NotFound, PermissionDenied, ValidationError
 
 ROLES = ("STOCKER", "MANAGER")
+
+# 对齐 tbl_purchase_order_detail 的 DECIMAL(12,3) / DECIMAL(12,4) 精度上限
+_MAX_QTY = Decimal("999999999.999")
+_MAX_UNIT_PRICE = Decimal("99999999.9999")
 
 LEDGER_TYPE_LABELS = {
     "PURCHASE_IN": "采购入库",
@@ -40,8 +44,14 @@ def _positive_qty(text, field: str = "数量") -> Decimal:
         qty = Decimal(str(text).strip())
     except (InvalidOperation, AttributeError, ValueError):
         raise ValidationError("%s必须是数字" % field)
+    if not qty.is_finite():
+        raise ValidationError("%s必须是有效数字" % field)
     if qty <= 0:
         raise ValidationError("%s必须大于 0" % field)
+    if qty > _MAX_QTY:
+        raise ValidationError("%s超出允许范围（最大 %s）" % (field, _MAX_QTY))
+    if qty != qty.quantize(Decimal("0.001")):
+        raise ValidationError("%s最多保留 3 位小数" % field)
     return qty
 
 
@@ -50,8 +60,14 @@ def _non_negative_price(text, field: str = "单价") -> Decimal:
         price = Decimal(str(text).strip())
     except (InvalidOperation, AttributeError, ValueError):
         raise ValidationError("%s必须是数字" % field)
+    if not price.is_finite():
+        raise ValidationError("%s必须是有效数字" % field)
     if price < 0:
         raise ValidationError("%s不能小于 0" % field)
+    if price > _MAX_UNIT_PRICE:
+        raise ValidationError("%s超出允许范围（最大 %s）" % (field, _MAX_UNIT_PRICE))
+    if price != price.quantize(Decimal("0.0001")):
+        raise ValidationError("%s最多保留 4 位小数" % field)
     return price
 
 
@@ -71,22 +87,31 @@ def _attention_rank(row) -> int:
 
 
 def _parse_optional_int(value):
+    """解析可选正整数筛选参数，返回 ``(parsed_value, is_invalid)``。"""
     if value is None:
-        return None
+        return None, False
     text = str(value).strip()
     if not text:
-        return None
+        return None, False
     try:
-        return int(text)
+        parsed = int(text)
     except ValueError:
-        return None
+        return None, True
+    if parsed <= 0:
+        return None, True
+    return parsed, False
 
 
 def _parse_optional_ledger_type(value):
-    if not value:
-        return None
+    """解析可选流水类型筛选参数，返回 ``(parsed_value, is_invalid)``。"""
+    if value is None:
+        return None, False
     text = str(value).strip().upper()
-    return text if text in LEDGER_TYPE_LABELS else None
+    if not text:
+        return None, False
+    if text in LEDGER_TYPE_LABELS:
+        return text, False
+    return None, True
 
 
 def overview(
@@ -97,8 +122,13 @@ def overview(
 ) -> dict:
     """库存查询：原料全量 + 低于补货点的预警 + 人工沽清清单 + 待收货明细 + 库存流水。"""
     _require_stock(role)
-    parsed_ing_id = _parse_optional_int(ledger_ingredient_id)
-    parsed_type = _parse_optional_ledger_type(ledger_type)
+    parsed_ing_id, invalid_ing_id = _parse_optional_int(ledger_ingredient_id)
+    parsed_type, invalid_type = _parse_optional_ledger_type(ledger_type)
+    ledger_filter_warnings = []
+    if invalid_ing_id:
+        ledger_filter_warnings.append("流水原料筛选参数无效，已展示全部原料流水")
+    if invalid_type:
+        ledger_filter_warnings.append("流水变动类型参数无效，已展示全部类型流水")
 
     with db.open_session(db_user_for(role)) as s:
         ingredients = list(stock_dao.list_ingredients(s))
@@ -124,6 +154,19 @@ def overview(
             suppliers = []
             preferred_suppliers = {}
 
+    in_transit_by_ingredient = {}
+    for line in open_lines:
+        if line[3] not in ("ORDERED", "PARTIAL"):
+            continue
+        ing_id = int(line[4])
+        entry = in_transit_by_ingredient.setdefault(
+            ing_id,
+            {"purchase_nos": [], "qty_remaining": Decimal("0")},
+        )
+        if line[2] not in entry["purchase_nos"]:
+            entry["purchase_nos"].append(line[2])
+        entry["qty_remaining"] += Decimal(str(line[10]))
+
     ingredient_costs = {row[0]: row[8] for row in ingredients}
     return {
         "ingredients": ingredients,
@@ -135,11 +178,13 @@ def overview(
         "suppliers": suppliers,
         "preferred_suppliers": preferred_suppliers,
         "ingredient_costs": ingredient_costs,
+        "in_transit_by_ingredient": in_transit_by_ingredient,
         "ledger_history": ledger_history,
         "ledger_filters": {
             "ingredient_id": parsed_ing_id,
             "ledger_type": parsed_type or "",
         },
+        "ledger_filter_warnings": ledger_filter_warnings,
         "ledger_type_labels": LEDGER_TYPE_LABELS,
     }
 
@@ -193,10 +238,17 @@ def create_purchase_orders_from_alerts(
             }
         )
 
-    target_date = order_date or date.today()
     created = []
     with db.open_session(db_user_for(role)) as s:
+        if order_date is None:
+            target_date = date.fromisoformat(str(order_dao.today(s)))
+        elif isinstance(order_date, str):
+            target_date = date.fromisoformat(order_date)
+        else:
+            target_date = order_date
+
         supplier_cache = {}
+        ingredient_names = {}
         grouped = {}
         for item in normalized:
             ing = stock_dao.get_ingredient(s, item["ingredient_id"])
@@ -204,6 +256,7 @@ def create_purchase_orders_from_alerts(
                 raise NotFound("原料不存在")
             if not ing[10]:
                 raise BusinessRuleViolation("原料「%s」已停用，无法生成采购单" % ing[2])
+            ingredient_names[item["ingredient_id"]] = ing[2]
 
             sid = item["supplier_id"]
             if sid not in supplier_cache:
@@ -214,6 +267,20 @@ def create_purchase_orders_from_alerts(
 
             grouped.setdefault(sid, []).append(item)
 
+        # 检查本次勾选原料是否已有 ORDERED / PARTIAL 在途采购单，供调用方明确提示
+        open_rows = purchase_dao.list_open_orders_by_ingredients(
+            s, [item["ingredient_id"] for item in normalized]
+        )
+        in_transit_map = {}
+        for ing_id, po_no, _status, qty_rem in open_rows:
+            entry = in_transit_map.setdefault(
+                int(ing_id),
+                {"purchase_nos": [], "qty_remaining": Decimal("0")},
+            )
+            if po_no not in entry["purchase_nos"]:
+                entry["purchase_nos"].append(po_no)
+            entry["qty_remaining"] += Decimal(str(qty_rem))
+
         for sid, group_items in grouped.items():
             purchase_no = purchase_dao.next_purchase_no(s, order_date=target_date)
             po_id = purchase_dao.create_purchase_order(
@@ -223,6 +290,7 @@ def create_purchase_orders_from_alerts(
                 order_date=target_date,
                 ordered_by=ordered_by,
             )
+            group_warnings = []
             for item in group_items:
                 purchase_dao.add_purchase_order_detail(
                     s,
@@ -231,6 +299,16 @@ def create_purchase_orders_from_alerts(
                     qty_ordered=item["qty_ordered"],
                     unit_price=item["unit_price"],
                 )
+                existing = in_transit_map.get(item["ingredient_id"])
+                if existing:
+                    group_warnings.append(
+                        {
+                            "ingredient_id": item["ingredient_id"],
+                            "ingredient_name": ingredient_names[item["ingredient_id"]],
+                            "purchase_nos": list(existing["purchase_nos"]),
+                            "qty_remaining": existing["qty_remaining"],
+                        }
+                    )
             created.append(
                 {
                     "purchase_order_id": po_id,
@@ -238,6 +316,7 @@ def create_purchase_orders_from_alerts(
                     "supplier_id": sid,
                     "supplier_name": supplier_cache[sid],
                     "line_count": len(group_items),
+                    "in_transit_warnings": group_warnings,
                 }
             )
         s.commit()

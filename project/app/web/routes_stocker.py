@@ -47,6 +47,8 @@ def index():
         )
     else:
         data = stock.overview(staff["role"])
+    for msg in data.get("ledger_filter_warnings", ()):
+        flash(msg, "warning")
     if data["open_lines"]:
         default_tab = "receive"
     elif data["low_stock_alerts"] or data["manual_sold_out"]:

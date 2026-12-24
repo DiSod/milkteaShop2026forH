@@ -144,16 +144,25 @@
     {% set active_suppliers = suppliers|default([]) %}
     {% set pref_map = preferred_suppliers|default({}) %}
     {% set cost_map = ingredient_costs|default({}) %}
+    {% set in_transit_map = in_transit_by_ingredient|default({}) %}
 
     {% if is_manager and low_stock_alerts %}
+    {% set default_checked = namespace(n=0) %}
+    {% for a in low_stock_alerts %}
+      {% if not in_transit_map.get(a[0]) %}{% set default_checked.n = default_checked.n + 1 %}{% endif %}
+    {% endfor %}
     <form id="poFromAlertsForm" method="post" action="{{ url_for('manager.create_purchase_orders_from_alerts') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="stocker-po-header mt-2 mb-3">
         <h6 class="mt-0 mb-0">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h6>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="text-muted small">按供应商自动分组生成采购单</span>
-          <button class="btn btn-primary btn-sm" id="generate-po-btn" type="submit" data-po-submit>
-            生成采购单（已选 {{ low_stock_alerts|length }} 项）
+          <button class="btn btn-primary btn-sm"
+                  id="generate-po-btn"
+                  type="submit"
+                  data-po-submit
+                  {% if default_checked.n == 0 %}disabled{% endif %}>
+            生成采购单（已选 {{ default_checked.n }} 项）
           </button>
         </div>
       </div>
@@ -165,7 +174,7 @@
                 <input class="form-check-input"
                        id="select-all-low-stock"
                        type="checkbox"
-                       checked
+                       {% if default_checked.n == low_stock_alerts|length %}checked{% endif %}
                        aria-label="全选低库存原料">
               </th>
               <th>原料</th>
@@ -180,18 +189,27 @@
           {% for a in low_stock_alerts %}
             {% set pref_sup = pref_map.get(a[0]) %}
             {% set default_cost = cost_map.get(a[0], 0) %}
-            <tr data-po-row>
+            {% set in_transit = in_transit_map.get(a[0]) %}
+            <tr data-po-row class="{{ 'table-light' if in_transit }}">
               <td>
                 <input class="form-check-input low-stock-checkbox"
                        type="checkbox"
                        name="selected_ingredient_ids"
                        value="{{ a[0] }}"
-                       checked
+                       {% if not in_transit %}checked{% endif %}
                        aria-label="选择 {{ a[2] }}">
               </td>
               <td>
                 <span class="fw-medium">{{ a[2] }}</span>
                 <span class="text-muted small">{{ a[1] }}</span>
+                {% if in_transit %}
+                  <div class="mt-1">
+                    <span class="badge bg-info text-dark"
+                          title="已有在途采购单，默认不勾选以避免重复下单">
+                      在途 {{ in_transit.purchase_nos|join('、') }}（待收 {{ in_transit.qty_remaining|fmtqty }} {{ a[3] }}）
+                    </span>
+                  </div>
+                {% endif %}
               </td>
               <td class="text-end tabular-nums">
                 {{ a[5]|fmtqty }} / {{ a[6]|fmtqty }} {{ a[3] }}
@@ -203,6 +221,8 @@
                 <select class="form-select form-select-sm stocker-po-select"
                         name="supplier_id_{{ a[0] }}"
                         aria-label="{{ a[2] }} 供应商"
+                        required
+                        {% if in_transit %}disabled{% endif %}
                         data-po-field>
                   <option value="">请选择供应商</option>
                   {% for sup in active_suppliers %}
@@ -215,7 +235,10 @@
                        type="number"
                        name="qty_ordered_{{ a[0] }}"
                        min="0.001"
+                       max="999999999.999"
                        step="0.001"
+                       required
+                       {% if in_transit %}disabled{% endif %}
                        value="{{ a[8]|fmtqty }}"
                        aria-label="{{ a[2] }} 采购数量"
                        data-po-field>
@@ -225,7 +248,10 @@
                        type="number"
                        name="unit_price_{{ a[0] }}"
                        min="0"
+                       max="99999999.9999"
                        step="0.0001"
+                       required
+                       {% if in_transit %}disabled{% endif %}
                        value="{{ '%.4f'|format(default_cost|float) }}"
                        aria-label="{{ a[2] }} 单价"
                        data-po-field>
@@ -254,8 +280,14 @@
         </thead>
         <tbody>
         {% for a in low_stock_alerts %}
+          {% set in_transit = in_transit_map.get(a[0]) %}
           <tr>
-            <td>{{ a[2] }} <span class="text-muted small">{{ a[1] }}</span></td>
+            <td>
+              {{ a[2] }} <span class="text-muted small">{{ a[1] }}</span>
+              {% if in_transit %}
+                <span class="badge bg-info text-dark ms-1">在途 {{ in_transit.purchase_nos|join('、') }}</span>
+              {% endif %}
+            </td>
             <td>{{ a[3] }}</td>
             <td class="text-end tabular-nums">{{ a[5]|fmtqty }}</td>
             <td class="text-end tabular-nums">{{ a[6]|fmtqty }}</td>

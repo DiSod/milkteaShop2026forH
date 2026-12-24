@@ -105,4 +105,22 @@ def create_purchase_orders_from_alerts():
     )
     log.info("低库存一键生成采购单 count=%d pos=%s", len(created), summary)
     flash("已生成 %d 张采购单：%s" % (len(created), summary), "success")
+
+    in_transit_notes = []
+    seen_warn_ing = set()
+    for po in created:
+        for warn in po.get("in_transit_warnings") or ():
+            if warn["ingredient_id"] in seen_warn_ing:
+                continue
+            seen_warn_ing.add(warn["ingredient_id"])
+            in_transit_notes.append(
+                "%s（已有在途 %s）"
+                % (warn["ingredient_name"], "、".join(warn["purchase_nos"]))
+            )
+    if in_transit_notes:
+        flash(
+            "注意：以下原料已有在途采购单，请注意核对避免重复进货：%s"
+            % "；".join(in_transit_notes),
+            "warning",
+        )
     return redirect(url_for("stocker.index", tab="receive"))

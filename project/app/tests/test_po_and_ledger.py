@@ -10,6 +10,7 @@
   5. /stocker 页面上 MANAGER 可见采购单控件、STOCKER 只读且无控件、双方均可折叠/筛选库存流水。
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 from datetime import date, datetime
 from decimal import Decimal
@@ -19,7 +20,8 @@ import pytest
 
 from app import create_app
 from config import Config
-from dao import db, purchase_dao, stock_dao
+from dao import db, order_dao, purchase_dao, stock_dao
+from dao.errors import DaoError
 from service import stock
 from service.errors import BusinessRuleViolation, NotFound, PermissionDenied, ValidationError
 
@@ -274,10 +276,27 @@ class _InMemoryStore:
                 ),
             )
 
+        def _list_open_orders_by_ingredients(_s, ingredient_ids):
+            wanted = {int(iid) for iid in ingredient_ids}
+            out = []
+            for det in store.po_details.values():
+                if det["ingredient_id"] not in wanted:
+                    continue
+                po = store.purchase_orders[det["purchase_order_id"]]
+                if po["order_status"] not in ("ORDERED", "PARTIAL"):
+                    continue
+                rem = det["qty_ordered"] - det["qty_received"]
+                if rem <= 0:
+                    continue
+                out.append((det["ingredient_id"], po["purchase_no"], po["order_status"], rem))
+            return out
+
+        monkeypatch.setattr(order_dao, "today", lambda _s: "2026-09-23")
         monkeypatch.setattr(purchase_dao, "next_purchase_no", _next_po_no)
         monkeypatch.setattr(purchase_dao, "create_purchase_order", _create_po)
         monkeypatch.setattr(purchase_dao, "add_purchase_order_detail", _add_detail)
         monkeypatch.setattr(purchase_dao, "list_open_lines", _list_open_lines)
+        monkeypatch.setattr(purchase_dao, "list_open_orders_by_ingredients", _list_open_orders_by_ingredients)
         monkeypatch.setattr(purchase_dao, "get_line", _get_line)
         monkeypatch.setattr(purchase_dao, "add_received", _add_received)
         monkeypatch.setattr(purchase_dao, "count_open_lines", _count_open)
@@ -312,6 +331,9 @@ def test_purchase_dao_preferred_suppliers_and_next_po_no():
             [(7, 1), (3, 2)],
             [("PO20261223007",)],
             [],
+            [("2026-12-25",)],
+            [("PO20261225012",)],
+            [(42,)],
         ]
     )
     pref = purchase_dao.list_preferred_suppliers(s)
@@ -323,9 +345,27 @@ def test_purchase_dao_preferred_suppliers_and_next_po_no():
     po_next = purchase_dao.next_purchase_no(s, order_date=date(2026, 12, 23))
     assert po_next == "PO20261223008"
     assert "UPDLOCK, HOLDLOCK" in s.calls[1][1]
+    assert "NOT LIKE '%[^0-9]%'" in s.calls[1][1]
 
     po_first = purchase_dao.next_purchase_no(s, order_date=date(2026, 12, 24))
     assert po_first == "PO20261224001"
+
+    # order_date=None 时使用库内 SYSDATETIME() 日期而非 Python date.today()
+    po_db_today = purchase_dao.next_purchase_no(s)
+    assert po_db_today == "PO20261225013"
+    assert "SYSDATETIME()" in s.calls[3][1]
+
+    # create_purchase_order 必须通过 OUTPUT INSERTED 单批原子返回主键，禁止使用 s.identity()
+    po_id = purchase_dao.create_purchase_order(
+        s, "PO20261225013", supplier_id=1, order_date=date(2026, 12, 25), ordered_by=1
+    )
+    assert po_id == 42
+    kind, sql, params = s.calls[5]
+    assert kind == "query"
+    assert "DECLARE @out TABLE (purchase_order_id INT)" in sql
+    assert "OUTPUT INSERTED.purchase_order_id INTO @out" in sql
+    assert "SELECT purchase_order_id FROM @out" in sql
+    assert params == ("PO20261225013", 1, date(2026, 12, 25), 1)
 
 
 def test_stock_dao_list_ledger_history_filters_and_operator_join():
@@ -401,6 +441,36 @@ def test_create_po_from_alerts_groups_by_supplier_and_commits(monkeypatch):
             [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "10", "unit_price": "-0.01"}],
             ValidationError,
             "单价不能小于 0",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "10", "unit_price": "NaN"}],
+            ValidationError,
+            "单价必须是有效数字",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "10", "unit_price": "Infinity"}],
+            ValidationError,
+            "单价必须是有效数字",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "10", "unit_price": "100000000"}],
+            ValidationError,
+            "单价超出允许范围",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "10", "unit_price": "0.00001"}],
+            ValidationError,
+            "单价最多保留 4 位小数",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "NaN", "unit_price": "0.02"}],
+            ValidationError,
+            "采购数量必须是有效数字",
+        ),
+        (
+            [{"ingredient_id": "7", "supplier_id": "1", "qty_ordered": "1.2345", "unit_price": "0.02"}],
+            ValidationError,
+            "采购数量最多保留 3 位小数",
         ),
         (
             [
@@ -592,3 +662,198 @@ def test_ledger_panel_filterable_for_stocker_and_manager(client, monkeypatch, ro
     assert "晨光乳业整箱验收" in ing_html
     assert "PO20260919001" in ing_html
     assert "幽兰拿铁 x2" not in ing_html
+
+    # 非法流水筛选参数应给出明确警告，而不是静默清空
+    bad_html = client.get("/stocker?ledger_ingredient_id=abc&ledger_type=INVALID").get_data(as_text=True)
+    assert "alert-warning" in bad_html
+    assert "流水原料筛选参数无效" in bad_html
+    assert "流水变动类型参数无效" in bad_html
+
+
+def test_in_transit_po_warning_and_required_select_and_db_date(client, monkeypatch):
+    store = _InMemoryStore()
+    store.patch(monkeypatch)
+    monkeypatch.setattr(order_dao, "today", lambda _s: "2026-10-01")
+    _set_staff(client, "MANAGER", employee_id=1, name="张店长")
+
+    # 模板中 supplier_id 下拉框应具备 required 属性
+    page1 = client.get("/stocker?tab=alerts").get_data(as_text=True)
+    assert re.search(r'<select[^>]*name="supplier_id_7"[^>]*required', page1)
+
+    # 先为原料 7 生成一张采购单（使用 order_dao.today 返回的 2026-10-01）
+    r1 = client.post(
+        "/manager/purchase-orders/from-alerts",
+        data={
+            "selected_ingredient_ids": ["7"],
+            "supplier_id_7": "1",
+            "qty_ordered_7": "1000",
+            "unit_price_7": "0.0220",
+        },
+    )
+    assert r1.status_code == 302
+    assert list(store.purchase_orders.values())[0]["purchase_no"] == "PO20261001001"
+
+    # 回到预警页应展示在途提示徽章，并默认不勾选原料 7
+    page2 = client.get("/stocker?tab=alerts").get_data(as_text=True)
+    assert "在途 PO20261001001" in page2
+    assert "生成采购单（已选 2 项）" in page2
+
+    # 若店长仍强制对已在途原料 7 再次下单，应同时给出在途警告提示
+    r2 = client.post(
+        "/manager/purchase-orders/from-alerts",
+        data={
+            "selected_ingredient_ids": ["7"],
+            "supplier_id_7": "1",
+            "qty_ordered_7": "500",
+            "unit_price_7": "0.0220",
+        },
+    )
+    assert r2.status_code == 302
+    page3 = client.get(r2.headers["Location"]).get_data(as_text=True)
+    assert "alert-warning" in page3
+    assert "已有在途 PO20261001001" in page3
+
+
+# ---------------------------------------------------------------- 5. 真 SQL Server 集成测试
+
+
+def _live_db_ready() -> bool:
+    try:
+        return bool(db.probe().get("database"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_skip_no_live_db = pytest.mark.skipif(
+    not _live_db_ready(), reason="需要可连通的 milktea_shop 实例"
+)
+
+
+@_skip_no_live_db
+def test_live_manager_create_po_and_details_with_output_inserted():
+    """真库验证 usr_test_manager 建单：OUTPUT INSERTED 返回真实主键，写入明细不触发 FK 错误。"""
+    with db.open_session("usr_test_manager") as s:
+        suppliers = purchase_dao.list_active_suppliers(s)
+        ingredients = [row for row in stock_dao.list_ingredients(s) if row[10]]
+        mgr_row = s.query_one(
+            "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+        )
+        assert suppliers and ingredients and mgr_row
+
+        supplier_id = int(suppliers[0][0])
+        ingredient_id = int(ingredients[0][0])
+        ordered_by = int(mgr_row[0])
+        target_date = date.fromisoformat(str(order_dao.today(s)))
+
+        po_no = purchase_dao.next_purchase_no(s, order_date=target_date)
+        po_id = purchase_dao.create_purchase_order(
+            s,
+            purchase_no=po_no,
+            supplier_id=supplier_id,
+            order_date=target_date,
+            ordered_by=ordered_by,
+        )
+        assert po_id > 0
+
+        purchase_dao.add_purchase_order_detail(
+            s,
+            purchase_order_id=po_id,
+            ingredient_id=ingredient_id,
+            qty_ordered=Decimal("100.000"),
+            unit_price=Decimal("0.0250"),
+        )
+
+        hdr = s.query_one(
+            "SELECT purchase_no, order_status FROM tbl_purchase_order WHERE purchase_order_id = ?",
+            (po_id,),
+        )
+        det = s.query_one(
+            "SELECT ingredient_id, qty_ordered, qty_received, unit_price "
+            "  FROM tbl_purchase_order_detail WHERE purchase_order_id = ?",
+            (po_id,),
+        )
+        assert hdr == (po_no, "ORDERED")
+        assert det[0] == ingredient_id
+        assert Decimal(str(det[1])) == Decimal("100.000")
+        assert Decimal(str(det[2])) == Decimal("0.000")
+
+        in_transit = purchase_dao.list_open_orders_by_ingredients(s, [ingredient_id])
+        assert any(row[1] == po_no for row in in_transit)
+        # 不提交，退出自动回滚保持基线干净
+
+
+@_skip_no_live_db
+def test_live_next_purchase_no_non_numeric_suffix_and_concurrent_unique():
+    """真库验证非纯数字后缀不撞号 + 双线程并发生成唯一递增采购单号。"""
+    test_date = date(2099, 12, 24)
+    prefix = "PO20991224"
+
+    # 1. 非纯数字后缀 PO20991224-FIX 存在时，仍按数字最大值递增而不回退到 001
+    with db.open_session("usr_test_manager") as s:
+        supplier_id = int(purchase_dao.list_active_suppliers(s)[0][0])
+        mgr_id = int(
+            s.query_one(
+                "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+            )[0]
+        )
+        purchase_dao.create_purchase_order(s, prefix + "009", supplier_id, test_date, mgr_id)
+        purchase_dao.create_purchase_order(s, prefix + "-FIX", supplier_id, test_date, mgr_id)
+        assert purchase_dao.next_purchase_no(s, order_date=test_date) == prefix + "010"
+
+    # 2. 双线程并发取号并提交，UPDLOCK/HOLDLOCK 应保证生成两个不冲突的递增单号
+    created_ids = []
+
+    def _worker():
+        with db.open_session("usr_test_manager") as s:
+            sup_id = int(purchase_dao.list_active_suppliers(s)[0][0])
+            mgr = int(
+                s.query_one(
+                    "SELECT TOP 1 employee_id FROM tbl_employee WHERE role = 'MANAGER' ORDER BY employee_id"
+                )[0]
+            )
+            po_no = purchase_dao.next_purchase_no(s, order_date=test_date)
+            po_id = purchase_dao.create_purchase_order(s, po_no, sup_id, test_date, mgr)
+            s.commit()
+            return po_id, po_no
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(_worker)
+            f2 = pool.submit(_worker)
+            res = [f1.result(), f2.result()]
+        created_ids = [r[0] for r in res]
+        po_nos = [r[1] for r in res]
+        assert len(set(po_nos)) == 2
+        assert all(no.startswith(prefix) for no in po_nos)
+    finally:
+        if created_ids:
+            with db.open_session("usr_test_manager") as s:
+                for pid in created_ids:
+                    s.execute("DELETE FROM tbl_purchase_order WHERE purchase_order_id = ?", (pid,))
+                s.commit()
+
+
+@_skip_no_live_db
+def test_live_stocker_and_manager_ledger_history_and_rbac():
+    """真库验证 usr_test_stocker / usr_test_manager 流水筛选与最小权限边界。"""
+    with db.open_session("usr_test_stocker", read_only=True) as s:
+        rows = stock_dao.list_ledger_history(s, limit=20, include_operator_name=False)
+        assert isinstance(rows, list)
+        in_rows = stock_dao.list_ledger_history(
+            s, ledger_type="PURCHASE_IN", limit=20, include_operator_name=False
+        )
+        assert all(r[6] == "PURCHASE_IN" for r in in_rows)
+        assert all(r[13] is None for r in in_rows)
+
+    with pytest.raises(DaoError):
+        with db.open_session("usr_test_stocker") as s:
+            purchase_dao.create_purchase_order(s, "PO20991225001", 1, date(2099, 12, 25), 5)
+
+    with db.open_session("usr_test_manager", read_only=True) as s:
+        mgr_rows = stock_dao.list_ledger_history(s, limit=20, include_operator_name=True)
+        assert isinstance(mgr_rows, list)
+        pref = purchase_dao.list_preferred_suppliers(s)
+        assert isinstance(pref, dict)
+        open_lines = purchase_dao.list_open_lines(s)
+        assert isinstance(open_lines, list)
+
