@@ -12,6 +12,7 @@
 
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
+import hashlib
 import secrets
 
 from config import db_user_for
@@ -38,6 +39,8 @@ MAX_TEMPLATE_CODE = 20
 MAX_TEMPLATE_NAME = 20
 MAX_COUPON_CODE = 20
 MAX_AMOUNT = Decimal("99999999.99")
+MAX_BATCH_ISSUE_SIZE = 500
+MAX_CODE_COLLISION_RETRIES = 3
 
 
 def _require_manager(role: str) -> None:
@@ -113,13 +116,17 @@ def _clean_amount(value, field: str, *, allow_zero: bool, default_if_empty: bool
 def _parse_validity(valid_from_raw, valid_to_raw) -> tuple:
     """解析并校验有效期，返回 ``(valid_from_dt, valid_to_dt)``。
 
-    支持 ``YYYY-MM-DD`` 日期输入与 ISO 日期时间输入；均严格要求 ``valid_to > valid_from``。
+    支持 ``YYYY-MM-DD`` 日期输入与本地 ISO 日期时间输入：
+    - 拒绝带时区偏移（aware）的时间字符串，避免与本地时间混比触发 TypeError；
+    - 严格要求 ``valid_to > valid_from``；
+    - 严格要求 ``valid_to > datetime.now()``，防止误发已过期的优惠券。
     """
     from_text = (valid_from_raw or "").strip()
     to_text = (valid_to_raw or "").strip()
     if not from_text or not to_text:
         raise ValidationError("请完整填写优惠券生效日期与失效日期")
 
+    now = datetime.now()
     date_only = len(from_text) == 10 and len(to_text) == 10
     if date_only:
         try:
@@ -129,16 +136,48 @@ def _parse_validity(valid_from_raw, valid_to_raw) -> tuple:
             raise ValidationError("日期格式无效，请使用 YYYY-MM-DD")
         if end_d <= start_d:
             raise ValidationError("失效日期必须晚于生效日期")
-        return datetime.combine(start_d, time(0, 0, 0)), datetime.combine(end_d, time(23, 59, 59))
+        start_dt = datetime.combine(start_d, time(0, 0, 0))
+        end_dt = datetime.combine(end_d, time(23, 59, 59))
+        if end_dt <= now:
+            raise ValidationError("失效日期必须晚于当前时间，不能发放已过期的优惠券")
+        return start_dt, end_dt
 
     try:
         start_dt = datetime.fromisoformat(from_text)
         end_dt = datetime.fromisoformat(to_text)
     except ValueError:
         raise ValidationError("有效期格式无效，请检查生效与失效时间")
+    if start_dt.tzinfo is not None or end_dt.tzinfo is not None:
+        raise ValidationError("有效期不支持带时区的时间格式，请使用本地日期时间")
     if end_dt <= start_dt:
         raise ValidationError("失效时间必须晚于生效时间")
+    if end_dt <= now:
+        raise ValidationError("失效时间必须晚于当前时间，不能发放已过期的优惠券")
     return start_dt, end_dt
+
+
+def _mask_phone(phone) -> str:
+    """对 11 位手机号做中间 4 位脱敏（如 138****0001），非标准长度保留原值。"""
+    text = (phone or "").strip()
+    if len(text) == 11 and text.isdigit():
+        return text[:3] + "****" + text[-4:]
+    return text
+
+
+def cohort_digest(member_ids) -> str:
+    """计算目标会员 ID 集合的确定性摘要，用于检测预览与提交间的分群变动。"""
+    normalized = ",".join(str(int(mid)) for mid in sorted(member_ids))
+    return hashlib.sha256(normalized.encode("ascii")).hexdigest()
+
+
+def _is_coupon_code_conflict(exc: dao_errors.DaoError) -> bool:
+    """判断数据库约束冲突是否来自唯一券码碰撞（SQL Server 2627/2601 或 uq_coupon_code）。"""
+    if exc.category != dao_errors.CONSTRAINT_CONFLICT:
+        return False
+    if exc.native in (2627, 2601):
+        return True
+    msg = (exc.message or "").lower()
+    return "uq_coupon_code" in msg or "coupon_code" in msg
 
 
 def _generate_coupon_code(used_codes: set, now: datetime) -> str:
@@ -157,6 +196,7 @@ def _member_item(row) -> dict:
         "member_code": row[1],
         "member_name": row[2],
         "member_phone": row[3],
+        "member_phone_masked": _mask_phone(row[3]),
         "register_date": row[4],
         "points_balance": int(row[5] or 0),
         "total_orders": int(row[6] or 0),
@@ -298,8 +338,17 @@ def issue_coupons(
     member_tier: str = "",
     activity_level: str = "",
     search: str = "",
+    expected_member_count: int = None,
+    expected_cohort_digest: str = None,
 ) -> dict:
-    """向当前筛选命中的会员分群批量发券（同一事务内为每位会员发一张）。"""
+    """向当前筛选命中的会员分群批量发券（同一事务内为每位合格会员发一张）。
+
+    保护机制：
+    - 分群快照一致性：传入 ``expected_cohort_digest`` 时，若预览与提交间会员名单变动则拒绝发券；
+    - 单批上限：超过 ``MAX_BATCH_ISSUE_SIZE`` 拒绝提交，要求缩小筛选范围；
+    - 同模板防重：自动跳过已持有该模板有效未使用券的会员，若全部已持有则拒绝；
+    - 唯一券码碰撞：遇到 ``uq_coupon_code`` 冲突时回滚并在有限次数内重新生成券码重试。
+    """
     _require_manager(role)
     try:
         tid = int(template_id)
@@ -311,38 +360,75 @@ def issue_coupons(
     activity = _normalize_filter(activity_level, ACTIVITY_LEVELS)
     query = _clean_search(search)
 
-    with db.open_session(db_user_for(role)) as s:
-        tpl = coupon_dao.get_template(s, tid)
-        if tpl is None:
-            raise NotFound("优惠券模板不存在")
-        if not tpl[6]:
-            raise BusinessRuleViolation("所选优惠券模板已停用，无法发放")
+    used_codes = set()
+    for attempt in range(MAX_CODE_COLLISION_RETRIES):
+        with db.open_session(db_user_for(role)) as s:
+            tpl = coupon_dao.get_template(s, tid)
+            if tpl is None:
+                raise NotFound("优惠券模板不存在")
+            if not tpl[6]:
+                raise BusinessRuleViolation("所选优惠券模板已停用，无法发放")
 
-        members = member_dao.list_consumption_profiles(
-            s,
-            member_tier=tier or None,
-            activity_level=activity or None,
-            search=query or None,
-        )
-        if not members:
-            raise BusinessRuleViolation("当前筛选条件下没有匹配的会员，无法发券")
+            members = member_dao.list_consumption_profiles(
+                s,
+                member_tier=tier or None,
+                activity_level=activity or None,
+                search=query or None,
+            )
+            member_ids = [m[0] for m in members]
+            if expected_cohort_digest is not None:
+                actual_digest = cohort_digest(member_ids)
+                if actual_digest != expected_cohort_digest or (
+                    expected_member_count is not None and len(member_ids) != expected_member_count
+                ):
+                    preview_cnt = expected_member_count if expected_member_count is not None else 0
+                    raise BusinessRuleViolation(
+                        "目标会员分群已发生变化（预览 %d 人，当前 %d 人），请刷新页面确认最新名单后再发放"
+                        % (preview_cnt, len(member_ids))
+                    )
 
-        now = datetime.now()
-        used_codes = set()
-        batch_rows = []
-        for m in members:
-            code = _generate_coupon_code(used_codes, now)
-            batch_rows.append((code, m[0], tid, start_dt, end_dt))
+            if not members:
+                raise BusinessRuleViolation("当前筛选条件下没有匹配的会员，无法发券")
 
-        issued_count = coupon_dao.insert_coupons_batch(s, batch_rows)
-        s.commit()
+            if len(members) > MAX_BATCH_ISSUE_SIZE:
+                raise BusinessRuleViolation(
+                    "单次批量发券最多支持 %d 位会员，当前匹配 %d 位，请缩小筛选范围后分批发放"
+                    % (MAX_BATCH_ISSUE_SIZE, len(members))
+                )
 
-    return {
-        "issued_count": issued_count,
-        "template_id": tid,
-        "template_code": tpl[1],
-        "template_name": tpl[2],
-        "valid_from": start_dt,
-        "valid_to": end_dt,
-        "coupon_codes": [r[0] for r in batch_rows],
-    }
+            existing_ids = coupon_dao.list_member_ids_with_active_template(s, tid, member_ids)
+            eligible_members = [m for m in members if m[0] not in existing_ids]
+            skipped_count = len(members) - len(eligible_members)
+            if not eligible_members:
+                raise BusinessRuleViolation(
+                    "当前筛选的 %d 位会员均已持有该模板的有效未使用优惠券，无需重复发放"
+                    % len(members)
+                )
+
+            now = datetime.now()
+            batch_rows = []
+            for m in eligible_members:
+                code = _generate_coupon_code(used_codes, now)
+                batch_rows.append((code, m[0], tid, start_dt, end_dt))
+
+            try:
+                issued_count = coupon_dao.insert_coupons_batch(s, batch_rows)
+                s.commit()
+            except dao_errors.DaoError as exc:
+                s.rollback()
+                if _is_coupon_code_conflict(exc):
+                    if attempt + 1 < MAX_CODE_COLLISION_RETRIES:
+                        continue
+                    raise BusinessRuleViolation("优惠券码生成冲突，请稍后重试")
+                raise
+
+            return {
+                "issued_count": issued_count,
+                "skipped_count": skipped_count,
+                "template_id": tid,
+                "template_code": tpl[1],
+                "template_name": tpl[2],
+                "valid_from": start_dt,
+                "valid_to": end_dt,
+                "coupon_codes": [r[0] for r in batch_rows],
+            }

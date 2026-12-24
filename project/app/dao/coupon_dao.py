@@ -88,16 +88,35 @@ def insert_coupons_batch(s, rows: list) -> int:
 
     ``rows`` 中每项为 ``(coupon_code, member_id, template_id, valid_from, valid_to)``。
     """
+    if not rows:
+        return 0
     sql = """
         INSERT INTO tbl_coupon
             (coupon_code, member_id, template_id, valid_from, valid_to, status, used_time)
         VALUES (?, ?, ?, ?, ?, 'UNUSED', NULL)
     """
-    count = 0
-    for row in rows:
-        s.execute(sql, row)
-        count += 1
-    return count
+    s.execute_many(sql, rows)
+    return len(rows)
+
+
+def list_member_ids_with_active_template(s, template_id: int, member_ids: list) -> set:
+    """查询给定会员集合中已持有该模板有效未使用券（UNUSED 且未过期）的 member_id 集合。"""
+    ids = [int(mid) for mid in member_ids]
+    if not ids:
+        return set()
+    placeholders = ", ".join("?" for _ in ids)
+    rows = s.query(
+        """
+        SELECT DISTINCT member_id
+          FROM tbl_coupon
+         WHERE template_id = ?
+           AND status = 'UNUSED'
+           AND valid_to > SYSDATETIME()
+           AND member_id IN (""" + placeholders + """)
+        """,
+        (template_id, *ids),
+    )
+    return {int(r[0]) for r in rows}
 
 
 def list_for_member(s, member_id: int) -> list:

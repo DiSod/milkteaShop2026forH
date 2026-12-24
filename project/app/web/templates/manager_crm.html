@@ -93,7 +93,7 @@
                 <tr>
                   <td class="crm-tabular text-muted"><code>{{ m.member_code }}</code></td>
                   <td class="fw-medium">{{ m.member_name }}</td>
-                  <td class="crm-tabular text-muted">{{ m.member_phone }}</td>
+                  <td class="crm-tabular text-muted">{{ m.member_phone_masked }}</td>
                   <td>
                     {% if m.member_tier == '黑金会员' %}
                       <span class="badge crm-tier-blackgold">{{ m.member_tier }}</span>
@@ -198,17 +198,19 @@
           <button class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2"
                   id="issueSubmitBtn"
                   type="submit"
-                  {% if matched_count == 0 or not active_templates %}disabled{% endif %}>
-            <i class="bi bi-ticket-perforated"></i>
-            <span class="crm-tabular">向 {{ matched_count }} 位会员发放优惠券</span>
+                  {% if matched_count == 0 or not active_templates or matched_count > max_batch_size %}disabled{% endif %}>
+            <i class="bi bi-ticket-perforated" id="issueSubmitIcon"></i>
+            <span class="crm-tabular" id="issueSubmitLabel">向 {{ matched_count }} 位会员发放优惠券</span>
           </button>
 
           {% if matched_count == 0 %}
             <div class="form-text mt-2">当前分群没有匹配会员，请先调整左侧筛选条件。</div>
+          {% elif matched_count > max_batch_size %}
+            <div class="form-text text-danger mt-2">单次批量发券上限为 {{ max_batch_size }} 位会员，请先缩小筛选范围后分批发放。</div>
           {% elif not active_templates %}
             <div class="form-text mt-2">请先启用或新建一个优惠券模板后再发放。</div>
           {% else %}
-            <div class="form-text mt-2">同一事务内为每位匹配会员发放 1 张唯一券码，发放后立即可在会员「我的券」中查看与核销。</div>
+            <div class="form-text mt-2">同一事务内为每位匹配会员发放 1 张唯一券码（已持有同模板有效券的会员将自动跳过），发放后立即可在会员「我的券」中查看与核销。</div>
           {% endif %}
         </form>
       </div>
@@ -379,7 +381,22 @@
 
     var issueForm = document.getElementById("issueCouponsForm");
     var issueBtn = document.getElementById("issueSubmitBtn");
-    if (issueForm && issueBtn) {
+    var issueIcon = document.getElementById("issueSubmitIcon");
+    var issueLabel = document.getElementById("issueSubmitLabel");
+    if (issueForm && issueBtn && issueIcon && issueLabel) {
+      var initialDisabled = issueBtn.disabled;
+      var initialLabelText = issueLabel.textContent;
+      var initialIconClass = issueIcon.className;
+
+      var resetSubmitState = function () {
+        issueForm.dataset.submitting = "0";
+        issueBtn.disabled = initialDisabled;
+        issueIcon.className = initialIconClass;
+        issueLabel.textContent = initialLabelText;
+      };
+
+      window.addEventListener("pageshow", resetSubmitState);
+
       issueForm.addEventListener("submit", function (e) {
         if (issueForm.dataset.submitting === "1") {
           e.preventDefault();
@@ -387,7 +404,8 @@
         }
         issueForm.dataset.submitting = "1";
         issueBtn.disabled = true;
-        issueBtn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>正在发放优惠券...</span>';
+        issueIcon.className = "bi bi-hourglass-split";
+        issueLabel.textContent = "正在发放优惠券...";
       });
     }
   })();

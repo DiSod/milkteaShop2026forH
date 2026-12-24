@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import logging
 import secrets
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from service import admin, crm
 from service.errors import BusinessRuleViolation
@@ -22,31 +22,38 @@ _ISSUE_TOKENS_KEY = "_crm_issue_tokens"
 _MAX_ISSUE_TOKENS = 10
 
 
-def _mint_issue_token() -> str:
-    """为发券表单签发一次性防重提交令牌。"""
+def _mint_issue_token(member_ids) -> str:
+    """为发券表单签发一次性防重提交令牌，并绑定当前预览分群快照（人数 + 摘要）。"""
     token = secrets.token_urlsafe(16)
-    tokens = list(session.get(_ISSUE_TOKENS_KEY) or [])
-    tokens.append(token)
-    session[_ISSUE_TOKENS_KEY] = tokens[-_MAX_ISSUE_TOKENS:]
+    ids = list(member_ids)
+    snapshot = {
+        "count": len(ids),
+        "digest": crm.cohort_digest(ids),
+    }
+    raw = session.get(_ISSUE_TOKENS_KEY)
+    tokens = dict(raw) if isinstance(raw, dict) else {}
+    tokens[token] = snapshot
+    if len(tokens) > _MAX_ISSUE_TOKENS:
+        for stale in list(tokens.keys())[:-_MAX_ISSUE_TOKENS]:
+            tokens.pop(stale, None)
+    session[_ISSUE_TOKENS_KEY] = tokens
     session.modified = True
     return token
 
 
-def _consume_issue_token(submitted: str) -> None:
-    """消费一次性防重令牌，防止重复点击或刷新表单导致重复发券。"""
+def _consume_issue_token(submitted: str) -> dict:
+    """消费一次性防重令牌，防止重复点击或刷新表单导致重复发券，并返回预览分群快照。"""
     token = (submitted or "").strip()
     if not token:
-        if current_app.config.get("TESTING", False) and not current_app.config.get(
-            "CSRF_TEST_ENFORCE", False
-        ):
-            return
         raise BusinessRuleViolation("发券请求已过期或重复提交，请刷新页面后重试")
-    tokens = list(session.get(_ISSUE_TOKENS_KEY) or [])
+    raw = session.get(_ISSUE_TOKENS_KEY)
+    tokens = dict(raw) if isinstance(raw, dict) else {}
     if token not in tokens:
         raise BusinessRuleViolation("请勿重复提交发券请求，请刷新页面查看结果")
-    tokens.remove(token)
+    snapshot = tokens.pop(token)
     session[_ISSUE_TOKENS_KEY] = tokens
     session.modified = True
+    return snapshot
 
 
 def _crm_redirect_url() -> str:
@@ -82,10 +89,12 @@ def crm_page():
         search=request.args.get("q", ""),
     )
     today = date.today()
+    preview_ids = [m["member_id"] for m in data["members"]]
     return render_template(
         "manager_crm.html",
         staff=staff,
-        issue_token=_mint_issue_token(),
+        issue_token=_mint_issue_token(preview_ids),
+        max_batch_size=crm.MAX_BATCH_ISSUE_SIZE,
         default_valid_from=today.isoformat(),
         default_valid_to=(today + timedelta(days=30)).isoformat(),
         **data,
@@ -124,7 +133,7 @@ def toggle_coupon_template(template_id: int):
 @staff_required("MANAGER")
 def issue_coupons():
     staff = current_staff("MANAGER")
-    _consume_issue_token(request.form.get("issue_token"))
+    snapshot = _consume_issue_token(request.form.get("issue_token"))
     result = crm.issue_coupons(
         staff["role"],
         request.form.get("template_id"),
@@ -133,22 +142,24 @@ def issue_coupons():
         member_tier=request.form.get("member_tier", ""),
         activity_level=request.form.get("activity_level", ""),
         search=request.form.get("q", ""),
+        expected_member_count=snapshot["count"],
+        expected_cohort_digest=snapshot["digest"],
     )
     log.info(
-        "批量发放优惠券 template_id=%s count=%s",
+        "批量发放优惠券 template_id=%s count=%s skipped=%s",
         result["template_id"],
         result["issued_count"],
+        result["skipped_count"],
     )
-    flash(
-        "已成功向 %d 位会员发放「%s」优惠券（有效期 %s 至 %s）"
-        % (
-            result["issued_count"],
-            result["template_name"],
-            result["valid_from"].strftime("%Y-%m-%d"),
-            result["valid_to"].strftime("%Y-%m-%d"),
-        ),
-        "success",
+    msg = "已成功向 %d 位会员发放「%s」优惠券（有效期 %s 至 %s）" % (
+        result["issued_count"],
+        result["template_name"],
+        result["valid_from"].strftime("%Y-%m-%d"),
+        result["valid_to"].strftime("%Y-%m-%d"),
     )
+    if result["skipped_count"] > 0:
+        msg += "，已自动跳过 %d 位已持有该模板有效券的会员" % result["skipped_count"]
+    flash(msg, "success")
     return redirect(_crm_redirect_url())
 
 

@@ -14,13 +14,14 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 import re
 
+import pyodbc
 import pytest
 
 from app import create_app
 from config import Config
 from dao import db
 from service import crm
-from service.errors import PermissionDenied
+from service.errors import BusinessRuleViolation, PermissionDenied, ValidationError
 
 
 class _InMemoryCRMStore:
@@ -112,12 +113,15 @@ class _InMemoryCRMStore:
             },
         ]
         self.coupons = []
+        self._pending_coupons = []
         self._next_tpl_id = 3
         self._next_coupon_id = 1
         self.last_identity = 0
         self.commits = 0
         self.rollbacks = 0
         self.executed_sql = []
+        self.executemany_calls = 0
+        self.fail_next_coupon_insert_errors = []
 
     def _template_tuple(self, t):
         return (
@@ -205,13 +209,18 @@ class _InMemoryCRMStore:
             return None
 
         if norm.startswith("INSERT INTO tbl_coupon"):
+            if self.fail_next_coupon_insert_errors:
+                err = self.fail_next_coupon_insert_errors.pop(0)
+                if err is not None:
+                    raise err
             coupon_code, member_id, template_id, valid_from, valid_to = params
             assert len(coupon_code) <= 20
             assert valid_to > valid_from
-            assert all(c["coupon_code"] != coupon_code for c in self.coupons)
+            all_existing = self.coupons + self._pending_coupons
+            assert all(c["coupon_code"] != coupon_code for c in all_existing)
             cid = self._next_coupon_id
             self._next_coupon_id += 1
-            self.coupons.append(
+            self._pending_coupons.append(
                 {
                     "coupon_id": cid,
                     "coupon_code": coupon_code,
@@ -224,6 +233,22 @@ class _InMemoryCRMStore:
                 }
             )
             return None
+
+        if "SELECT DISTINCT member_id FROM tbl_coupon" in norm and "WHERE template_id = ?" in norm:
+            tid = params[0]
+            target_ids = set(params[1:])
+            now = datetime.now()
+            matched = sorted(
+                {
+                    c["member_id"]
+                    for c in self.coupons
+                    if c["template_id"] == tid
+                    and c["status"] == "UNUSED"
+                    and c["valid_to"] > now
+                    and c["member_id"] in target_ids
+                }
+            )
+            return [(mid,) for mid in matched]
 
         if "FROM tbl_coupon c JOIN tbl_coupon_template t" in norm and "WHERE c.member_id = ?" in norm:
             mid = params[0]
@@ -283,6 +308,16 @@ class _FakeCursor:
             self._rows = list(rows)
             self.rowcount = len(self._rows)
 
+    def executemany(self, sql, seq_of_params):
+        text = " ".join(sql.split())
+        self._store.executemany_calls += 1
+        params_list = list(seq_of_params)
+        for params in params_list:
+            self._store.handle(text, params)
+        self.description = None
+        self._rows = []
+        self.rowcount = len(params_list)
+
     def nextset(self):
         return False
 
@@ -301,9 +336,12 @@ class _FakeConnection:
         return _FakeCursor(self._store)
 
     def commit(self):
+        self._store.coupons.extend(self._store._pending_coupons)
+        self._store._pending_coupons.clear()
         self._store.commits += 1
 
     def rollback(self):
+        self._store._pending_coupons.clear()
         self._store.rollbacks += 1
 
     def close(self):
@@ -432,6 +470,22 @@ def test_member_directory_filters_by_tier_activity_and_search(client):
     assert "已匹配 1 位会员" in body
     assert "张子轩" in body
     assert "沉睡新客" in body
+    assert "138****0004" in body
+    # 列表中不以明文输出 11 位手机号（搜索框 value 中会回显查询词，表格单元格应脱敏）
+    assert ">13800000004<" not in body
+
+
+def test_member_phone_is_masked_in_directory_table(client):
+    _login_staff(client, "MANAGER")
+    resp = client.get("/manager/crm")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "138****0001" in body
+    assert "138****0002" in body
+    assert "13800000001" not in body
+    assert "13800000002" not in body
+    assert "pageshow" in body
+    assert "innerHTML" not in body
 
 
 # ------------------------------------------------------------ 3. 优惠券模板管理
@@ -575,6 +629,7 @@ def test_batch_issue_coupons_atomic_and_visible_in_member_wallet(client, store):
     body = resp.get_data(as_text=True)
     assert "已成功向 2 位会员发放「活动5元无门槛」优惠券" in body
     assert store.commits == 1
+    assert store.executemany_calls == 1
     assert len(store.coupons) == 2
 
     codes = {c["coupon_code"] for c in store.coupons}
@@ -616,10 +671,16 @@ def test_batch_issue_rejects_inactive_template_bad_dates_and_empty_cohort(client
     _login_staff(client, "MANAGER")
     today = date.today()
 
+    def _mint(query=""):
+        page = client.get("/manager/crm" + query)
+        assert page.status_code == 200
+        return _extract_hidden(page.get_data(as_text=True), "issue_token")
+
     # 1) 停用模板（template_id=2）
     r1 = client.post(
         "/manager/crm/issue",
         data={
+            "issue_token": _mint(),
             "template_id": "2",
             "valid_from": today.isoformat(),
             "valid_to": (today + timedelta(days=7)).isoformat(),
@@ -633,6 +694,7 @@ def test_batch_issue_rejects_inactive_template_bad_dates_and_empty_cohort(client
     r2 = client.post(
         "/manager/crm/issue",
         data={
+            "issue_token": _mint(),
             "template_id": "1",
             "valid_from": today.isoformat(),
             "valid_to": today.isoformat(),
@@ -646,6 +708,7 @@ def test_batch_issue_rejects_inactive_template_bad_dates_and_empty_cohort(client
     r3 = client.post(
         "/manager/crm/issue",
         data={
+            "issue_token": _mint("?q=不存在的会员关键词XYZ"),
             "template_id": "1",
             "valid_from": today.isoformat(),
             "valid_to": (today + timedelta(days=7)).isoformat(),
@@ -656,12 +719,204 @@ def test_batch_issue_rejects_inactive_template_bad_dates_and_empty_cohort(client
     assert "没有匹配的会员" in r3.get_data(as_text=True)
     assert len(store.coupons) == 0
 
+    # 4) 缺少 issue_token 即使在 TESTING=True 且 CSRF_TEST_ENFORCE=False 时也必须被拒绝
+    r4 = client.post(
+        "/manager/crm/issue",
+        data={
+            "template_id": "1",
+            "valid_from": today.isoformat(),
+            "valid_to": (today + timedelta(days=7)).isoformat(),
+        },
+        follow_redirects=True,
+    )
+    assert "发券请求已过期或重复提交" in r4.get_data(as_text=True)
+    assert len(store.coupons) == 0
+
+
+def test_parse_validity_rejects_past_dates_and_timezone_aware_strings(store):
+    past_start = (date.today() - timedelta(days=10)).isoformat()
+    past_end = (date.today() - timedelta(days=1)).isoformat()
+    with pytest.raises(ValidationError, match="晚于当前时间"):
+        crm.issue_coupons("MANAGER", 1, past_start, past_end)
+
+    past_dt_start = (datetime.now() - timedelta(hours=3)).isoformat(timespec="seconds")
+    past_dt_end = (datetime.now() - timedelta(minutes=1)).isoformat(timespec="seconds")
+    with pytest.raises(ValidationError, match="晚于当前时间"):
+        crm.issue_coupons("MANAGER", 1, past_dt_start, past_dt_end)
+
+    future_base = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT10:00:00")
+    future_end = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%dT10:00:00")
+    # 混用带时区与不带时区 ISO 字符串不得抛 TypeError (500)，必须抛 ValidationError
+    with pytest.raises(ValidationError, match="时区"):
+        crm.issue_coupons("MANAGER", 1, future_base + "+08:00", future_end)
+    with pytest.raises(ValidationError, match="时区"):
+        crm.issue_coupons("MANAGER", 1, future_base, future_end + "Z")
+
+
+def test_batch_issue_rejects_cohort_drift_between_preview_and_submit(client, store):
+    _login_staff(client, "MANAGER")
+    page = client.get("/manager/crm?activity_level=低频尝鲜")
+    issue_token = _extract_hidden(page.get_data(as_text=True), "issue_token")
+
+    # 预览后、提交前，新增 1 位同分群会员
+    store.members.append(
+        (
+            5,
+            "M10005",
+            "新会员甲",
+            "13800000005",
+            date(2026, 12, 20),
+            10,
+            1,
+            Decimal("20.00"),
+            Decimal("20.00"),
+            datetime(2026, 12, 20, 10, 0),
+            datetime(2026, 12, 20, 10, 0),
+            "普通会员",
+            "低频尝鲜",
+        )
+    )
+
+    today = date.today()
+    resp = client.post(
+        "/manager/crm/issue",
+        data={
+            "issue_token": issue_token,
+            "template_id": "1",
+            "valid_from": today.isoformat(),
+            "valid_to": (today + timedelta(days=7)).isoformat(),
+            "activity_level": "低频尝鲜",
+        },
+        follow_redirects=True,
+    )
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "目标会员分群已发生变化" in body
+    assert "预览 2 人，当前 3 人" in body
+    assert len(store.coupons) == 0
+
+
+def test_batch_issue_enforces_max_batch_size(store, monkeypatch):
+    monkeypatch.setattr(crm, "MAX_BATCH_ISSUE_SIZE", 2)
+    today = date.today()
+    with pytest.raises(BusinessRuleViolation, match="最多支持 2 位会员"):
+        crm.issue_coupons(
+            "MANAGER",
+            1,
+            today.isoformat(),
+            (today + timedelta(days=7)).isoformat(),
+        )
+    assert len(store.coupons) == 0
+
+
+def test_batch_issue_prevents_duplicate_template_after_page_refresh(client, store):
+    _login_staff(client, "MANAGER")
+    today = date.today()
+    valid_from = today.isoformat()
+    valid_to = (today + timedelta(days=15)).isoformat()
+
+    # 第一次发放给「低频尝鲜」（member_id 1, 3）
+    p1 = client.get("/manager/crm?activity_level=低频尝鲜")
+    t1 = _extract_hidden(p1.get_data(as_text=True), "issue_token")
+    r1 = client.post(
+        "/manager/crm/issue",
+        data={
+            "issue_token": t1,
+            "template_id": "1",
+            "valid_from": valid_from,
+            "valid_to": valid_to,
+            "activity_level": "低频尝鲜",
+        },
+        follow_redirects=True,
+    )
+    assert "已成功向 2 位会员发放" in r1.get_data(as_text=True)
+    assert len(store.coupons) == 2
+
+    # 刷新页面获取新 issue_token 再次对同一分群发同一模板 -> 全部已持有，应拒绝
+    p2 = client.get("/manager/crm?activity_level=低频尝鲜")
+    t2 = _extract_hidden(p2.get_data(as_text=True), "issue_token")
+    r2 = client.post(
+        "/manager/crm/issue",
+        data={
+            "issue_token": t2,
+            "template_id": "1",
+            "valid_from": valid_from,
+            "valid_to": valid_to,
+            "activity_level": "低频尝鲜",
+        },
+        follow_redirects=True,
+    )
+    assert "均已持有该模板的有效未使用优惠券" in r2.get_data(as_text=True)
+    assert len(store.coupons) == 2
+
+    # 扩大分群到全部会员（4 位，其中 2 位已持有、2 位未持有）-> 仅向未持有的 2 位发放并跳过已持有的 2 位
+    p3 = client.get("/manager/crm")
+    t3 = _extract_hidden(p3.get_data(as_text=True), "issue_token")
+    r3 = client.post(
+        "/manager/crm/issue",
+        data={
+            "issue_token": t3,
+            "template_id": "1",
+            "valid_from": valid_from,
+            "valid_to": valid_to,
+        },
+        follow_redirects=True,
+    )
+    body3 = r3.get_data(as_text=True)
+    assert "已成功向 2 位会员发放" in body3
+    assert "已自动跳过 2 位已持有该模板有效券的会员" in body3
+    assert len(store.coupons) == 4
+    assert {c["member_id"] for c in store.coupons} == {1, 2, 3, 4}
+
+
+def test_batch_issue_retries_on_coupon_code_collision_and_rolls_back_on_mid_batch_error(store):
+    today = date.today()
+    valid_from = today.isoformat()
+    valid_to = (today + timedelta(days=10)).isoformat()
+
+    # 模拟第一批第 2 条插入遇到 uq_coupon_code 唯一键碰撞（SQL Server 2627），应整批回滚并自动重试成功
+    store.fail_next_coupon_insert_errors = [
+        None,
+        pyodbc.IntegrityError(
+            "23000",
+            "[23000] [Microsoft][SQL Server]Violation of UNIQUE KEY constraint 'uq_coupon_code'. (2627)",
+        ),
+    ]
+    res = crm.issue_coupons(
+        "MANAGER",
+        1,
+        valid_from,
+        valid_to,
+        activity_level="低频尝鲜",
+    )
+    assert res["issued_count"] == 2
+    assert store.rollbacks >= 1
+    assert store.commits == 1
+    assert len(store.coupons) == 2
+
+    # 模拟非唯一键冲突（如 CHECK 约束 547）中途失败：不得重试，必须整体回滚且不提交任何部分记录
+    before_count = len(store.coupons)
+    store.fail_next_coupon_insert_errors = [
+        None,
+        pyodbc.IntegrityError(
+            "23000",
+            "[23000] [Microsoft][SQL Server]The INSERT statement conflicted with the CHECK constraint. (547)",
+        ),
+    ]
+    with pytest.raises(db.DaoError) as exc_info:
+        crm.issue_coupons("MANAGER", 1, valid_from, valid_to)
+    assert exc_info.value.category == "CONSTRAINT_CONFLICT"
+    assert len(store.coupons) == before_count
+    assert len(store._pending_coupons) == 0
+
 
 def test_crm_post_requires_csrf_when_enforced(app, store):
     app.config["CSRF_TEST_ENFORCE"] = True
+    today = date.today()
     with app.test_client() as c:
         _login_staff(c, "MANAGER")
-        resp = c.post(
+
+        r_tpl = c.post(
             "/manager/crm/templates",
             data={
                 "template_code": "TPL_NO_CSRF",
@@ -671,5 +926,20 @@ def test_crm_post_requires_csrf_when_enforced(app, store):
                 "min_order_amount": "0",
             },
         )
-        assert resp.status_code == 403
+        assert r_tpl.status_code == 403
         assert len(store.templates) == 2
+
+        r_toggle = c.post("/manager/crm/templates/1/toggle")
+        assert r_toggle.status_code == 403
+        assert store.templates[0]["is_active"] == 1
+
+        r_issue = c.post(
+            "/manager/crm/issue",
+            data={
+                "template_id": "1",
+                "valid_from": today.isoformat(),
+                "valid_to": (today + timedelta(days=7)).isoformat(),
+            },
+        )
+        assert r_issue.status_code == 403
+        assert len(store.coupons) == 0
