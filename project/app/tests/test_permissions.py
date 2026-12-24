@@ -93,6 +93,58 @@ def test_member_api_does_not_leak_other_rows(client):
         assert phone not in body, "页面泄露了其他会员的手机号：%s" % phone
 
 
+def test_cashier_can_exec_list_member_points_but_cannot_select_ledger_directly():
+    """usr_test_cashier 可通过 usp_list_member_points 查单会员流水，但直查表仍被拒。"""
+    from dao import db, errors as dao_errors, member_dao
+    from dao.errors import DaoError
+
+    with db.open_session("usr_test_cashier") as s:
+        rows_m1 = member_dao.list_points(s, 1, limit=20)
+        assert rows_m1, "M001 应返回积分流水记录"
+
+        with pytest.raises(DaoError) as exc_info:
+            s.query("SELECT TOP 1 point_type FROM tbl_points_ledger")
+        assert exc_info.value.category == dao_errors.PERMISSION_DENIED
+
+    # 行级隔离验证：与 manager 直查 tbl_points_ledger 的结果逐行比对，不泄露他人记录
+    with db.open_session("usr_test_manager") as s:
+        expected_m1 = s.query(
+            "SELECT TOP 20 point_type, point_change, change_time, order_id, coupon_id "
+            "FROM tbl_points_ledger WHERE member_id = ? ORDER BY point_ledger_id DESC",
+            (1,),
+        )
+        other_order_ids = {
+            r[0]
+            for r in s.query(
+                "SELECT DISTINCT order_id FROM tbl_points_ledger "
+                "WHERE member_id <> 1 AND order_id IS NOT NULL"
+            )
+        }
+
+    assert [tuple(r) for r in rows_m1] == [tuple(r) for r in expected_m1]
+    returned_order_ids = {r[3] for r in rows_m1 if r[3] is not None}
+    assert returned_order_ids.isdisjoint(other_order_ids), "积分流水泄露了其他会员的订单记录"
+
+
+def test_member_me_renders_points_ledger_and_nav_links(client):
+    """M001 打开 /me 应展示中文积分流水、无权限警告横幅，并包含 /coupons 与 /orders 链接。"""
+    login_member(client, *MEMBER_1)
+    resp = client.get("/me")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    assert "积分流水明细暂不可用" not in body
+    assert "tbl_points_ledger" not in body
+    assert any(label in body for label in ("消费累积", "期初结转", "积分兑换", "退单扣回"))
+    assert "查看我的券" in body
+    assert 'href="/coupons"' in body
+    assert "查看全部订单" in body
+    assert 'href="/orders"' in body
+
+    assert client.get("/coupons").status_code == 200
+    assert client.get("/orders").status_code == 200
+
+
 # ---------------------------------------------------------------- 业务层权限
 
 

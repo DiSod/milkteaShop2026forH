@@ -200,7 +200,62 @@ def test_coupons_wallet_renders_direct_use_links(client):
 
     assert 'href="/?coupon_id=101"' in body
     assert 'href="/?coupon_id=102"' in body
-    assert "去使用" in body
+    assert "去下单使用" in body
+
+
+def test_coupons_empty_state_is_honest_and_links_to_menu(client, monkeypatch):
+    monkeypatch.setattr(
+        coupon_service,
+        "wallet",
+        lambda member_id, role="MEMBER": {
+            "available": [],
+            "used": [],
+            "expired": [],
+            "total": 0,
+        },
+    )
+    _set_member_session(client)
+    resp = client.get("/coupons")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    assert "积分兑换" not in body
+    assert "门店活动" in body
+    assert 'href="/"' in body
+
+
+def test_me_graceful_degradation_uses_customer_friendly_copy(client, monkeypatch):
+    from service import auth as auth_service
+
+    monkeypatch.setattr(
+        auth_service,
+        "profile",
+        lambda member_id: {
+            "member": {
+                "member_id": 1,
+                "member_code": "M001",
+                "member_name": "测试会员",
+                "member_phone": "13800000001",
+                "points_balance": 566,
+            },
+            "points": [],
+            "points_denied": True,
+            "orders": [],
+            "order_views": [],
+            "active_orders": [],
+            "history_orders": [],
+        },
+    )
+    _set_member_session(client)
+    resp = client.get("/me")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+
+    assert "积分流水明细暂不可用" in body
+    assert "tbl_points_ledger" not in body
+    assert "tbl_member" not in body
+    assert "查看我的券" in body
+    assert "查看全部订单" in body
 
 
 def test_cashier_page_has_no_coupon_selector(client):

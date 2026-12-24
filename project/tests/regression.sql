@@ -450,7 +450,7 @@ PRINT N'【TC-15】 角色授权与越权防护：四角色授权条数 / 架构
 DECLARE @perm_mgr INT, @obj_mgr INT, @perm_cash INT, @obj_cash INT;
 DECLARE @perm_stock INT, @obj_stock INT, @perm_maker INT, @obj_maker INT;
 DECLARE @schema_grants INT;
-DECLARE @deny_maker_member INT, @deny_cashier_product INT, @deny_cashier_ingredient INT;
+DECLARE @deny_maker_member INT, @deny_cashier_product INT, @deny_cashier_ingredient INT, @deny_cashier_points INT;
 DECLARE @deny_stocker_order INT, @allow_manager_product INT;
 
 SELECT @perm_mgr = COUNT(*), @obj_mgr = COUNT(DISTINCT p.major_id)
@@ -482,7 +482,8 @@ BEGIN TRY
 
     EXECUTE AS USER = N'usr_test_cashier';
     SELECT @deny_cashier_product = HAS_PERMS_BY_NAME(N'tbl_product', N'OBJECT', N'UPDATE'),
-           @deny_cashier_ingredient = HAS_PERMS_BY_NAME(N'tbl_ingredient', N'OBJECT', N'SELECT');
+           @deny_cashier_ingredient = HAS_PERMS_BY_NAME(N'tbl_ingredient', N'OBJECT', N'SELECT'),
+           @deny_cashier_points = HAS_PERMS_BY_NAME(N'tbl_points_ledger', N'OBJECT', N'SELECT');
     REVERT;
 
     EXECUTE AS USER = N'usr_test_stocker';
@@ -499,25 +500,26 @@ BEGIN CATCH
 END CATCH;
 
 IF @perm_mgr = 85 AND @obj_mgr = 31
-   AND @perm_cash = 23 AND @obj_cash = 16
+   AND @perm_cash = 24 AND @obj_cash = 17
    AND @perm_stock = 12 AND @obj_stock = 8
    AND @perm_maker = 10 AND @obj_maker = 9
    AND @schema_grants = 0
    AND ISNULL(@deny_maker_member, 1) = 0
    AND ISNULL(@deny_cashier_product, 1) = 0
    AND ISNULL(@deny_cashier_ingredient, 1) = 0
+   AND ISNULL(@deny_cashier_points, 1) = 0
    AND ISNULL(@deny_stocker_order, 1) = 0
    AND ISNULL(@allow_manager_product, 0) = 1
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 85/31、收银 23/16、库管 12/8、制作 10/9；架构级授权 0；4 组越权均被拒、店长改商品为允许）。');
+    PRINT FORMATMESSAGE(N'  --> ✅ 【PASS】 权限边界符合设计（店长 85/31、收银 24/17、库管 12/8、制作 10/9；架构级授权 0；5 组越权均被拒、店长改商品为允许）。');
     SET @pass_count = @pass_count + 1;
 END
 ELSE
 BEGIN
-    PRINT FORMATMESSAGE(N'  --> ❌ 【FAIL】 权限边界异常！店长 %d/%d、收银 %d/%d、库管 %d/%d、制作 %d/%d；架构级 %d；越权检查(制作读会员 %d, 收银改商品 %d, 收银读原料 %d, 库管读订单 %d, 店长改商品 %d)',
+    PRINT FORMATMESSAGE(N'  --> ❌ 【FAIL】 权限边界异常！店长 %d/%d、收银 %d/%d、库管 %d/%d、制作 %d/%d；架构级 %d；越权检查(制作读会员 %d, 收银改商品 %d, 收银读原料 %d, 收银直查积分流水 %d, 库管读订单 %d, 店长改商品 %d)',
         @perm_mgr, @obj_mgr, @perm_cash, @obj_cash, @perm_stock, @obj_stock, @perm_maker, @obj_maker,
         @schema_grants, ISNULL(@deny_maker_member, -1), ISNULL(@deny_cashier_product, -1),
-        ISNULL(@deny_cashier_ingredient, -1), ISNULL(@deny_stocker_order, -1), ISNULL(@allow_manager_product, -1));
+        ISNULL(@deny_cashier_ingredient, -1), ISNULL(@deny_cashier_points, -1), ISNULL(@deny_stocker_order, -1), ISNULL(@allow_manager_product, -1));
     SET @fail_count = @fail_count + 1;
 END;
 

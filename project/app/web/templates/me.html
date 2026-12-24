@@ -6,8 +6,13 @@
     <div class="card shadow-sm">
       <div class="card-body">
         <div class="text-muted small">当前积分</div>
-        <div class="display-6">{{ member.points_balance }}</div>
+        <div class="display-6 fw-bold mt-1" style="color: var(--md-primary);">{{ member.points_balance }}</div>
         <div class="text-muted small mt-2">会员码 {{ member.member_code }}</div>
+        <div class="border-top mt-3 pt-3">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('member.coupons') }}">
+            <i class="bi bi-ticket-perforated me-1"></i>查看我的券
+          </a>
+        </div>
       </div>
     </div>
   </div>
@@ -17,18 +22,17 @@
         <h6 class="card-title">最近积分流水</h6>
         {% if points_denied %}
           <div class="alert alert-warning py-2 small">
-            当前数据库身份没有 <code>tbl_points_ledger</code> 的查询权限，
-            积分流水暂不可见（余额本身来自 <code>tbl_member</code>，不受影响）。
+            积分流水明细暂不可用，不影响您当前积分余额的使用，请稍后再试或联系门店店员。
           </div>
         {% endif %}
         <table class="table mb-0">
-          <thead><tr><th>类型</th><th class="text-end">变动</th><th>时间</th></tr></thead>
+          <thead><tr><th>类型</th><th class="text-end">变动</th><th class="text-end">时间</th></tr></thead>
           <tbody>
           {% for p in points %}
             <tr>
-              <td>{{ p[0] }}</td>
-              <td class="text-end {{ 'text-success' if p[1] > 0 else 'text-danger' }}">{{ '%+d'|format(p[1]) }}</td>
-              <td class="text-muted small">{{ p[2]|dtminute }}</td>
+              <td>{{ p.type_label }}</td>
+              <td class="text-end fw-medium {{ 'text-success' if p.point_change > 0 else 'text-danger' }}">{{ '%+d'|format(p.point_change) }}</td>
+              <td class="text-end text-muted small">{{ p.change_time|dtminute }}</td>
             </tr>
           {% else %}
             <tr><td colspan="3" class="text-muted">暂无流水</td></tr>
@@ -40,7 +44,10 @@
   </div>
 </div>
 
-<h6 class="mt-4">最近 5 笔订单</h6>
+<div class="d-flex align-items-baseline justify-content-between mt-4 mb-2">
+  <h6 class="m-0">最近 5 笔订单</h6>
+  <a class="small fw-medium text-decoration-none" href="{{ url_for('member.orders') }}">查看全部订单</a>
+</div>
 <ul class="list-group">
   {% for o in orders %}
     <li class="list-group-item d-flex justify-content-between">

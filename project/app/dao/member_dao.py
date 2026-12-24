@@ -54,14 +54,10 @@ def list_orders(s, member_id: int, limit: int = 50) -> list:
 
 
 def list_points(s, member_id: int, limit: int = 20) -> list:
+    """调用 ``dbo.usp_list_member_points``（WITH EXECUTE AS OWNER）按会员查近期积分流水。"""
     return s.query(
-        """
-        SELECT TOP (?) point_type, point_change, change_time, order_id, coupon_id
-        FROM tbl_points_ledger
-        WHERE member_id = ?
-        ORDER BY point_ledger_id DESC
-        """,
-        (limit, member_id),
+        "EXEC dbo.usp_list_member_points @member_id = ?, @limit = ?",
+        (member_id, limit),
     )
 
 

@@ -148,6 +148,31 @@ def _order_views(rows: list) -> list:
     return views
 
 
+# 积分流水类型（来自 tbl_points_ledger.point_type）→ 顾客可读的中文标签
+POINT_TYPE_LABEL = {
+    "EARN": "消费累积",
+    "REDEEM": "积分兑换",
+    "OPENING": "期初结转",
+    "REVOKE": "退单扣回",
+}
+
+
+def _point_views(rows: list) -> list:
+    """把 `list_points` 的裸行翻成带中文类型标签的字典视图。"""
+    views = []
+    for row in rows:
+        point_type, point_change, change_time, order_id, coupon_id = row
+        views.append({
+            "point_type": point_type,
+            "type_label": POINT_TYPE_LABEL.get(point_type, point_type),
+            "point_change": point_change,
+            "change_time": change_time,
+            "order_id": order_id,
+            "coupon_id": coupon_id,
+        })
+    return views
+
+
 def profile(member_id: int) -> dict:
     """「我的」页面：积分余额 + 最近流水 + 最近订单。"""
     with db.open_session(db_user_for("MEMBER")) as s:
@@ -156,11 +181,11 @@ def profile(member_id: int) -> dict:
             raise Unauthenticated("请先登录")
         points, points_denied = [], False
         try:
-            points = member_dao.list_points(s, member_id)
+            points = _point_views(member_dao.list_points(s, member_id))
         except DaoError as exc:
-            # role_cashier 目前没有 tbl_points_ledger 的 SELECT 权限（第 4 周的权限矩阵如此），
-            # 顾客又借用该身份，因此这里降级展示并如实告知，而不是假装没有流水。
-            if exc.category != dao_errors.PERMISSION_DENIED:
+            # 兼容尚未执行最新授权/存储过程脚本的数据库：
+            # 229/230（PERMISSION_DENIED）或 2812（存储过程不存在）时降级展示，不阻断页面。
+            if exc.category != dao_errors.PERMISSION_DENIED and exc.native != 2812:
                 raise
             points_denied = True
         orders = member_dao.list_orders(s, member_id)
