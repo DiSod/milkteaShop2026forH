@@ -74,6 +74,8 @@ _POST_ERROR_FALLBACK = {
     "manager.create_product": "manager.index",
     "manager.edit_product": "manager.index",
     "manager.retire_product": "manager.index",
+    "manager.save_new_product": "manager.index",
+    "manager.save_edit_product": "manager.index",
 }
 
 

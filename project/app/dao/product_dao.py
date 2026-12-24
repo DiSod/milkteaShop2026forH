@@ -32,6 +32,27 @@ def get_product(s, product_id: int):
     return rows[0] if rows else None
 
 
+def get_product_detail(s, product_id: int):
+    """取单个商品完整基础字段（含 category_id），供店长抽屉编辑使用。"""
+    return s.query_one(
+        "SELECT p.product_id, p.product_code, p.product_name, p.category_id, "
+        "       c.category_name, p.base_price, p.product_status "
+        "  FROM tbl_product p "
+        "  JOIN tbl_product_category c ON c.category_id = p.category_id "
+        " WHERE p.product_id = ?",
+        (product_id,),
+    )
+
+
+def find_product_by_code(s, product_code: str):
+    """按商品编码查重（返回 product_id 或 None）。"""
+    row = s.query_one(
+        "SELECT product_id FROM tbl_product WHERE product_code = ?",
+        (product_code,),
+    )
+    return int(row[0]) if row else None
+
+
 def list_categories(s) -> list:
     return s.query(
         "SELECT category_id, category_code, category_name "
@@ -58,6 +79,62 @@ def update_product(s, product_id: int, name: str, base_price: Decimal, status: s
         "   SET product_name = ?, base_price = ?, product_status = ? "
         " WHERE product_id = ?",
         (name, base_price, status, product_id),
+    )
+
+
+def update_product_full(s, product_id: int, name: str, category_id: int,
+                        base_price: Decimal, status: str) -> int:
+    """更新商品基础信息（含分类），用于一体化商品与配方抽屉。"""
+    return s.execute(
+        "UPDATE tbl_product "
+        "   SET product_name = ?, category_id = ?, base_price = ?, product_status = ? "
+        " WHERE product_id = ?",
+        (name, category_id, base_price, status, product_id),
+    )
+
+
+def list_recipe_summaries(s) -> list:
+    """按商品 + 杯型汇总有效配方项数（与 vw_product_stock_availability 口径对齐：qty > 0 且原料启用）。"""
+    return s.query(
+        "SELECT r.product_id, r.cup_spec_id, cs.spec_name, cs.sort_no, COUNT(*) AS item_count "
+        "  FROM tbl_recipe r "
+        "  JOIN tbl_spec_option cs ON cs.spec_option_id = r.cup_spec_id "
+        "  JOIN tbl_ingredient i ON i.ingredient_id = r.ingredient_id "
+        " WHERE r.qty > 0 AND i.is_active = 1 "
+        " GROUP BY r.product_id, r.cup_spec_id, cs.spec_name, cs.sort_no "
+        " ORDER BY r.product_id, cs.sort_no, r.cup_spec_id"
+    )
+
+
+def list_recipes_for_product(s, product_id: int) -> list:
+    """读取指定商品的全部配方行：(recipe_id, cup_spec_id, sugar_spec_id, ingredient_id, qty)。"""
+    return s.query(
+        "SELECT recipe_id, cup_spec_id, sugar_spec_id, ingredient_id, qty "
+        "  FROM tbl_recipe "
+        " WHERE product_id = ? "
+        " ORDER BY cup_spec_id, CASE WHEN sugar_spec_id IS NULL THEN 0 ELSE 1 END, "
+        "          sugar_spec_id, recipe_id",
+        (product_id,),
+    )
+
+
+def delete_recipes_for_product(s, product_id: int) -> int:
+    """清空指定商品的配方行（在单事务内与 insert_recipes 配对调用）。"""
+    return s.execute("DELETE FROM tbl_recipe WHERE product_id = ?", (product_id,))
+
+
+def insert_recipes(s, product_id: int, rows: list) -> int:
+    """批量写入配方行。rows 每项为 (cup_spec_id, sugar_spec_id, ingredient_id, qty)。"""
+    if not rows:
+        return 0
+    params = [
+        (product_id, cup_spec_id, sugar_spec_id, ingredient_id, qty)
+        for cup_spec_id, sugar_spec_id, ingredient_id, qty in rows
+    ]
+    return s.execute_many(
+        "INSERT INTO tbl_recipe (product_id, cup_spec_id, sugar_spec_id, ingredient_id, qty) "
+        "VALUES (?, ?, ?, ?, ?)",
+        params,
     )
 
 

@@ -1813,3 +1813,654 @@ flex-wrap: wrap;
   border-color: #93000a;
   color: #ffffff;
 }
+
+/* ===== 店长工作台：商品档案卡片与一体化商品/配方侧滑抽屉 ===== */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.manager-archive-card {
+  background-color: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 16px;
+  box-shadow: var(--md-e1);
+  overflow: hidden;
+}
+
+.manager-archive-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  padding: 1.1rem 1.35rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.manager-archive-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+
+.manager-archive-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.manager-missing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .2rem .65rem;
+  border-radius: 999px;
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface-variant);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.manager-missing-pill.has-missing {
+  background-color: #ffdcc3;
+  color: #6e3900;
+}
+
+.manager-archive-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+.manager-search {
+  position: relative;
+  width: 15rem;
+}
+
+.manager-search-icon {
+  position: absolute;
+  left: .75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--md-on-surface-variant);
+  pointer-events: none;
+  font-size: .875rem;
+}
+
+.manager-search-input {
+  padding-left: 2.1rem;
+  height: 36px;
+  font-size: .875rem;
+}
+
+.manager-archive-table-wrap {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.manager-row-missing > * {
+  background-color: rgba(255, 220, 195, .28) !important;
+}
+
+.manager-row-missing:hover > * {
+  background-color: rgba(255, 220, 195, .44) !important;
+}
+
+.manager-recipe-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  background-color: #ffdcc3;
+  color: #6e3900;
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.manager-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.manager-status-pill--sale {
+  background-color: #cdeadd;
+  color: #0b5b46;
+}
+
+.manager-status-pill--pending {
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface-variant);
+}
+
+.manager-status-pill--off {
+  background-color: #e4e9e6;
+  color: #404943;
+}
+
+.manager-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--md-primary);
+}
+
+.manager-fix-btn {
+  padding: 0 .85rem;
+  height: 30px;
+  font-size: .75rem;
+  background-color: var(--md-surface);
+  border-color: var(--md-outline);
+  color: var(--md-primary);
+}
+
+.manager-fix-btn:hover {
+  background-color: var(--md-primary-container);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary-container);
+}
+
+.manager-edit-btn {
+  color: var(--md-primary);
+}
+
+.manager-edit-btn:hover {
+  color: var(--md-primary-dark);
+  background-color: var(--md-surface-variant);
+}
+
+/* --- 右侧滑出抽屉 --- */
+.manager-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background-color: rgba(20, 32, 27, .26);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .22s ease, visibility .22s ease;
+}
+
+.manager-drawer-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.manager-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1055;
+  width: 100%;
+  max-width: 540px;
+  height: 100vh;
+  background-color: var(--md-surface);
+  border-left: 1px solid var(--md-outline-variant);
+  box-shadow: -8px 0 32px rgba(16, 34, 28, .16);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+}
+
+.manager-drawer.is-open {
+  transform: translateX(0);
+}
+
+.manager-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: 1rem 1.35rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+  flex-shrink: 0;
+}
+
+.manager-drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.manager-drawer-title-icon {
+  color: var(--md-primary);
+  font-size: 1.2rem;
+}
+
+.manager-drawer-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.manager-drawer-close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.manager-drawer-close:hover {
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface);
+}
+
+.manager-drawer-close:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.manager-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.15rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.drawer-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .65rem;
+}
+
+.drawer-section-title {
+  margin: 0;
+  font-size: .9375rem;
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.drawer-basic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .7rem;
+}
+
+.drawer-field-box {
+  background-color: var(--md-surface-variant);
+  border-bottom: 1px solid #92b3a5;
+  border-radius: 8px 8px 0 0;
+  padding: .4rem .7rem .3rem;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.drawer-field-box:focus-within {
+  background-color: #d7e8e2;
+  border-bottom: 2px solid var(--md-primary);
+  padding-bottom: calc(.3rem - 1px);
+}
+
+.drawer-field-box--full {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.drawer-field-label {
+  display: block;
+  margin: 0;
+  font-size: .7rem;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+}
+
+.drawer-field-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: .15rem 0 0;
+  font-size: .9rem;
+  color: var(--md-on-surface);
+}
+
+.drawer-field-input:focus {
+  outline: none;
+}
+
+.drawer-field-input[readonly] {
+  color: var(--md-on-surface-variant);
+  cursor: not-allowed;
+}
+
+/* --- 按比例同步控件 --- */
+.scale-helper {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .78rem;
+  color: var(--md-primary);
+}
+
+.scale-factor-input {
+  width: 3.1rem;
+  height: 26px;
+  padding: 0 .3rem;
+  text-align: center;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--md-primary);
+  background-color: var(--md-surface-variant);
+  border: 1px solid var(--md-outline);
+  border-radius: 6px;
+}
+
+.scale-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  border: 0;
+  background: transparent;
+  color: var(--md-primary);
+  font-size: .78rem;
+  font-weight: 500;
+  padding: .2rem .45rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+
+.scale-sync-btn:hover {
+  background-color: var(--md-surface-variant);
+}
+
+.scale-sync-btn:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+/* --- 杯型勾选芯片与分段切换 --- */
+.cup-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-bottom: .75rem;
+}
+
+.cup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .35rem .85rem;
+  border-radius: 999px;
+  border: 1px solid var(--md-outline);
+  background-color: var(--md-surface);
+  color: var(--md-on-surface-variant);
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.cup-chip.is-checked {
+  background-color: var(--md-primary-container);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary-container);
+}
+
+.cup-chip input {
+  margin: 0;
+}
+
+.cup-segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background-color: var(--md-surface-dim);
+  border: 1px solid var(--md-outline-variant);
+}
+
+.cup-seg-btn {
+  border: 0;
+  border-radius: 7px;
+  padding: .4rem .6rem;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.cup-seg-btn.is-active {
+  background-color: var(--md-surface);
+  color: var(--md-primary);
+  font-weight: 600;
+  box-shadow: var(--md-e1);
+}
+
+.cup-seg-btn:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 1px;
+}
+
+.cup-seg-count {
+  display: inline-block;
+  margin-left: .25rem;
+  font-size: .75rem;
+  opacity: .8;
+}
+
+/* --- 行内原料编辑器 --- */
+.recipe-editor-card {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--md-surface);
+}
+
+.recipe-editor-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.recipe-editor-table thead th {
+  background-color: var(--md-surface-dim);
+  color: var(--md-on-surface-variant);
+  font-size: .72rem;
+  font-weight: 500;
+  padding: .5rem .55rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+  white-space: nowrap;
+}
+
+.recipe-editor-table tbody td {
+  padding: .42rem .5rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+  font-size: .84rem;
+  vertical-align: middle;
+}
+
+.recipe-editor-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.recipe-ing-select {
+  width: 100%;
+  min-width: 8.5rem;
+  height: 30px;
+  padding: .15rem .45rem;
+  font-size: .82rem;
+}
+
+.recipe-qty-input {
+  width: 4.4rem;
+  height: 30px;
+  padding: .15rem .4rem;
+  text-align: right;
+  font-size: .82rem;
+}
+
+.recipe-del-btn {
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  padding: .2rem .3rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.recipe-del-btn:hover {
+  color: var(--md-error);
+  background-color: var(--md-error-container);
+}
+
+.recipe-add-bar {
+  padding: .5rem .7rem;
+  background-color: rgba(234, 243, 239, .55);
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.recipe-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  border: 0;
+  background: transparent;
+  color: var(--md-primary);
+  font-size: .84rem;
+  font-weight: 500;
+  padding: .2rem .35rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.recipe-add-btn:hover {
+  background-color: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+/* --- 糖度果糖梯度折叠面板 --- */
+.sugar-collapse-card {
+  margin-top: .75rem;
+  border-radius: 10px;
+  background-color: rgba(234, 243, 239, .65);
+  border: 1px solid var(--md-outline-variant);
+  padding: .6rem .8rem;
+}
+
+.sugar-collapse-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  text-align: left;
+  color: var(--md-on-surface-variant);
+  font-size: .78rem;
+  cursor: pointer;
+}
+
+.sugar-collapse-toggle:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.sugar-chevron {
+  transition: transform .18s ease;
+  flex-shrink: 0;
+}
+
+.sugar-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.sugar-panel {
+  margin-top: .65rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.sugar-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .75rem;
+  margin-top: .55rem;
+}
+
+.sugar-tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+  font-size: .8rem;
+}
+
+/* --- 抽屉底部粘性栏 --- */
+.manager-drawer-footer {
+  padding: .85rem 1.35rem 1rem;
+  border-top: 1px solid var(--md-outline-variant);
+  background-color: var(--md-surface);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+
+.readiness-banner {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .5rem .75rem;
+  border-radius: 10px;
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.readiness-banner.is-ready {
+  background-color: #cdeadd;
+  color: #0b5b46;
+}
+
+.readiness-banner.is-warning {
+  background-color: #ffdcc3;
+  color: #6e3900;
+}
+
+.drawer-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: .45rem;
+  padding: .55rem .75rem;
+  border-radius: 10px;
+  background-color: var(--md-error-container);
+  color: #601410;
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.drawer-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .6rem;
+}
+
