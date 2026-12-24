@@ -47,7 +47,7 @@ def list_alerts(s) -> list:
         "SELECT i.ingredient_id, i.ingredient_code, i.ingredient_name, i.unit, i.spec, "
         "       i.qty_on_hand, i.reorder_point, i.target_level, "
         "       dbo.fn_replenish_qty(i.ingredient_id) AS suggested_order_qty, "
-        "       v.alert_level, v.alert_priority "
+        "       v.alert_level, v.alert_priority, i.is_sold_out "
         "  FROM tbl_ingredient AS i "
         "  JOIN vw_ingredient_reorder_alert AS v ON v.ingredient_id = i.ingredient_id "
         " WHERE v.alert_priority < 5 "

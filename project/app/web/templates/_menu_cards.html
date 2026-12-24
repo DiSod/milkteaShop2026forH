@@ -162,10 +162,11 @@
                 <span class="opt-label">加料</span>
                 <div class="opt-controls">
                   {% for t in options.toppings %}
-                    <label class="chip">
+                    <label class="chip{% if t.sold_out %} is-soldout{% endif %}">
                       <input type="checkbox" name="topping_id_{{ i }}" value="{{ t.topping_id }}"
-                             data-topping data-price="{{ t.extra_price }}" data-topping-name="{{ t.topping_name }}">
-                      <span>{{ t.topping_name }} +{{ '%.1f'|format(t.extra_price) }}</span>
+                             data-topping data-price="{{ t.extra_price }}" data-topping-name="{{ t.topping_name }}"
+                             {% if t.sold_out %} disabled{% endif %}>
+                      <span>{{ t.topping_name }} +{{ '%.1f'|format(t.extra_price) }}{% if t.sold_out %}（售罄）{% endif %}</span>
                     </label>
                   {% endfor %}
                 </div>
@@ -244,10 +245,11 @@
             <span class="opt-label">加料</span>
             <div class="opt-controls" data-config-toppings>
               {% for t in options.toppings %}
-                <label class="chip">
+                <label class="chip{% if t.sold_out %} is-soldout{% endif %}">
                   <input type="checkbox" value="{{ t.topping_id }}"
-                         data-config-topping data-price="{{ t.extra_price }}" data-topping-name="{{ t.topping_name }}">
-                  <span>{{ t.topping_name }} +{{ '%.1f'|format(t.extra_price) }}</span>
+                         data-config-topping data-price="{{ t.extra_price }}" data-topping-name="{{ t.topping_name }}"
+                         {% if t.sold_out %} disabled{% endif %}>
+                  <span>{{ t.topping_name }} +{{ '%.1f'|format(t.extra_price) }}{% if t.sold_out %}（售罄）{% endif %}</span>
                 </label>
               {% endfor %}
             </div>

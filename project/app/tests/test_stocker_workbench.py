@@ -215,11 +215,11 @@ def test_stocker_page_renders_tabs_formatting_bounds_and_modal(client, monkeypat
     assert "162360.000" not in html
     assert "162360 ml" in html
     assert ">0.002<" in html
-    # 低库存与人工沽清分离且有取消沽清入口
+    # 低库存与人工沽清分离且有恢复在售入口
     assert "低于补货点的原料（2 条）" in html
     assert "人工沽清的原料（1 条）" in html
     assert "/stocker/sold-out" in html
-    assert "取消沽清" in html
+    assert "恢复在售" in html
     # HTML5 数值边界与确认弹窗
     assert 'type="number"' in html
     assert 'min="0.001"' in html

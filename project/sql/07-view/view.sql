@@ -1,6 +1,6 @@
 ﻿/* ============================================================
  * 脚本：view.sql
- * 用途：建立奶茶店 5 个核心业务统计与全景视图（DDL）
+ * 用途：建立奶茶店 6 个核心业务统计与全景视图（DDL）
  * 依赖：00-bootstrap/create-database.sql
  *       01-schema/create-tables.sql
  *       02-constraints/constraints.sql
@@ -17,12 +17,13 @@
  *    例如"某商品还能做几杯"、"原料缺料建议补货量"、"每日营业额"、"会员等级"等，
  *    均应由视图（VIEW）在查询时按需计算，确保真相源唯一，彻底规避数据不一致风险。
  *
- * 2. 5 个业务与分析视图清单：
+ * 2. 6 个业务与分析视图清单：
  *    ① vw_product_stock_availability  商品理论可做杯数与售卖状态推导（招牌业务视图）
  *    ② vw_ingredient_reorder_alert     原料缺料与补货建议预警视图（供应链与库管看板）
  *    ③ vw_daily_business_summary      全店每日经营汇总与营收日报（店长与财务报表）
  *    ④ vw_member_consumption_profile  会员消费画像与分级洞察（CRM 与精准营销）
  *    ⑤ vw_order_detail_full           订单全景明细平铺宽表（收银台/小票/BI分析）
+ *    ⑥ vw_topping_stock_availability  加料/小料理论可售份数与在售状态推导
  *
  * 【执行方式】
  *   sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -i project/sql/07-view/view.sql
@@ -317,7 +318,48 @@ LEFT JOIN topping_agg ta
     ON ta.order_detail_id = d.order_detail_id;
 GO
 
-PRINT N'【视图】5/5 vw_order_detail_full 创建完成。';
+PRINT N'【视图】5/6 vw_order_detail_full 创建完成。';
+GO
+
+/* ============================================================
+ * 6. vw_topping_stock_availability（加料/小料理论可售份数与在售状态推导）
+ * ------------------------------------------------------------
+ * 业务背景：
+ *   关联 tbl_topping 与 tbl_ingredient，基于原料结存（qty_on_hand）、
+ *   单份用量（qty_per_serving）与人工沽清标记（is_sold_out）动态推导
+ *   每项在用加料的理论可售份数与在售状态，供前台点单页与收银台在结账前
+ *   实时禁用售罄小料，同时避免向 role_cashier / role_maker 暴露 tbl_ingredient。
+ * ============================================================ */
+CREATE OR ALTER VIEW vw_topping_stock_availability AS
+SELECT
+    t.topping_id                                                    AS topping_id,
+    t.topping_code                                                  AS topping_code,
+    t.topping_name                                                  AS topping_name,
+    t.ingredient_id                                                 AS ingredient_id,
+    t.extra_price                                                   AS extra_price,
+    t.qty_per_serving                                               AS qty_per_serving,
+    ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0)  AS theor_servings,
+    CAST(i.is_sold_out AS INT)                                      AS is_ingredient_sold_out,
+    CASE
+        WHEN i.is_sold_out = 1                                                   THEN 0
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) <= 0 THEN 0
+        ELSE 1
+    END                                                             AS is_available,
+    CASE
+        WHEN i.is_sold_out = 1                                                   THEN N'临时沽清'
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) <= 0 THEN N'原料售罄'
+        WHEN ISNULL(FLOOR(i.qty_on_hand / NULLIF(t.qty_per_serving, 0)), 0) < 15 THEN N'紧张预警'
+        ELSE N'充足在售'
+    END                                                             AS sale_status
+FROM tbl_topping t
+JOIN tbl_ingredient i
+    ON i.ingredient_id = t.ingredient_id
+WHERE t.is_active = 1
+  AND i.is_active = 1
+  AND t.qty_per_serving > 0;
+GO
+
+PRINT N'【视图】6/6 vw_topping_stock_availability 创建完成。';
 GO
 
 /* ============================================================
@@ -354,5 +396,12 @@ FROM vw_order_detail_full
 ORDER BY order_id DESC, line_no ASC;
 GO
 
-PRINT N'【视图】5 个视图已全部创建并校验成功！';
+PRINT N'【视图】=== 视图 6 样例：加料库存可用性（前 3 条） ===';
+SELECT TOP 3
+    topping_code, topping_name, extra_price, theor_servings, is_ingredient_sold_out, is_available, sale_status
+FROM vw_topping_stock_availability
+ORDER BY theor_servings ASC, topping_id ASC;
+GO
+
+PRINT N'【视图】6 个视图已全部创建并校验成功！';
 GO

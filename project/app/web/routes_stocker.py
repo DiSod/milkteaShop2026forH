@@ -10,7 +10,7 @@ import logging
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from service import stock
-from service.errors import BusinessRuleViolation, ValidationError
+from service.errors import BusinessRuleViolation, NotFound, ValidationError
 from web.security import current_staff, staff_required
 
 log = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ def toggle_sold_out():
             request.form.get("ingredient_id"),
             request.form.get("is_sold_out"),
         )
-    except (ValidationError, BusinessRuleViolation) as exc:
+    except (ValidationError, BusinessRuleViolation, NotFound) as exc:
         flash(exc.message, "danger")
         return redirect(url_for("stocker.index", tab=tab))
     log.info(

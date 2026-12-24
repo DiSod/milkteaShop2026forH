@@ -868,6 +868,21 @@ hr {
   color: var(--md-on-primary-container);
 }
 
+.chip.is-soldout,
+.chip:has(input:disabled) {
+  background-color: var(--md-surface-dim);
+  border-style: dashed;
+  border-color: var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+  opacity: .68;
+  cursor: not-allowed;
+}
+
+.chip.is-soldout:hover,
+.chip:has(input:disabled):hover {
+  background-color: var(--md-surface-dim);
+}
+
 /* ===== 我的订单页：进行中主表格 + 折叠的历史订单 ===== */
 .pickup-no {
   font-size: 1.0625rem;

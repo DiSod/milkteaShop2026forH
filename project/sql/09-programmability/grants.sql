@@ -37,7 +37,7 @@ GO
 /* 受限积分流水只读存储过程：
  *   tbl_points_ledger 的表级 SELECT 仅限 role_manager；
  *   会员登录复用 role_cashier 身份，只能经由本过程按服务端传入的 @member_id
- *   查询本人近期流水，实现行级隔离同时不放开整表读权限。 */
+ *   查询单会员近期流水，不放开整表读权限（注：属于应用层传参过滤，非数据库 RLS）。 */
 CREATE OR ALTER PROCEDURE dbo.usp_list_member_points
     @member_id INT,
     @limit     INT = 20
