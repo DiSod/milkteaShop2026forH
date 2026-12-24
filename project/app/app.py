@@ -77,6 +77,7 @@ _POST_ERROR_FALLBACK = {
     "manager.create_coupon_template": "manager.crm_page",
     "manager.toggle_coupon_template": "manager.crm_page",
     "manager.issue_coupons": "manager.crm_page",
+    "manager.create_purchase_orders_from_alerts": "stocker.index",
 }
 
 

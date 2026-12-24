@@ -11,8 +11,8 @@ import secrets
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from service import admin, crm
-from service.errors import BusinessRuleViolation
+from service import admin, crm, stock
+from service.errors import BusinessRuleViolation, NotFound, ValidationError
 from web.security import current_staff, staff_required
 
 log = logging.getLogger(__name__)
@@ -205,3 +205,55 @@ def retire_product(product_id: int):
     log.info("下架商品 product_id=%s", product_id)
     flash("商品 %d 已下架" % product_id, "success")
     return redirect(url_for("manager.index"))
+
+
+@bp.route("/manager/purchase-orders/from-alerts", methods=["POST"])
+@staff_required("MANAGER")
+def create_purchase_orders_from_alerts():
+    """店长从低库存预警一键按供应商分组生成采购单。"""
+    staff = current_staff("MANAGER")
+    selected_ids = request.form.getlist("selected_ingredient_ids")
+    items = [
+        {
+            "ingredient_id": iid,
+            "supplier_id": request.form.get("supplier_id_%s" % iid),
+            "qty_ordered": request.form.get("qty_ordered_%s" % iid),
+            "unit_price": request.form.get("unit_price_%s" % iid),
+        }
+        for iid in selected_ids
+    ]
+    try:
+        created = stock.create_purchase_orders_from_alerts(
+            staff["role"],
+            staff["employee_id"],
+            items,
+        )
+    except (ValidationError, BusinessRuleViolation, NotFound) as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("stocker.index", tab="alerts"))
+
+    summary = "、".join(
+        "%s（%s，%d 项）" % (po["purchase_no"], po["supplier_name"], po["line_count"])
+        for po in created
+    )
+    log.info("低库存一键生成采购单 count=%d pos=%s", len(created), summary)
+    flash("已生成 %d 张采购单：%s" % (len(created), summary), "success")
+
+    in_transit_notes = []
+    seen_warn_ing = set()
+    for po in created:
+        for warn in po.get("in_transit_warnings") or ():
+            if warn["ingredient_id"] in seen_warn_ing:
+                continue
+            seen_warn_ing.add(warn["ingredient_id"])
+            in_transit_notes.append(
+                "%s（已有在途 %s）"
+                % (warn["ingredient_name"], "、".join(warn["purchase_nos"]))
+            )
+    if in_transit_notes:
+        flash(
+            "注意：以下原料已有在途采购单，请注意核对避免重复进货：%s"
+            % "；".join(in_transit_notes),
+            "warning",
+        )
+    return redirect(url_for("stocker.index", tab="receive"))

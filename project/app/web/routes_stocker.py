@@ -37,7 +37,18 @@ def _fmt_qty(value) -> str:
 @staff_required("STOCKER", "MANAGER")
 def index():
     staff = current_staff()
-    data = stock.overview(staff["role"])
+    ledger_ingredient_id = request.args.get("ledger_ingredient_id", "").strip()
+    ledger_type = request.args.get("ledger_type", "").strip()
+    if ledger_ingredient_id or ledger_type:
+        data = stock.overview(
+            staff["role"],
+            ledger_ingredient_id=ledger_ingredient_id,
+            ledger_type=ledger_type,
+        )
+    else:
+        data = stock.overview(staff["role"])
+    for msg in data.get("ledger_filter_warnings", ()):
+        flash(msg, "warning")
     if data["open_lines"]:
         default_tab = "receive"
     elif data["low_stock_alerts"] or data["manual_sold_out"]:
@@ -45,7 +56,18 @@ def index():
     else:
         default_tab = "inventory"
     active_tab = _resolve_tab(request.args.get("tab"), default_tab)
-    return render_template("stocker.html", staff=staff, active_tab=active_tab, **data)
+    ledger_expanded = bool(
+        ledger_ingredient_id
+        or ledger_type
+        or request.args.get("show_ledger") == "1"
+    )
+    return render_template(
+        "stocker.html",
+        staff=staff,
+        active_tab=active_tab,
+        ledger_expanded=ledger_expanded,
+        **data,
+    )
 
 
 @bp.route("/stocker/receive", methods=["POST"])

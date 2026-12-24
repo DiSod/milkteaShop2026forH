@@ -1931,3 +1931,94 @@ flex-wrap: wrap;
   }
 }
 
+/* ===== 低库存一键建单与可折叠库存流水面板 ===== */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.stocker-po-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.stocker-po-select {
+  min-width: 9.5rem;
+}
+
+.stocker-ledger-card {
+  overflow: hidden;
+}
+
+.stocker-ledger-header {
+  background-color: var(--md-surface);
+}
+
+.stocker-ledger-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: 1rem 1.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface);
+  font-size: .95rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+
+.stocker-ledger-toggle:hover {
+  background-color: var(--md-surface-dim);
+}
+
+.stocker-ledger-title {
+  font-weight: 600;
+}
+
+.stocker-collapse-chevron {
+  color: var(--md-on-surface-variant);
+  transition: transform .2s ease;
+  transform: rotate(180deg);
+}
+
+.stocker-ledger-toggle.collapsed .stocker-collapse-chevron {
+  transform: rotate(0deg);
+}
+
+.stocker-ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.stocker-ledger-select {
+  width: auto;
+  min-width: 10.5rem;
+}
+
+.ledger-badge-purchase_in {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-primary-container);
+}
+
+.ledger-badge-sales_use {
+  background-color: var(--md-surface-variant);
+  color: var(--md-on-surface-variant);
+}
+
+.ledger-badge-loss {
+  background-color: var(--md-error-container);
+  color: #93000a;
+}
+
+.ledger-badge-cancel_back {
+  background-color: #d6eef8;
+  color: #0b4a6f;
+}
