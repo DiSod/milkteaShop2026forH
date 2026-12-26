@@ -1,16 +1,16 @@
 第 16 周 · 简单线性回归预测次日销量 —— 运行检查结果
 ====================================================================
-生成时间：2026-12-27 00:37:13
+生成时间：2026-12-27 00:50:10
 脚本：weeks/week16/train_predict.py
 模型：per-product OLS simple linear regression（每个商品一条直线，OLS）
 特征：lag_1, lag_7, rolling_7_mean, is_weekend, is_holiday, weekday_no
-运行编号：run_id=5  状态=SUCCESS  预测目标日=2026-10-01
+运行编号：run_id=6  状态=SUCCESS  预测目标日=2026-10-01
 
 一、输入数据体检（来源 milktea_shop_history.tbl_feature_dataset）
   行数 10,585 / 商品 29 个 / 日期 2025-10-01 ~ 2026-09-30（365 天）
   split：TRAIN 7,975 行（每商品 268 行参与训练） / TEST 2,610 行
   划分边界：TRAIN 最大日 2026-07-02 < TEST 最小日 2026-07-03（按时间留出，不打乱）
-  数据版本指纹：CHECKSUM_AGG = -705040783
+  数据版本指纹：CHECKSUM_AGG = 1757597108
   缺失：qty_sold NULL = 0；冷启动前 7 天之后的 NULL：lag_1=0 / lag_7=0 / rolling_7_mean=0
   异常：负销量 0 行；weekday_no 越界 0 行；周末标记与星期不一致 0 行
   零销量行 145 行；节假日行 899 行
@@ -74,13 +74,13 @@
   （全量 60 行见 prediction_replenish）
 
 五、写回核对
-  本次 run_id=5：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
-  prediction_run 全表运行记录累计 4 条（含历史与失败记录，重跑不覆盖）
+  本次 run_id=6：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
+  prediction_run 全表运行记录累计 5 条（含历史与失败记录，重跑不覆盖）
   不变量：FORECAST 商品数 29/29；预测日不一致 0 行；负预测 0 行；补货公式偏差 0 行
 
 六、复算命令（项目根目录）
   python -X utf8 weeks/week16/train_predict.py
   sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT run_id, status, predict_date, mae_test, wape_test, baseline_wape FROM dbo.prediction_run ORDER BY run_id"
-  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 5 ORDER BY suggested_qty DESC"
+  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 6 ORDER BY suggested_qty DESC"
 
-耗时 1.74 秒。
+耗时 2.04 秒。

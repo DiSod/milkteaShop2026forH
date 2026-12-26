@@ -10,7 +10,9 @@
 | 1 | 独立历史库 `milktea_shop_history`（18 表同构，365 天数据） | ✅ 已完成 | 由 `build_dataset.py` 一键重建 |
 | 2 | 特征数据集表 `dbo.tbl_feature_dataset` | ✅ 已完成 | [`feature_dataset.sql`](../../project/sql/12-dataset/feature_dataset.sql) |
 | 3 | 数据集 CSV（全量 / 训练 / 测试） | ✅ 已完成 | `data/feature_dataset.csv`、`train.csv`、`test.csv`（共 10,585 行） |
-| 4 | 质量检查报告（15 项） | ✅ 15/15 通过 | [`quality-check.txt`](quality-check.txt) |
+| 4 | 质量检查报告（17 项） | ✅ 17/17 通过 | [`quality-check.txt`](quality-check.txt) |
+| 4b | 异常与零销量说明 | ✅ 已完成 | [`data-quality-notes.md`](data-quality-notes.md) |
+| 4c | 数据集元数据与指纹 | ✅ 每次构建追加一行 | `dataset_meta`（历史库）；口径见 [`dataset.md`](dataset.md) |
 | 5 | 数据说明 | ✅ 已完成 | [`dataset.md`](dataset.md) |
 | 6 | 真实化分布档统计（P0 五项） | ✅ 已复核 | [`realism-stats.txt`](realism-stats.txt) |
 
@@ -38,7 +40,10 @@ python weeks/week15/build_dataset.py --reuse-db
 | 无销售日 | 补 0，共 145 行是 0（占 1.4%） |
 | 节假日差异 | 工作日日均 338 杯，周末 489 杯，节假日 496 杯 |
 | 划分 | 按时间顺序，TRAIN 7,975 行（275 天），TEST 2,610 行（最后 90 天） |
-| 滞后特征 | `lag_1` / `lag_7` / `rolling_7_mean` 数值逐行复核，不符 0 行 |
+| 滞后特征 | `lag_1` / `lag_7` / `rolling_7_mean` / `lag_14` / `rolling_7_std` 数值逐行复核，不符 0 行 |
+| 节前 / 节后 | 节前 7 天 × 29 = 203 行、节后 7 天 × 29 = 203 行，与节假日区间一致 |
+| 异常与零销量 | 零销量 145 行（真 0，不是缺行）；高值（> 均值+3σ）80 行、全部高值，约 78% 在周末或节假日；见 [`data-quality-notes.md`](data-quality-notes.md) |
+| 元数据与指纹 | `dataset_meta` 最新行（行数 10,585 / 天数 365 / 商品 29 / 指纹 1757597108）与当前 `CHECKSUM_AGG(BINARY_CHECKSUM(...))` 一致 |
 
 ## 四、为什么取 365 天而不是 90 天
 
@@ -52,7 +57,7 @@ python weeks/week15/build_dataset.py --reuse-db
 - **订单状态**：计入 `COMPLETED`（97,474）与 `ABANDONED`（2,044，已付款照常耗料）；不计入 `CANCELLED`（2,085），合计 101,603 单。
 - **商品范围**：只要 `product_status='ON_SALE'` 的 29 个商品，停售的 P030 不进数据集。
 - **库存**：历史库里保留了库存表，但本数据集只统计销量；库存留给第 16—17 周补货用。
-- **特征**：日期、星期、周末标记、节假日标记与名称；`lag_1`、`lag_7`、前 7 天滚动均值。
+- **特征**：日期、星期、周末标记、节假日标记与名称、节前/节后标记（`is_pre_holiday` / `is_post_holiday`）；`lag_1`、`lag_7`、`lag_14`、前 7 天滚动均值（`rolling_7_mean`）与前 7 天滚动标准差（`rolling_7_std`）。
 - **训练 / 测试**：按时间切，不随机打乱，避免「用未来预测过去」。
 
 ## 六、文件清单
@@ -63,7 +68,8 @@ python weeks/week15/build_dataset.py --reuse-db
 | `dataset.md` | 数据说明：统计范围、口径、字段、划分 |
 | `data/feature_dataset.csv` | 全量数据集（10,585 行） |
 | `data/train.csv` / `data/test.csv` | 训练集 7,975 行 / 测试集 2,610 行 |
-| `quality-check.txt` | 15 项质检的逐项结果 |
+| `quality-check.txt` | 17 项质检的逐项结果 |
+| `data-quality-notes.md` | 异常日 / 零销量 / 节假日高值的人工说明与复核 SQL |
 | `realism-stats.py` / `realism-stats.txt` | 真实化分布档的统计复核脚本与结果 |
 
 ## 七、本次同时改了造数脚本
@@ -88,6 +94,7 @@ python weeks/week15/build_dataset.py --reuse-db
 
 - [x] 生成 365 天历史数据并建 `milktea_shop_history`
 - [x] 建 `tbl_feature_dataset` 并导出 CSV
-- [x] 质检 15 项
+- [x] 质检 17 项
+- [x] 异常与零销量说明、数据集元数据与指纹
 - [x] 第 16 周：训练模型、预测结果写入数据库（`prediction_run` / `prediction_model` / `prediction_result` / `prediction_replenish` 建在主库 `milktea_shop`；18 表冻结只约束 v2.0 范围）
 - [ ] 第 17 周：预测驱动的补货闭环

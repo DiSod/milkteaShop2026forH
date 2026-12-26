@@ -38,9 +38,18 @@
 | `lag_1` | INT | 前一天销量（首日为 NULL） |
 | `lag_7` | INT | 7 天前销量（前 7 日为 NULL） |
 | `rolling_7_mean` | DECIMAL(10,2) | 前 7 天平均销量，不含当天（前 7 日为 NULL） |
+| `lag_14` | INT | 14 天前销量（前 14 日为 NULL） |
+| `rolling_7_std` | DECIMAL(10,2) | 前 7 天销量标准差（样本，不含当天；前 7 日为 NULL） |
+| `is_pre_holiday` | BIT | 某法定节假日开始的前一天（节前），如 2026-09-30 是 2026 国庆前一天 |
+| `is_post_holiday` | BIT | 某法定节假日结束的后一天（节后），如 2026-09-28 是中秋后一天 |
 | `split_flag` | VARCHAR(5) | TRAIN / TEST |
 
 主键：`(product_id, business_date)`。
+
+> 指纹：历史库每次构建都会在 `dbo.dataset_meta` 追加一行（`built_at`、区间、天数、商品数、行数、`fingerprint`）。
+> 指纹表达式与第 16 周 `train_predict.py` 的 `dataset_fingerprint` 完全相同：
+> `CHECKSUM_AGG(BINARY_CHECKSUM(product_id, business_date, qty_sold, is_weekend, is_holiday, lag_1, lag_7, rolling_7_mean, split_flag, lag_14, rolling_7_std, is_pre_holiday, is_post_holiday))`。
+> 当前数据集指纹 = **1757597108**（2026-12-27 重建）。第 16 周 `prediction_run.data_version` 里记录的指纹应与最新一行一致。
 
 ## 三、节假日
 
@@ -57,6 +66,10 @@
 | 中秋节 | 2026-09-25 ~ 2026-09-27 |
 
 共 31 天。节假日日均 496 杯，周末 489 杯，工作日 338 杯。
+
+为了做「节前 / 节后」特征，脚本的节假日 CTE 还追加了一段 **2026-10-01 ~ 2026-10-07 国庆**：
+它只用于把 2026-09-30 标成节前（`is_pre_holiday=1`），不进入本数据集（统计区间到 09-30 为止），
+所以 7 类节日的 31 天计数不受影响。
 
 ## 四、训练 / 测试划分
 
@@ -93,7 +106,7 @@ python weeks/week15/build_dataset.py
 ## 六、边界与说明
 
 - 数据集按商品统计，不含杯型、糖度、加料等订单属性。
-- 无销售的日期补 0，全年有 145 行是 0（占 1.4%）。
+- 无销售的日期补 0，全年有 145 行是 0（占 1.4%）；异常与零销量说明见 [`data-quality-notes.md`](data-quality-notes.md)。
 - 数据由固定种子的仿真引擎产生，主库 `milktea_shop` 的 7 天基准数据保持不变。
 - 历史数据用 `--realism` 真实化分布档生成（连续时段分布、商品长尾与季节、1000 名会员渐进注册、日波动 σ≈12%、每月发券与积分兑换，以及少量多杯明细、加料与品类相关、糖度季节化、采购价波动与到货 1–3 天随机）；
   统计见 [`realism-stats.txt`](realism-stats.txt)。

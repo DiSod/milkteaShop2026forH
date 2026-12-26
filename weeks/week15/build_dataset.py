@@ -47,7 +47,8 @@ COLS = [
     "business_date", "product_id", "product_code", "product_name", "category_id",
     "weekday_no", "is_weekend", "is_holiday", "holiday_name",
     "qty_sold", "order_count", "subtotal_amount",
-    "lag_1", "lag_7", "rolling_7_mean", "split_flag",
+    "lag_1", "lag_7", "rolling_7_mean", "lag_14", "rolling_7_std",
+    "is_pre_holiday", "is_post_holiday", "split_flag",
 ]
 
 
@@ -334,11 +335,15 @@ def quality_check(db: str, quality_file: Path):
         cols = tuple(c.q("""SELECT
             SUM(CASE WHEN lag_1 IS NULL THEN 1 ELSE 0 END),
             SUM(CASE WHEN lag_7 IS NULL THEN 1 ELSE 0 END),
-            SUM(CASE WHEN rolling_7_mean IS NULL THEN 1 ELSE 0 END)
+            SUM(CASE WHEN rolling_7_mean IS NULL THEN 1 ELSE 0 END),
+            SUM(CASE WHEN lag_14 IS NULL THEN 1 ELSE 0 END),
+            SUM(CASE WHEN rolling_7_std IS NULL THEN 1 ELSE 0 END)
             FROM dbo.tbl_feature_dataset""")[0])
-        c.check("滞后特征首日 / 前 7 日为空",
-                cols == (products, products * 7, products * 7),
-                f"lag_1 NULL {cols[0]} 行（=商品数 {products}），lag_7 NULL {cols[1]} 行，rolling_7_mean NULL {cols[2]} 行（=商品数×7）")
+        c.check("滞后特征首日 / 前 7 日 / 前 14 日为空",
+                cols == (products, products * 7, products * 7, products * 14, products * 7),
+                f"lag_1 NULL {cols[0]} 行（=商品数 {products}），lag_7 NULL {cols[1]} 行（=商品数×7），"
+                f"rolling_7_mean NULL {cols[2]} 行（=商品数×7），lag_14 NULL {cols[3]} 行（=商品数×14），"
+                f"rolling_7_std NULL {cols[4]} 行（=商品数×7）")
         bad_l1 = c.q("""
             SELECT COUNT(*) FROM dbo.tbl_feature_dataset f
             JOIN dbo.tbl_feature_dataset p ON p.product_id = f.product_id
@@ -357,14 +362,70 @@ def quality_check(db: str, quality_file: Path):
                 WHERE q.product_id = f.product_id
                   AND q.business_date BETWEEN DATEADD(DAY, -7, f.business_date)
                                           AND DATEADD(DAY, -1, f.business_date))""")[0][0]
-        c.check("滞后 / 滚动特征数值正确", bad_l1 == 0 and bad_l7 == 0 and bad_r7 == 0,
-                f"lag_1 不符 {bad_l1} 行，lag_7 不符 {bad_l7} 行，rolling_7_mean 不符 {bad_r7} 行")
+        bad_l14 = c.q("""
+            SELECT COUNT(*) FROM dbo.tbl_feature_dataset f
+            JOIN dbo.tbl_feature_dataset p ON p.product_id = f.product_id
+             AND p.business_date = DATEADD(DAY, -14, f.business_date)
+            WHERE f.lag_14 IS NOT NULL AND f.lag_14 <> p.qty_sold""")[0][0]
+        bad_r7s = c.q("""
+            SELECT COUNT(*) FROM dbo.tbl_feature_dataset f
+            WHERE f.rolling_7_std IS NOT NULL AND f.rolling_7_std <> (
+                SELECT CAST(STDEV(CAST(q.qty_sold AS DECIMAL(12,2))) AS DECIMAL(10,2))
+                FROM dbo.tbl_feature_dataset q
+                WHERE q.product_id = f.product_id
+                  AND q.business_date BETWEEN DATEADD(DAY, -7, f.business_date)
+                                          AND DATEADD(DAY, -1, f.business_date))""")[0][0]
+        c.check("滞后 / 滚动特征数值正确", bad_l1 == 0 and bad_l7 == 0 and bad_r7 == 0 and bad_l14 == 0 and bad_r7s == 0,
+                f"lag_1 不符 {bad_l1} 行，lag_7 不符 {bad_l7} 行，rolling_7_mean 不符 {bad_r7} 行，"
+                f"lag_14 不符 {bad_l14} 行，rolling_7_std 不符 {bad_r7s} 行")
+
+        bad_pre = c.q("""
+            SELECT COUNT(*) FROM dbo.tbl_feature_dataset f
+            WHERE CAST(f.is_pre_holiday AS INT) <> CASE WHEN EXISTS (
+                SELECT 1 FROM (VALUES (CAST('2025-10-01' AS DATE)), (CAST('2026-01-01' AS DATE)),
+                    (CAST('2026-02-16' AS DATE)), (CAST('2026-04-04' AS DATE)),
+                    (CAST('2026-05-01' AS DATE)), (CAST('2026-06-19' AS DATE)),
+                    (CAST('2026-09-25' AS DATE)), (CAST('2026-10-01' AS DATE))) v(d)
+                WHERE DATEADD(DAY, 1, f.business_date) = v.d) THEN 1 ELSE 0 END""")[0][0]
+        bad_post = c.q("""
+            SELECT COUNT(*) FROM dbo.tbl_feature_dataset f
+            WHERE CAST(f.is_post_holiday AS INT) <> CASE WHEN EXISTS (
+                SELECT 1 FROM (VALUES (CAST('2025-10-07' AS DATE)), (CAST('2026-01-03' AS DATE)),
+                    (CAST('2026-02-22' AS DATE)), (CAST('2026-04-06' AS DATE)),
+                    (CAST('2026-05-05' AS DATE)), (CAST('2026-06-21' AS DATE)),
+                    (CAST('2026-09-27' AS DATE))) v(d)
+                WHERE DATEADD(DAY, -1, f.business_date) = v.d) THEN 1 ELSE 0 END""")[0][0]
+        pre_rows, post_rows = c.q("""
+            SELECT SUM(CAST(is_pre_holiday AS INT)), SUM(CAST(is_post_holiday AS INT))
+            FROM dbo.tbl_feature_dataset""")[0]
+        c.check("节前 / 节后标记与节假日区间一致",
+                bad_pre == 0 and bad_post == 0 and pre_rows == products * 7 and post_rows == products * 7,
+                f"节前 {pre_rows} 行（=7 天×{products}），节后 {post_rows} 行（=7 天×{products}），"
+                f"与节假日区间不符：节前 {bad_pre} 行、节后 {bad_post} 行")
 
         # ---- 无重复 ----
         dup = c.q("""SELECT COUNT(*) FROM (
                    SELECT product_id, business_date FROM dbo.tbl_feature_dataset
                    GROUP BY product_id, business_date HAVING COUNT(*) > 1) x""")[0][0]
         c.check("主键唯一（无重复 商品×日期）", dup == 0, f"重复行 {dup} 条")
+
+        # ---- 数据集元数据 / 指纹 ----
+        fp_now = c.q("""SELECT CHECKSUM_AGG(BINARY_CHECKSUM(
+            product_id, business_date, qty_sold, is_weekend, is_holiday,
+            lag_1, lag_7, rolling_7_mean, split_flag,
+            lag_14, rolling_7_std, is_pre_holiday, is_post_holiday))
+            FROM dbo.tbl_feature_dataset""")[0][0]
+        meta = c.q("""
+            SELECT TOP (1) CONVERT(varchar(19), built_at, 120), rows_total, days_total,
+                   products_total, CONVERT(varchar(10), date_min, 120),
+                   CONVERT(varchar(10), date_max, 120), fingerprint
+            FROM dbo.dataset_meta ORDER BY meta_id DESC""")
+        m = meta[0] if meta else (None,) * 7
+        c.check("数据集元数据与指纹一致",
+                bool(meta) and m[1] == total_rows and m[2] == days and m[3] == products
+                and m[4] == dmin and m[5] == dmax and m[6] == fp_now,
+                f"dataset_meta 最新记录 {m[0]}：行数 {m[1]}、天数 {m[2]}、商品 {m[3]}、"
+                f"指纹 {m[6]}；当前计算指纹 {fp_now}")
 
         failed = [r for r in c.results if not r[1]]
         lines = [
@@ -380,6 +441,9 @@ def quality_check(db: str, quality_file: Path):
         ]
         for name, ok, detail in c.results:
             lines.append(f"  [{'PASS' if ok else 'FAIL'}] {name}：{detail}")
+        if fp_now is not None:
+            lines.append("")
+            lines.append(f"数据集指纹 : {fp_now}（CHECKSUM_AGG BINARY_CHECKSUM，与 dataset_meta 最新行一致）")
         if c.details:
             lines.append("")
             lines.append("说明：")

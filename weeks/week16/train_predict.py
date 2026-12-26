@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """第 16 周 · 简单线性回归预测次日销量 + 原料级补货建议。
 
@@ -117,7 +117,8 @@ def dataset_fingerprint(conn) -> int:
     cur.execute("""
         SELECT CHECKSUM_AGG(BINARY_CHECKSUM(
             product_id, business_date, qty_sold, is_weekend, is_holiday,
-            lag_1, lag_7, rolling_7_mean, split_flag))
+            lag_1, lag_7, rolling_7_mean, split_flag,
+            lag_14, rolling_7_std, is_pre_holiday, is_post_holiday))
         FROM dbo.tbl_feature_dataset
     """)
     return int(cur.fetchone()[0])
