@@ -89,5 +89,5 @@ python weeks/week15/build_dataset.py --reuse-db
 - [x] 生成 365 天历史数据并建 `milktea_shop_history`
 - [x] 建 `tbl_feature_dataset` 并导出 CSV
 - [x] 质检 15 项
-- [ ] 第 16 周：训练模型、预测结果写入数据库（`prediction_run` / `prediction_result` 按实验指导建在主库 `milktea_shop`；18 表冻结只约束 v2.0 范围）
+- [x] 第 16 周：训练模型、预测结果写入数据库（`prediction_run` / `prediction_model` / `prediction_result` / `prediction_replenish` 建在主库 `milktea_shop`；18 表冻结只约束 v2.0 范围）
 - [ ] 第 17 周：预测驱动的补货闭环

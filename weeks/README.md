@@ -47,7 +47,7 @@ project/sql/NN-xxx/ 正式脚本
 | 13 | ch12 并发控制 | 双会话实验：锁等待（13/15）/ 脏读 / 不可重复读 / 幻读 / TOCTOU / 超卖（最终 4）/ 死锁 1205 与升序加锁零死锁；分会话逐步脚本 29 个 | ✅ | [`week13/`](week13/README.md) · `result/concurrency-experiments.txt` · `result/concurrency-extra-experiments.txt` |
 | 14 | 自然语言转 SQL | **阶段三提交 v2.0** + 展示；第四阶段开工：模式上下文 + 15 题两轮实测（数据 15/15、规范 5/15→15/15、0 回归） | ✅ | [`week14/`](week14/README.md) · `weeks/submissions/v2.0/` |
 | 15 | 销量数据集构造 | 365 天历史库 `milktea_shop_history`（含 7 类法定节日差异）+ `feature_dataset.sql` + 特征数据集 10,585 行 + 训练/测试集 CSV + 15 项质量检查 | ✅ | [`week15/`](week15/README.md) |
-| 16 | 简单线性回归预测 | 按商品预测次日销量的 `train_predict.py`；`prediction_run` / `prediction_result`；输入来自数据库、结果写回数据库 | ⬜ | — |
+| 16 | 简单线性回归预测 | 按商品一条 OLS 的 `train_predict.py`（6 特征）+ 主库四张预测表 `prediction_run / prediction_model / prediction_result / prediction_replenish`；测试集 2,610 行 WAPE 0.2755（基线 0.4014）、次日 2026-10-01 预测 461 杯、补货建议 5 种原料 | ✅ | [`week16/`](week16/README.md) |
 | 17 | 预测驱动的补货闭环 | 用最新预测替换人工模拟值、更新补货事务、补货反馈记录、完整项目与阶段报告 | ⬜ | — |
 | 18 | — | **阶段四提交 v3.0** + 展示（第 17 周） | ⬜ | — |
 
