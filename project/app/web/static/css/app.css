@@ -3471,6 +3471,12 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     padding: 1rem;
   }
 
+  .card-body > .table-flush:last-child {
+    margin-left: -1rem;
+    margin-right: -1rem;
+    margin-bottom: -1rem;
+  }
+
   .drink-card {
     padding: .8rem .95rem;
     gap: .5rem;

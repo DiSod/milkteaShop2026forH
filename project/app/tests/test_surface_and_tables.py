@@ -116,12 +116,19 @@ def test_stocker_inventory_table_compact_modal_and_flush_ledger(client, monkeypa
     assert 'data-ingredient-row' in inv_table.group(1)
 
     # Loss and stocktake modals use neutral .staff-modal variant without redundant .subsection-title
-    loss_modal = re.search(r'id="lossConfirmModal".*?id="lossModalForm".*?action="/stocker/loss"', html, re.S)
+    loss_modal = re.search(r'id="lossConfirmModal".*?</form>', html, re.S)
     assert loss_modal
-    assert 'class="modal-content drink-modal staff-modal"' in html
-    assert 'class="modal-title subsection-title"' not in html
-    assert 'data-loss-qty' in html
-    assert 'data-loss-remark' in html
+    assert 'class="modal-content drink-modal staff-modal"' in loss_modal.group(0)
+    assert 'id="lossModalForm"' in loss_modal.group(0)
+    assert 'action="/stocker/loss"' in loss_modal.group(0)
+    assert 'subsection-title' not in loss_modal.group(0)
+    assert 'data-loss-qty' in loss_modal.group(0)
+    assert 'data-loss-remark' in loss_modal.group(0)
+
+    stocktake_modal = re.search(r'id="stocktakeConfirmModal".*?<div class="modal-footer">', html, re.S)
+    assert stocktake_modal
+    assert 'class="modal-content drink-modal staff-modal"' in stocktake_modal.group(0)
+    assert 'subsection-title' not in stocktake_modal.group(0)
 
     # Ledger table inside card uses .table-flush
     assert '<div class="table-responsive table-flush">' in html
@@ -193,9 +200,10 @@ def test_manager_crm_flush_tables_compact_columns_and_drink_modal(client, monkey
     assert "268分" in member_block.group(1)
 
     # #newTemplateModal uses neutral .staff-modal variant without redundant .subsection-title
-    tpl_modal = re.search(r'id="newTemplateModal".*?<div class="modal-content drink-modal staff-modal">', html, re.S)
+    tpl_modal = re.search(r'id="newTemplateModal".*?</form>', html, re.S)
     assert tpl_modal
-    assert 'class="modal-title subsection-title"' not in html
+    assert '<div class="modal-content drink-modal staff-modal">' in tpl_modal.group(0)
+    assert 'subsection-title' not in tpl_modal.group(0)
 
 
 def test_orders_currency_prefix_and_chinese_pay_status_badges(client, monkeypatch):
@@ -269,5 +277,6 @@ def test_me_page_member_code_flush_points_table_and_order_status_badges(client, 
 
     assert '<code class="tabular-nums">M10001</code>' in html
     assert '<div class="table-responsive table-flush">' in html
+    assert "15.00 元" in html
     assert '<span class="badge bg-primary">待制作</span>' in html
     assert '<span class="badge bg-secondary">已完成</span>' in html

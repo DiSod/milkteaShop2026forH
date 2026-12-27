@@ -98,7 +98,7 @@
     <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
       <span class="tabular-nums"><code>{{ o.order_no }}</code> · 取餐号 {{ o.pickup_no }}</span>
       <span class="d-inline-flex align-items-center gap-2 tabular-nums">
-        <span>¥{{ '%.2f'|format(o.amount_paid) }}</span>
+        <span>{{ '%.2f'|format(o.amount_paid) }} 元</span>
         <span class="badge bg-{{ o.status_tone }}">{{ o.status_label }}</span>
       </span>
     </li>

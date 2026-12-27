@@ -245,12 +245,30 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             f"Found hardcoded color literals in manager.html Chart.js script: {findings}",
         )
         no_comments = re.sub(r"//.*", "", self.manager_js)
-        js_findings = [m.group(0) for m in JS_COLOR_LITERAL_RE.finditer(no_comments)]
+        # Verify any hex fallback passed to cssToken("--token", "#hex") matches :root
+        css_token_hex_re = re.compile(
+            r"""cssToken\(\s*(["'])(--[a-zA-Z0-9_-]+)\1\s*,\s*(["'])(#[0-9a-fA-F]{3,8})\3\s*\)"""
+        )
+        for match in css_token_hex_re.finditer(no_comments):
+            token_name = match.group(2)
+            fallback_hex = match.group(4)
+            self.assertIn(token_name, self.tokens, f"manager.js references unknown token {token_name}")
+            self.assertEqual(
+                fallback_hex.lower(),
+                self.tokens[token_name].lower(),
+                f"manager.js fallback {fallback_hex} for {token_name} does not match :root ({self.tokens[token_name]})",
+            )
+        # Strip validated cssToken(..., "#hex") fallbacks before scanning for bare hardcoded colors
+        without_token_fallbacks = css_token_hex_re.sub(r'cssToken("\2", "")', no_comments)
+        js_findings = [m.group(0) for m in JS_COLOR_LITERAL_RE.finditer(without_token_fallbacks)]
         self.assertEqual(
             js_findings,
             [],
             f"Found hardcoded color literals in manager.js: {js_findings}",
         )
+        # Canvas 2D does not accept "currentColor" as a valid color fallback
+        self.assertNotIn('"currentColor"', no_comments)
+        self.assertNotIn("'currentColor'", no_comments)
         self.assertIn("js/manager.js", self.manager_html)
         self.assertIn("getComputedStyle(document.documentElement)", self.manager_js)
         for token in (
@@ -263,11 +281,42 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--md-on-surface-variant",
             "--md-surface",
             "--md-chart-gap-tick",
+            "--radius-md",
         ):
             self.assertIn(token, self.manager_js, f"manager.js missing token read for {token}")
 
-        for font_name in ("Roboto", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"):
-            self.assertIn(font_name, self.manager_js, f"manager.js missing font {font_name} in Chart.js font stack")
+        # Verify Chart.defaults.font.family stays synced with body font-family in app.css
+        body_rule = extract_rule_body(self.css_text, r"(?:^|\n)body")
+        body_font_match = re.search(r"font-family\s*:\s*([^;]+);", body_rule)
+        self.assertIsNotNone(body_font_match, "Missing body font-family in app.css")
+        chart_font_match = re.search(
+            r"""Chart\.defaults\.font\.family\s*=\s*(["'])(.+?)\1\s*;""",
+            no_comments,
+        )
+        self.assertIsNotNone(chart_font_match, "Missing Chart.defaults.font.family assignment in manager.js")
+        norm = lambda s: re.sub(r"\s+", " ", s.replace('"', "'").strip())
+        self.assertEqual(
+            norm(chart_font_match.group(2)),
+            norm(body_font_match.group(1)),
+            "Chart.defaults.font.family in manager.js must match body font-family in app.css",
+        )
+
+        # Verify trendChart bar fill & hover alphas keep warm-amber line contrast >= 3.0:1 on surface
+        primary_rgb = hex_to_rgb(self.tokens["--md-primary"])
+        surface_rgb = hex_to_rgb(self.tokens["--md-surface"])
+        amber_rgb = hex_to_rgb(self.tokens["--brand-amber"])
+        for prop in ("trendBar", "trendBarHover"):
+            m = re.search(rf"""{prop}\s*:\s*"rgba\("\s*\+\s*primaryRgb\s*\+\s*",\s*(0?\.[0-9]+)\)""", no_comments)
+            self.assertIsNotNone(m, f"Missing {prop} alpha in manager.js")
+            alpha = float(m.group(1))
+            blended = tuple(primary_rgb[i] * alpha + surface_rgb[i] * (1.0 - alpha) for i in range(3))
+            l1, l2 = relative_luminance(amber_rgb), relative_luminance(blended)
+            ratio = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+            self.assertGreaterEqual(
+                ratio,
+                3.0,
+                f"trendChart {prop} alpha={alpha} drops amber line contrast to {ratio:.2f}:1 (< 3.0:1)",
+            )
 
     def test_wcag_aa_contrast_pairs(self) -> None:
         # (label, fg_token, bg_token, min_ratio)
@@ -440,32 +489,41 @@ class DesignTokensAndWcagTest(unittest.TestCase):
         self.assertLess(contrast_ratio("#1a8a6f", "#dfeee8"), 4.5)
 
     def test_select_arrow_right_padding_preserved(self) -> None:
-        def _right_padding_rem(body: str) -> float:
-            pr = re.search(r"padding-right\s*:\s*([0-9.]+)rem", body)
+        def _to_px(length_token: str) -> float:
+            tok = length_token.strip()
+            m_rem = re.match(r"^([0-9]*\.?[0-9]+)(?:rem|em)$", tok)
+            if m_rem:
+                return float(m_rem.group(1)) * 16.0
+            m_px = re.match(r"^([0-9]*\.?[0-9]+)px$", tok)
+            if m_px:
+                return float(m_px.group(1))
+            return 0.0
+
+        def _right_padding_px(body: str) -> float:
+            pr = re.search(r"padding-(?:right|inline-end)\s*:\s*([^;]+);", body)
             if pr:
-                return float(pr.group(1))
+                return _to_px(pr.group(1))
             shorthand = re.search(r"(?<![a-z-])padding\s*:\s*([^;]+);", body)
             if not shorthand:
                 return 0.0
             parts = shorthand.group(1).strip().split()
             right_val = parts[1] if len(parts) >= 2 else parts[0]
-            m = re.match(r"^([0-9.]+)rem$", right_val)
-            return float(m.group(1)) if m else 0.0
+            return _to_px(right_val)
 
         table_select = extract_rule_body(self.css_text, r"(?:^|\n)\.table\s+\.form-select")
         self.assertTrue(table_select, "Missing dedicated .table .form-select rule")
         self.assertGreaterEqual(
-            _right_padding_rem(table_select),
-            2.0,
-            f".table .form-select right padding must be >= 2rem, got: {table_select!r}",
+            _right_padding_px(table_select),
+            32.0,
+            f".table .form-select right padding must be >= 2rem (32px), got: {table_select!r}",
         )
 
         recipe_select = extract_rule_body(self.css_text, r"(?:^|\n)\.recipe-ing-select")
         self.assertTrue(recipe_select, "Missing .recipe-ing-select rule")
         self.assertGreaterEqual(
-            _right_padding_rem(recipe_select),
-            2.0,
-            f".recipe-ing-select right padding must be >= 2rem, got: {recipe_select!r}",
+            _right_padding_px(recipe_select),
+            32.0,
+            f".recipe-ing-select right padding must be >= 2rem (32px), got: {recipe_select!r}",
         )
 
     def test_zero_hardcoded_px_border_radius_outside_root(self) -> None:

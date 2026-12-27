@@ -312,7 +312,7 @@
             <td>
               {{ a[2] }} <span class="text-muted small">{{ a[1] }}</span>
               {% if in_transit %}
-                <span class="badge bg-info ms-1">在途 {{ in_transit.purchase_nos|join('、') }}</span>
+                <span class="badge bg-info ms-1 tabular-nums">在途 {{ in_transit.purchase_nos|join('、') }}</span>
               {% endif %}
             </td>
             <td>{{ a[3] }}</td>
