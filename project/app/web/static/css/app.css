@@ -32,6 +32,7 @@
   --md-primary: #146b56;
   --md-primary-dark: #0e5443;
   --md-primary-rgb: 20, 107, 86;
+  --md-primary-dark-rgb: 14, 84, 67;
   --md-on-primary: #ffffff;
   --md-primary-container: #c9ece0;
   --md-on-primary-container: #00201a;
@@ -70,10 +71,12 @@
   --md-warning-tint-hover: rgba(255, 220, 195, .44);
 
   --md-success: #146b56;
+  --md-success-rgb: 20, 107, 86;
   --md-success-container: #cdeadd;
   --md-on-success-container: #0b5b46;
 
   --md-info: #1d648f;
+  --md-info-rgb: 29, 100, 143;
   --md-info-container: #d6eef8;
   --md-on-info-container: #0b4a6f;
 
@@ -93,6 +96,7 @@
   --brand-amber-border: #edd1a7;
   --brand-on-amber-container: #693808;
   --brand-cream-surface: #faf8f3;
+  --brand-cream-surface-rgb: 250, 248, 243;
   --brand-cream-border: #ebe5d9;
 
   /* MD3 elevation */
@@ -109,6 +113,7 @@
   --md-warning-container-rgb: 255, 220, 195;
   --md-inverse-surface-rgb: 58, 74, 68;
   --md-error-container-rgb: 255, 218, 214;
+  --md-info-container-rgb: 214, 238, 248;
 
   /* 间距尺度 */
   --space-1: .25rem;
@@ -159,6 +164,18 @@
   /* Bootstrap 5.3 全局语义变量映射 */
   --bs-box-shadow-sm: var(--md-e1);
   --bs-secondary-color: var(--md-on-surface-variant);
+  --bs-primary: var(--md-primary);
+  --bs-primary-rgb: var(--md-primary-rgb);
+  --bs-success: var(--md-success);
+  --bs-success-rgb: var(--md-success-rgb);
+  --bs-danger: var(--md-error);
+  --bs-danger-rgb: var(--md-error-rgb);
+  --bs-info: var(--md-info);
+  --bs-info-rgb: var(--md-info-rgb);
+  --bs-link-color: var(--md-primary);
+  --bs-link-color-rgb: var(--md-primary-rgb);
+  --bs-link-hover-color: var(--md-primary-dark);
+  --bs-link-hover-color-rgb: var(--md-primary-dark-rgb);
 
   /* 表面与正文字面 RGB 通道（供响应式表格渐变阴影复用） */
   --md-surface-rgb: 251, 253, 252;
@@ -186,12 +203,13 @@
   --md-radius-modal: var(--radius-2xl);
 
   /* 品牌升级附加表面 Token */
-  --brand-amber-stub-start: #b56a1f;
+  --brand-amber-stub-start: #9e5814;
+  --brand-amber-stub-end: #8a4b0f;
   --brand-cream-toolbar: rgba(250, 248, 243, .95);
   --brand-picked-surface: #f3faf7;
   --brand-picked-ring: rgba(20, 107, 86, .12);
-  --brand-on-amber-soft: rgba(255, 255, 255, .92);
-  --brand-on-amber-pill: rgba(255, 255, 255, .16);
+  --brand-on-amber-soft: var(--md-on-primary);
+  --brand-on-amber-pill: var(--brand-on-amber-container);
 }
 
 html {
@@ -707,7 +725,9 @@ main.container {
   accent-color: var(--md-primary);
 }
 
-.form-check-input:checked {
+.form-check-input:checked,
+.form-check-input:indeterminate,
+.form-check-input[type="checkbox"]:indeterminate {
   background-color: var(--md-primary);
   border-color: var(--md-primary);
 }
@@ -799,6 +819,12 @@ main.container {
   --bs-danger-rgb: var(--md-error-container-rgb);
   --bs-badge-color: var(--md-error);
   color: var(--md-error);
+}
+
+.badge.bg-info {
+  --bs-info-rgb: var(--md-info-container-rgb);
+  --bs-badge-color: var(--md-on-info-container);
+  color: var(--md-on-info-container);
 }
 
 /* ---------- 登录页品牌图（透明底 PNG，压在功能卡片上方） ---------- */
@@ -1278,11 +1304,10 @@ hr {
 }
 
 .option-pill:disabled {
-  background-color: var(--md-surface-dim);
+  background-color: var(--md-disabled-surface);
   border-style: dashed;
-  border-color: var(--md-outline-variant);
-  color: var(--md-on-surface-variant);
-  opacity: .65;
+  border-color: var(--md-outline);
+  color: var(--md-disabled-on-surface);
   cursor: not-allowed;
 }
 
@@ -1819,7 +1844,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   justify-content: center;
   gap: .25rem;
   padding: 1.15rem .75rem;
-  background: linear-gradient(155deg, var(--brand-amber-stub-start) 0%, var(--brand-amber) 100%);
+  background: linear-gradient(155deg, var(--brand-amber-stub-start) 0%, var(--brand-amber-stub-end) 100%);
   color: var(--md-on-primary);
   text-align: center;
 }
@@ -1853,10 +1878,10 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .coupon-threshold {
   font-size: .75rem;
   font-weight: var(--type-weight-medium);
-  color: var(--brand-on-amber-soft);
+  color: var(--md-on-primary);
   padding: .1rem .5rem;
   border-radius: var(--radius-pill);
-  background-color: var(--brand-on-amber-pill);
+  background-color: var(--brand-on-amber-container);
 }
 
 .coupon-divider {
@@ -3387,6 +3412,30 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     width: 100%;
   }
 
+  .stocktake-toolbar-left,
+  .stocktake-toolbar-right {
+    width: 100%;
+  }
+
+  .stocktake-search,
+  .stocktake-default-remark {
+    flex: 1 1 100%;
+    max-width: none;
+    width: 100%;
+  }
+
+  /* 移动端横向可滚页签右侧淡出渐变提示（滚动至最右侧时自动隐去） */
+  .stocker-tabs,
+  .menu-tabs {
+    background-image:
+      linear-gradient(to left, var(--brand-cream-surface) 30%, rgba(var(--brand-cream-surface-rgb), 0)),
+      linear-gradient(to left, rgba(var(--md-on-surface-rgb), .14), rgba(var(--md-on-surface-rgb), 0));
+    background-position: right center, right center;
+    background-repeat: no-repeat;
+    background-size: 28px 100%, 14px 100%;
+    background-attachment: local, scroll;
+  }
+
   .manager-archive-header {
     padding: .9rem 1rem;
   }
@@ -3839,8 +3888,8 @@ progress.member-tier-progress::-moz-progress-bar {
 }
 
 .stocktake-pill-surplus {
-  background-color: var(--md-secondary-container);
-  color: var(--md-primary);
+  background-color: var(--md-success-container);
+  color: var(--md-on-success-container);
 }
 
 .stocktake-pill-deficit {
@@ -3867,24 +3916,8 @@ progress.member-tier-progress::-moz-progress-bar {
   white-space: nowrap;
 }
 
-.stocktake-table-card {
-  background-color: var(--md-surface);
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--md-radius-card);
-  box-shadow: var(--md-e1);
-  overflow: hidden;
-}
-
 .stocktake-table > :not(caption) > * > * {
   padding: .65rem .75rem;
-}
-
-.stocktake-table thead th {
-  background-color: var(--md-surface-dim);
-  color: var(--md-on-surface-variant);
-  font-size: .8125rem;
-  font-weight: var(--type-weight-medium);
-  white-space: nowrap;
 }
 
 .stocktake-qty-wrap {
@@ -3916,7 +3949,11 @@ progress.member-tier-progress::-moz-progress-bar {
 
 .stocktake-row-inactive {
   background-color: var(--md-surface-dim);
-  opacity: .62;
+  color: var(--md-disabled-on-surface);
+}
+
+.stocktake-row-inactive > td {
+  color: var(--md-disabled-on-surface);
 }
 
 .stocktake-row-inactive input:disabled {
@@ -3928,16 +3965,16 @@ progress.member-tier-progress::-moz-progress-bar {
   background-color: var(--md-secondary-container);
   color: var(--md-primary);
   font-weight: var(--type-weight-medium);
-  font-size: .72rem;
+  font-size: var(--font-size-xs);
   border-radius: var(--radius-pill);
   padding: .24rem .55rem;
 }
 
 .stocktake-badge-inactive {
-  background-color: var(--md-surface-variant);
-  color: var(--md-on-surface-variant);
+  background-color: var(--md-disabled-surface);
+  color: var(--md-disabled-on-surface);
   font-weight: var(--type-weight-medium);
-  font-size: .72rem;
+  font-size: var(--font-size-xs);
   border-radius: var(--radius-pill);
   padding: .22rem .5rem;
 }
@@ -3962,13 +3999,13 @@ progress.member-tier-progress::-moz-progress-bar {
 }
 
 .stocktake-confirm-table th {
-  font-size: .8rem;
+  font-size: var(--font-size-xs);
   color: var(--md-on-surface-variant);
   white-space: nowrap;
 }
 
 .stocktake-confirm-table td {
-  font-size: .85rem;
+  font-size: var(--font-size-md);
 }
 
 .stocktake-confirm-table td:last-child {
