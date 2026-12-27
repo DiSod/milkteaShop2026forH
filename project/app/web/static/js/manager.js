@@ -28,21 +28,38 @@
     return value || fallback;
   }
   var primaryRgb = cssToken("--md-primary-rgb", "20, 107, 86");
+  var tooltipRadius = parseInt(cssToken("--radius-md", "10px"), 10) || 10;
   var C = {
-    primary: cssToken("--md-primary", "currentColor"),
-    container: "rgba(" + primaryRgb + ", .20)",
-    hover: "rgba(" + primaryRgb + ", .32)",
-    amber: cssToken("--brand-amber", "currentColor"),
-    variant: cssToken("--md-surface-variant", "transparent"),
-    ink: cssToken("--md-on-surface", "currentColor"),
-    muted: cssToken("--md-on-surface-variant", "currentColor"),
-    surface: cssToken("--md-surface", "transparent"),
-    gapTick: cssToken("--md-chart-gap-tick", "currentColor")
+    primary: cssToken("--md-primary", "#146b56"),
+    // trendChart 叠加暖琥珀折线，柱体透明度控制在 <= .32 以保证折线对比度 >= 3.0:1
+    trendBar: "rgba(" + primaryRgb + ", .24)",
+    trendBarHover: "rgba(" + primaryRgb + ", .32)",
+    // topChart 无折线叠加，可使用更高对比度柱体填充
+    topBar: "rgba(" + primaryRgb + ", .45)",
+    topBarHover: "rgba(" + primaryRgb + ", .65)",
+    amber: cssToken("--brand-amber", "#9e5814"),
+    grid: cssToken("--md-outline-variant", "#d2e4dc"),
+    inverseSurface: cssToken("--md-inverse-surface", "#3a4a44"),
+    inverseOnSurface: cssToken("--md-inverse-on-surface", "#eaf3ef"),
+    ink: cssToken("--md-on-surface", "#14201b"),
+    muted: cssToken("--md-on-surface-variant", "#43564d"),
+    surface: cssToken("--md-surface", "#fbfdfc"),
+    gapTick: cssToken("--md-chart-gap-tick", "#52685e")
   };
 
-  Chart.defaults.font.family = "Roboto, 'Microsoft YaHei', sans-serif";
+  Chart.defaults.font.family = "'Roboto', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif";
   Chart.defaults.font.size = 12;
   Chart.defaults.color = C.muted;
+
+  var tooltipBase = {
+    backgroundColor: C.inverseSurface,
+    titleColor: C.inverseOnSurface,
+    bodyColor: C.inverseOnSurface,
+    borderColor: C.grid,
+    borderWidth: 1,
+    padding: 10,
+    cornerRadius: tooltipRadius
+  };
 
   var trend = document.getElementById("trendChart");
   if (trend && data.trend && Array.isArray(data.trend.labels) && data.trend.labels.length) {
@@ -54,8 +71,8 @@
             type: "bar",
             label: "实收（元）",
             data: data.trend.net,
-            backgroundColor: C.container,
-            hoverBackgroundColor: C.hover,
+            backgroundColor: C.trendBar,
+            hoverBackgroundColor: C.trendBarHover,
             borderColor: C.primary,
             borderWidth: 1,
             borderRadius: 6,
@@ -86,17 +103,17 @@
         interaction: { mode: "index", intersect: false },
         plugins: {
           legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8 } },
-          tooltip: {
+          tooltip: Object.assign({}, tooltipBase, {
             filter: function (item) { // 占位标签（None）不弹提示
               return item.parsed.y !== null;
             }
-          }
+          })
         },
         scales: {
           y: {
             position: "left",
             beginAtZero: true,
-            grid: { color: C.variant },
+            grid: { color: C.grid },
             title: { display: true, text: "实收（元）" }
           },
           y1: {
@@ -128,8 +145,8 @@
         datasets: [{
           label: "杯数",
           data: data.top.cups,
-          backgroundColor: C.container,
-          hoverBackgroundColor: C.hover,
+          backgroundColor: C.topBar,
+          hoverBackgroundColor: C.topBarHover,
           borderColor: C.primary,
           borderWidth: 1,
           borderRadius: 6
@@ -141,16 +158,16 @@
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          tooltip: {
+          tooltip: Object.assign({}, tooltipBase, {
             callbacks: {
               afterLabel: function (item) {
                 return "销售额 ¥" + data.top.amount[item.dataIndex].toFixed(2);
               }
             }
-          }
+          })
         },
         scales: {
-          x: { beginAtZero: true, grid: { color: C.variant }, title: { display: true, text: "杯数" } },
+          x: { beginAtZero: true, grid: { color: C.grid }, title: { display: true, text: "杯数" } },
           y: { grid: { display: false } }
         }
       }

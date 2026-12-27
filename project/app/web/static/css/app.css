@@ -43,8 +43,6 @@
   --md-surface-dim: #eaf3ef;
   --md-surface-variant: #dfeee8;
   --md-surface-variant-hover: #d7e8e2;
-  --md-surface-selected: #f4fbf8;
-  --md-surface-toolbar: rgba(234, 243, 239, .95);
   --md-inverse-surface: #3a4a44;
   --md-inverse-on-surface: #eaf3ef;
 
@@ -82,7 +80,6 @@
   --md-info-container: #d6eef8;
   --md-on-info-container: #0b4a6f;
 
-  --md-active: #1a8a6f;
   --md-chart-gap-tick: #52685e;
 
   /* 交互态与禁用态 */
@@ -340,7 +337,7 @@ main.container {
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -628,10 +625,15 @@ main.container {
 }
 
 /* 表格里的紧凑控件不再撑高行 */
-.table .form-control,
-.table .form-select {
+.table .form-control {
   height: 32px;
   padding: .2rem .55rem;
+  font-size: .8125rem;
+}
+
+.table .form-select {
+  height: 32px;
+  padding: .2rem 2rem .2rem .55rem;
   font-size: .8125rem;
 }
 
@@ -701,7 +703,7 @@ main.container {
 .form-select-sm {
   padding: .35rem .6rem;
   font-size: .875rem;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
 .form-select-sm {
@@ -936,7 +938,7 @@ p.small.text-muted {
 }
 
 .list-group {
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   overflow: hidden;
   border: 1px solid var(--md-outline-variant);
   box-shadow: var(--md-e1);
@@ -982,7 +984,7 @@ hr {
   color: inherit;
   background-color: var(--md-on-primary);
   border: 1px solid var(--brand-cream-border);
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   box-shadow: var(--md-e1);
   cursor: pointer;
   transition: box-shadow var(--motion-fast) var(--ease-standard),
@@ -998,7 +1000,7 @@ hr {
   top: .7rem;
   bottom: .7rem;
   width: 4px;
-  border-radius: 0 999px 999px 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background-color: var(--md-primary);
   opacity: .85;
 }
@@ -1034,7 +1036,7 @@ hr {
   flex: 0 0 auto;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1103,11 +1105,12 @@ hr {
 
 .drink-picked {
   padding: .15rem .6rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-primary);
   color: var(--md-on-primary);
   font-size: .75rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -1152,7 +1155,7 @@ hr {
   display: inline-block;
   padding: .15rem .65rem;
   margin-bottom: .4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--brand-amber-container);
   border: 1px solid var(--brand-amber-border);
   color: var(--brand-on-amber-container);
@@ -1162,7 +1165,7 @@ hr {
 }
 
 .drink-modal .modal-title {
-  font-size: 1.25rem;
+  font-size: var(--font-size-xl);
   font-weight: 700;
   color: var(--md-on-surface);
 }
@@ -1184,6 +1187,26 @@ hr {
   padding: .95rem 1.5rem;
   background-color: var(--md-on-primary);
   border-top: 1px solid var(--brand-cream-border);
+}
+
+/* 员工端业务弹窗：复用统一弹窗圆角与阴影，覆写为薄荷中性表面 */
+.drink-modal.staff-modal {
+  border-color: var(--md-outline-variant);
+  background-color: var(--md-surface);
+}
+
+.drink-modal.staff-modal .modal-header {
+  background-color: var(--md-surface-dim);
+  border-bottom-color: var(--md-outline-variant);
+}
+
+.drink-modal.staff-modal .modal-body {
+  background-color: var(--md-surface);
+}
+
+.drink-modal.staff-modal .modal-footer {
+  background-color: var(--md-surface-dim);
+  border-top-color: var(--md-outline-variant);
 }
 
 .drink-subtotal {
@@ -1252,7 +1275,7 @@ hr {
   gap: .3rem;
   padding: .42rem .95rem;
   border: 1px solid var(--brand-cream-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-on-primary);
   color: var(--md-on-surface);
   font-size: .875rem;
@@ -1295,7 +1318,7 @@ hr {
   padding: .2rem;
   background-color: var(--md-on-primary);
   border: 1px solid var(--brand-cream-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   box-shadow: var(--md-e1);
 }
 
@@ -1335,6 +1358,7 @@ hr {
   text-align: center;
   font-size: .9375rem;
   font-weight: var(--type-weight-medium);
+  font-variant-numeric: tabular-nums;
   color: var(--md-on-surface);
 }
 
@@ -1359,7 +1383,7 @@ hr {
   gap: .35rem;
   padding: .42rem .9rem;
   border: 1px solid var(--brand-cream-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-on-primary);
   font-size: .875rem;
   font-weight: 500;
@@ -1451,7 +1475,7 @@ hr {
   align-items: center;
   gap: .5rem;
   padding: .6rem .25rem;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-weight: 500;
   color: var(--md-on-surface);
   cursor: pointer;
@@ -1551,7 +1575,7 @@ body.has-cart-bar {
   min-width: 0;
   padding: .35rem .5rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--md-on-surface);
   font: inherit;
@@ -1570,7 +1594,7 @@ body.has-cart-bar {
 
 .cart-bar-count {
   padding: .15rem .6rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-primary-container);
   color: var(--md-on-primary-container);
   font-size: .8125rem;
@@ -1614,7 +1638,7 @@ body.has-cart-bar {
    （两个类，优先级 0,2,0）定了 height: var(--bs-offcanvas-height) 与
    max-height:100%；只用 `.cart-sheet` 一个类压不住它，弹层会固定成 30vh。 */
 .offcanvas.cart-sheet {
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--md-radius-modal) var(--md-radius-modal) 0 0;
   background-color: var(--md-surface);
   box-shadow: var(--md-e3);
   height: auto;
@@ -1735,7 +1759,7 @@ body.has-cart-bar {
   padding: 2.5rem 2rem 2rem;
   text-align: center;
   background-color: var(--md-surface);
-  border-radius: 24px;
+  border-radius: var(--md-radius-modal);
   box-shadow: var(--md-e2);
 }
 
@@ -1801,7 +1825,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   align-items: stretch;
   background-color: var(--md-on-primary);
   border: 1px solid var(--brand-amber-border);
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   box-shadow: var(--md-e1);
   overflow: hidden;
   transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
@@ -1856,7 +1880,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   font-weight: var(--type-weight-medium);
   color: var(--md-on-primary);
   padding: .1rem .5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--brand-on-amber-container);
 }
 
@@ -1917,6 +1941,13 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
 .coupon-action {
   flex: 0 0 auto;
+  align-self: center;
+}
+
+.coupon-action .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .price-was { margin-left: .35rem; font-size: .75rem; color: var(--md-on-surface-variant); text-decoration: line-through; font-variant-numeric: tabular-nums; }
@@ -1929,7 +1960,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   background-color: var(--md-on-primary);
   border: 1px solid var(--brand-cream-border);
   border-top: 4px solid var(--md-primary);
-  border-radius: 18px;
+  border-radius: var(--md-radius-card);
   box-shadow: var(--md-e1);
   overflow: hidden;
 }
@@ -1986,7 +2017,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 }
 
 .pickup-ticket-paid {
-  font-size: 1.25rem;
+  font-size: var(--font-size-xl);
   font-weight: 700;
   color: var(--brand-amber);
 }
@@ -1994,7 +2025,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .pickup-ticket-hint {
   margin: 0 1.25rem .9rem;
   padding: .5rem .75rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background-color: var(--brand-cream-surface);
   font-size: .8125rem;
   color: var(--md-on-surface-variant);
@@ -2031,7 +2062,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   align-items: center;
   gap: .35rem;
   padding: .25rem .75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--brand-amber-container);
   border: 1px solid var(--brand-amber-border);
   color: var(--brand-on-amber-container);
@@ -2047,22 +2078,9 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   letter-spacing: -.02em;
 }
 
-.member-tier-progress {
-  height: 6px;
-  border-radius: 999px;
-  background-color: var(--brand-cream-border);
-  overflow: hidden;
-}
-
-.member-tier-progress-bar {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--md-primary) 0%, var(--brand-amber-accent) 100%);
-}
-
 .member-tier-perk {
   padding: .55rem .75rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background-color: var(--brand-cream-surface);
   border: 1px solid var(--brand-cream-border);
   font-size: .8125rem;
@@ -2183,7 +2201,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   margin: 1.5rem 0;
   background-color: var(--md-surface);
   border: 1px dashed var(--md-outline);
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
 }
 
 /* 卡片本身是 <button>：整块可点，点开对应的对话框 */
@@ -2229,9 +2247,10 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   display: inline-flex;
   align-items: center;
   padding: .15rem .55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: .75rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -2283,7 +2302,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   justify-content: space-between;
   gap: .5rem;
   padding: .55rem .75rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-size: .8125rem;
 }
 
@@ -2307,7 +2326,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .cart-summary {
   margin-top: .75rem;
   padding: .75rem .9rem;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background-color: var(--md-surface-dim);
   display: flex;
   flex-direction: column;
@@ -2343,9 +2362,6 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   opacity: 1;
 }
 
-.coupon-action { flex: 0 0 auto; align-self: center; }
-.coupon-action .btn { display: inline-flex; align-items: center; justify-content: center; }
-
 /* --- PR #1: 制作工作台 KDS 订单小票卡片 --- */
 /* ===== 制作工作台 KDS 订单小票卡片 ===== */
 .kds-ticket {
@@ -2356,7 +2372,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   padding: 1rem 1.125rem;
   background-color: var(--md-surface);
   border: 1px solid var(--md-outline-variant);
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   box-shadow: var(--md-e1);
 }
 
@@ -2408,7 +2424,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .kds-status {
   display: inline-block;
   padding: .2rem .6rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: .75rem;
   font-weight: var(--type-weight-medium);
   line-height: 1.3;
@@ -2481,7 +2497,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   display: inline-block;
   margin-top: .35rem;
   padding: .2rem .55rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background-color: var(--md-surface-dim);
   color: var(--md-primary-dark);
   font-size: .75rem;
@@ -2538,7 +2554,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   gap: .4rem;
   border: 0;
   border-bottom: 2px solid transparent;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: .65rem 1.05rem;
   color: var(--md-on-surface-variant);
   font-weight: 500;
@@ -2565,7 +2581,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   justify-content: center;
   min-width: 1.35rem;
   padding: .1rem .45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-surface-variant);
   color: var(--md-on-surface-variant);
   font-size: .75rem;
@@ -2586,7 +2602,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   padding: .75rem 1rem;
   background-color: var(--md-surface);
   border: 1px solid var(--md-outline-variant);
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   box-shadow: var(--md-e1);
 }
 
@@ -2622,7 +2638,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   gap: .35rem;
   padding: .3rem .75rem;
   border: 1px solid var(--md-outline);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-surface);
   color: var(--md-on-surface-variant);
   font-size: .8125rem;
@@ -2701,7 +2717,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
 /* ---------- 店长 CRM 与优惠券营销工作区 ---------- */
 .crm-panel {
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
 }
 
 .crm-panel .card-body {
@@ -2917,7 +2933,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   align-items: center;
   gap: .3rem;
   padding: .25rem .65rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: .75rem;
   font-weight: 500;
 }
@@ -2947,7 +2963,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .manager-status-dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-primary);
 }
 
@@ -3021,7 +3037,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+  transition: transform var(--motion-slow) var(--ease-decelerate);
 }
 .manager-drawer.is-open { transform: translateX(0); }
 
@@ -3042,7 +3058,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--md-on-surface-variant);
   display: inline-flex;
@@ -3087,7 +3103,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .drawer-field-box {
   background-color: var(--md-surface-variant);
   border-bottom: 1px solid var(--md-outline);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   padding: .4rem .7rem .3rem;
   transition: background-color .15s ease, border-color .15s ease;
 }
@@ -3128,7 +3144,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   color: var(--md-primary);
   background-color: var(--md-surface-variant);
   border: 1px solid var(--md-outline);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .scale-sync-btn,
 .recipe-add-btn {
@@ -3139,7 +3155,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   background: transparent;
   color: var(--md-primary);
   font-weight: 500;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color .15s ease;
 }
@@ -3154,7 +3170,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   align-items: center;
   gap: .45rem;
   padding: .35rem .85rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--md-outline);
   background-color: var(--md-surface);
   color: var(--md-on-surface-variant);
@@ -3182,7 +3198,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 }
 .cup-seg-btn {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   padding: .4rem .6rem;
   background: transparent;
   color: var(--md-on-surface-variant);
@@ -3197,7 +3213,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   font-weight: var(--type-weight-medium);
   box-shadow: var(--md-e1);
 }
-.cup-seg-count { display: inline-block; margin-left: var(--space-1); font-size: var(--font-size-xs); }
+.cup-seg-count { display: inline-block; margin-left: var(--space-1); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 
 /* --- 行内原料编辑器与糖度梯度 --- */
 .recipe-editor-card {
@@ -3228,7 +3244,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   vertical-align: middle;
 }
 .recipe-editor-table tbody tr:last-child td { border-bottom: 0; }
-.recipe-ing-select { width: 100%; min-width: 8.5rem; height: 30px; padding: .15rem .45rem; font-size: .82rem; }
+.recipe-ing-select { width: 100%; min-width: 8.5rem; height: 30px; padding: .15rem 2rem .15rem .45rem; font-size: .82rem; }
 .recipe-qty-input { width: 4.4rem; height: 30px; padding: .15rem .4rem; text-align: right; font-size: .82rem; }
 
 .recipe-del-btn {
@@ -3236,7 +3252,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   background: transparent;
   color: var(--md-on-surface-variant);
   padding: .2rem .3rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .recipe-del-btn:hover { color: var(--md-error); background-color: var(--md-error-container); }
@@ -3341,7 +3357,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     width: 100%;
     margin: 0;
     padding: .55rem .85rem;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
   }
 
   .navbar-collapse .navbar-user-nav {
@@ -3453,6 +3469,12 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
   .card-body {
     padding: 1rem;
+  }
+
+  .card-body > .table-flush:last-child {
+    margin-left: -1rem;
+    margin-right: -1rem;
+    margin-bottom: -1rem;
   }
 
   .drink-card {
@@ -3623,7 +3645,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   justify-content: center;
   text-align: center;
   padding: 2rem 1.25rem;
-  border-radius: 16px;
+  border-radius: var(--md-radius-card);
   background-color: var(--md-surface);
   border: 1px dashed var(--md-outline);
   animation: fade-in-up var(--motion-base) var(--ease-decelerate);
@@ -3633,7 +3655,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   padding: 1.25rem 1rem;
   border: 0;
   background-color: transparent;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 .chart-empty-layer {
@@ -3648,7 +3670,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   width: 100%;
   height: 100%;
   padding: 1.5rem 1rem;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 1px dashed var(--md-outline-variant);
   background-color: var(--md-surface-dim);
 }
@@ -3726,7 +3748,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   display: inline-block;
   height: .85rem;
   min-width: 1.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(
     90deg,
     var(--md-surface-dim) 25%,
@@ -3844,7 +3866,7 @@ progress.member-tier-progress::-moz-progress-bar {
   align-items: center;
   gap: .45rem;
   padding: .35rem .6rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-size: .875rem;
   font-weight: 500;
   color: var(--md-on-surface);
@@ -3860,7 +3882,7 @@ progress.member-tier-progress::-moz-progress-bar {
   display: inline-flex;
   align-items: center;
   padding: .3rem .75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: .8125rem;
   font-weight: 500;
   white-space: nowrap;
@@ -3887,13 +3909,13 @@ progress.member-tier-progress::-moz-progress-bar {
 }
 
 .stocktake-clear-btn {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   height: 36px;
   padding: 0 .85rem;
 }
 
 .stocktake-review-btn {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   height: 36px;
   padding: 0 1.1rem;
   font-weight: 500;
@@ -3913,16 +3935,13 @@ progress.member-tier-progress::-moz-progress-bar {
 
 .stocktake-actual-input {
   width: 6.5rem;
+  -moz-appearance: textfield;
 }
 
 .stocktake-actual-input::-webkit-inner-spin-button,
 .stocktake-actual-input::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
-}
-
-.stocktake-actual-input {
-  -moz-appearance: textfield;
 }
 
 .stocktake-unit {
@@ -3953,7 +3972,7 @@ progress.member-tier-progress::-moz-progress-bar {
   color: var(--md-primary);
   font-weight: var(--type-weight-medium);
   font-size: var(--font-size-xs);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: .24rem .55rem;
 }
 
@@ -3962,7 +3981,7 @@ progress.member-tier-progress::-moz-progress-bar {
   color: var(--md-disabled-on-surface);
   font-weight: var(--type-weight-medium);
   font-size: var(--font-size-xs);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: .22rem .5rem;
 }
 

@@ -134,8 +134,6 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--md-surface-dim",
             "--md-surface-variant",
             "--md-surface-variant-hover",
-            "--md-surface-selected",
-            "--md-surface-toolbar",
             "--md-inverse-surface",
             "--md-inverse-on-surface",
             "--md-outline",
@@ -247,24 +245,78 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             f"Found hardcoded color literals in manager.html Chart.js script: {findings}",
         )
         no_comments = re.sub(r"//.*", "", self.manager_js)
-        js_findings = [m.group(0) for m in JS_COLOR_LITERAL_RE.finditer(no_comments)]
+        # Verify any hex fallback passed to cssToken("--token", "#hex") matches :root
+        css_token_hex_re = re.compile(
+            r"""cssToken\(\s*(["'])(--[a-zA-Z0-9_-]+)\1\s*,\s*(["'])(#[0-9a-fA-F]{3,8})\3\s*\)"""
+        )
+        for match in css_token_hex_re.finditer(no_comments):
+            token_name = match.group(2)
+            fallback_hex = match.group(4)
+            self.assertIn(token_name, self.tokens, f"manager.js references unknown token {token_name}")
+            self.assertEqual(
+                fallback_hex.lower(),
+                self.tokens[token_name].lower(),
+                f"manager.js fallback {fallback_hex} for {token_name} does not match :root ({self.tokens[token_name]})",
+            )
+        # Strip validated cssToken(..., "#hex") fallbacks before scanning for bare hardcoded colors
+        without_token_fallbacks = css_token_hex_re.sub(r'cssToken("\2", "")', no_comments)
+        js_findings = [m.group(0) for m in JS_COLOR_LITERAL_RE.finditer(without_token_fallbacks)]
         self.assertEqual(
             js_findings,
             [],
             f"Found hardcoded color literals in manager.js: {js_findings}",
         )
+        # Canvas 2D does not accept "currentColor" as a valid color fallback
+        self.assertNotIn('"currentColor"', no_comments)
+        self.assertNotIn("'currentColor'", no_comments)
         self.assertIn("js/manager.js", self.manager_html)
         self.assertIn("getComputedStyle(document.documentElement)", self.manager_js)
         for token in (
             "--md-primary",
             "--md-primary-rgb",
-            "--md-surface-variant",
+            "--md-outline-variant",
+            "--md-inverse-surface",
+            "--md-inverse-on-surface",
             "--md-on-surface",
             "--md-on-surface-variant",
             "--md-surface",
             "--md-chart-gap-tick",
+            "--radius-md",
         ):
             self.assertIn(token, self.manager_js, f"manager.js missing token read for {token}")
+
+        # Verify Chart.defaults.font.family stays synced with body font-family in app.css
+        body_rule = extract_rule_body(self.css_text, r"(?:^|\n)body")
+        body_font_match = re.search(r"font-family\s*:\s*([^;]+);", body_rule)
+        self.assertIsNotNone(body_font_match, "Missing body font-family in app.css")
+        chart_font_match = re.search(
+            r"""Chart\.defaults\.font\.family\s*=\s*(["'])(.+?)\1\s*;""",
+            no_comments,
+        )
+        self.assertIsNotNone(chart_font_match, "Missing Chart.defaults.font.family assignment in manager.js")
+        norm = lambda s: re.sub(r"\s+", " ", s.replace('"', "'").strip())
+        self.assertEqual(
+            norm(chart_font_match.group(2)),
+            norm(body_font_match.group(1)),
+            "Chart.defaults.font.family in manager.js must match body font-family in app.css",
+        )
+
+        # Verify trendChart bar fill & hover alphas keep warm-amber line contrast >= 3.0:1 on surface
+        primary_rgb = hex_to_rgb(self.tokens["--md-primary"])
+        surface_rgb = hex_to_rgb(self.tokens["--md-surface"])
+        amber_rgb = hex_to_rgb(self.tokens["--brand-amber"])
+        for prop in ("trendBar", "trendBarHover"):
+            m = re.search(rf"""{prop}\s*:\s*"rgba\("\s*\+\s*primaryRgb\s*\+\s*",\s*(0?\.[0-9]+)\)""", no_comments)
+            self.assertIsNotNone(m, f"Missing {prop} alpha in manager.js")
+            alpha = float(m.group(1))
+            blended = tuple(primary_rgb[i] * alpha + surface_rgb[i] * (1.0 - alpha) for i in range(3))
+            l1, l2 = relative_luminance(amber_rgb), relative_luminance(blended)
+            ratio = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+            self.assertGreaterEqual(
+                ratio,
+                3.0,
+                f"trendChart {prop} alpha={alpha} drops amber line contrast to {ratio:.2f}:1 (< 3.0:1)",
+            )
 
     def test_wcag_aa_contrast_pairs(self) -> None:
         # (label, fg_token, bg_token, min_ratio)
@@ -435,6 +487,85 @@ class DesignTokensAndWcagTest(unittest.TestCase):
         self.assertLess(contrast_ratio("#a8c2b7", "#fbfdfc"), 3.0)
         # Old failing inline code: #1a8a6f on #dfeee8 is ~3.57:1 (< 4.5:1)
         self.assertLess(contrast_ratio("#1a8a6f", "#dfeee8"), 4.5)
+
+    def test_select_arrow_right_padding_preserved(self) -> None:
+        def _to_px(length_token: str) -> float:
+            tok = length_token.strip()
+            m_rem = re.match(r"^([0-9]*\.?[0-9]+)(?:rem|em)$", tok)
+            if m_rem:
+                return float(m_rem.group(1)) * 16.0
+            m_px = re.match(r"^([0-9]*\.?[0-9]+)px$", tok)
+            if m_px:
+                return float(m_px.group(1))
+            return 0.0
+
+        def _right_padding_px(body: str) -> float:
+            pr = re.search(r"padding-(?:right|inline-end)\s*:\s*([^;]+);", body)
+            if pr:
+                return _to_px(pr.group(1))
+            shorthand = re.search(r"(?<![a-z-])padding\s*:\s*([^;]+);", body)
+            if not shorthand:
+                return 0.0
+            parts = shorthand.group(1).strip().split()
+            right_val = parts[1] if len(parts) >= 2 else parts[0]
+            return _to_px(right_val)
+
+        table_select = extract_rule_body(self.css_text, r"(?:^|\n)\.table\s+\.form-select")
+        self.assertTrue(table_select, "Missing dedicated .table .form-select rule")
+        self.assertGreaterEqual(
+            _right_padding_px(table_select),
+            32.0,
+            f".table .form-select right padding must be >= 2rem (32px), got: {table_select!r}",
+        )
+
+        recipe_select = extract_rule_body(self.css_text, r"(?:^|\n)\.recipe-ing-select")
+        self.assertTrue(recipe_select, "Missing .recipe-ing-select rule")
+        self.assertGreaterEqual(
+            _right_padding_px(recipe_select),
+            32.0,
+            f".recipe-ing-select right padding must be >= 2rem (32px), got: {recipe_select!r}",
+        )
+
+    def test_zero_hardcoded_px_border_radius_outside_root(self) -> None:
+        clean = strip_css_comments(self.css_text)
+        without_root = ROOT_BLOCK_RE.sub("", clean)
+        findings = re.findall(r"border-radius\s*:\s*[^;]*\b\d+(?:\.\d+)?px\b[^;]*;", without_root)
+        self.assertEqual(
+            findings,
+            [],
+            f"Found hardcoded pixel border-radius outside :root in app.css: {findings}",
+        )
+
+    def test_no_duplicate_selectors_or_conflicting_member_tier_progress(self) -> None:
+        clean = strip_css_comments(self.css_text)
+        depth = 0
+        buf = ""
+        top_selectors: list[str] = []
+        for ch in clean:
+            if ch == "{":
+                if depth == 0:
+                    sel = " ".join(buf.split())
+                    if sel and not sel.startswith("@"):
+                        top_selectors.append(sel)
+                    buf = ""
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    buf = ""
+            elif depth == 0:
+                buf += ch
+
+        for sel in (".coupon-action", ".stocktake-actual-input"):
+            self.assertEqual(
+                top_selectors.count(sel),
+                1,
+                f"Expected exactly 1 top-level rule for {sel}, found {top_selectors.count(sel)}",
+            )
+
+        self.assertNotIn(".member-tier-progress", top_selectors)
+        self.assertNotIn(".member-tier-progress-bar", top_selectors)
+        self.assertIn("progress.member-tier-progress", top_selectors)
 
 
 if __name__ == "__main__":

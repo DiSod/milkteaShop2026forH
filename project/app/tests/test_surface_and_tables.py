@@ -115,12 +115,20 @@ def test_stocker_inventory_table_compact_modal_and_flush_ledger(client, monkeypa
     assert 'name="remark"' not in inv_table.group(1)
     assert 'data-ingredient-row' in inv_table.group(1)
 
-    # Loss modal is a .drink-modal containing the report_loss form
-    loss_modal = re.search(r'id="lossConfirmModal".*?id="lossModalForm".*?action="/stocker/loss"', html, re.S)
+    # Loss and stocktake modals use neutral .staff-modal variant without redundant .subsection-title
+    loss_modal = re.search(r'id="lossConfirmModal".*?</form>', html, re.S)
     assert loss_modal
-    assert 'class="modal-content drink-modal"' in html
-    assert 'data-loss-qty' in html
-    assert 'data-loss-remark' in html
+    assert 'class="modal-content drink-modal staff-modal"' in loss_modal.group(0)
+    assert 'id="lossModalForm"' in loss_modal.group(0)
+    assert 'action="/stocker/loss"' in loss_modal.group(0)
+    assert 'subsection-title' not in loss_modal.group(0)
+    assert 'data-loss-qty' in loss_modal.group(0)
+    assert 'data-loss-remark' in loss_modal.group(0)
+
+    stocktake_modal = re.search(r'id="stocktakeConfirmModal".*?<div class="modal-footer">', html, re.S)
+    assert stocktake_modal
+    assert 'class="modal-content drink-modal staff-modal"' in stocktake_modal.group(0)
+    assert 'subsection-title' not in stocktake_modal.group(0)
 
     # Ledger table inside card uses .table-flush
     assert '<div class="table-responsive table-flush">' in html
@@ -191,9 +199,11 @@ def test_manager_crm_flush_tables_compact_columns_and_drink_modal(client, monkey
     assert "均¥44.67" in member_block.group(1)
     assert "268分" in member_block.group(1)
 
-    # #newTemplateModal uses .drink-modal
-    tpl_modal = re.search(r'id="newTemplateModal".*?<div class="modal-content drink-modal">', html, re.S)
+    # #newTemplateModal uses neutral .staff-modal variant without redundant .subsection-title
+    tpl_modal = re.search(r'id="newTemplateModal".*?</form>', html, re.S)
     assert tpl_modal
+    assert '<div class="modal-content drink-modal staff-modal">' in tpl_modal.group(0)
+    assert 'subsection-title' not in tpl_modal.group(0)
 
 
 def test_orders_currency_prefix_and_chinese_pay_status_badges(client, monkeypatch):
@@ -231,3 +241,42 @@ def test_orders_currency_prefix_and_chinese_pay_status_badges(client, monkeypatc
     assert '<span class="badge bg-danger">支付失败</span>' in html
     assert "<td>SUCCESS</td>" not in html
     assert "<td>FAILED</td>" not in html
+
+
+def test_me_page_member_code_flush_points_table_and_order_status_badges(client, monkeypatch):
+    raw_rows = [
+        (1, "ORD20261226001", date(2026, 12, 26), "A001", Decimal("15.00"), Decimal("0.00"), Decimal("15.00"), "SUCCESS", "PENDING", datetime(2026, 12, 26, 10, 15)),
+        (2, "ORD20261225002", date(2026, 12, 25), "A002", Decimal("18.00"), Decimal("0.00"), Decimal("18.00"), "SUCCESS", "COMPLETED", datetime(2026, 12, 25, 14, 30)),
+    ]
+    views = auth._order_views(raw_rows)
+    monkeypatch.setattr(
+        auth,
+        "profile",
+        lambda _mid: {
+            "member": {
+                "member_id": 1,
+                "member_code": "M10001",
+                "member_name": "林晓雪",
+                "member_phone": "13800000001",
+                "points_balance": 268,
+            },
+            "points": [
+                {"type_label": "下单积点", "point_change": 15, "change_time": datetime(2026, 12, 26, 10, 15)},
+            ],
+            "points_denied": False,
+            "order_views": views,
+        },
+    )
+
+    with client.session_transaction() as sess:
+        sess["member"] = {"member_id": 1, "member_name": "林晓雪", "member_phone": "13800000001"}
+
+    resp = client.get("/me")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+
+    assert '<code class="tabular-nums">M10001</code>' in html
+    assert '<div class="table-responsive table-flush">' in html
+    assert "15.00 元" in html
+    assert '<span class="badge bg-primary">待制作</span>' in html
+    assert '<span class="badge bg-secondary">已完成</span>' in html
