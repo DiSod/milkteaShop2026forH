@@ -137,6 +137,17 @@
     if (!state.sugarExtraRows[k]) state.sugarExtraRows[k] = [];
   }
 
+  function confirmAction(options) {
+    if (typeof window.showConfirmModal === "function") {
+      return window.showConfirmModal(options);
+    }
+    if (typeof window.confirm === "function") {
+      return Promise.resolve(window.confirm((options && options.message) || "请确认操作"));
+    }
+    showError("确认弹窗组件未加载，请刷新页面后重试");
+    return Promise.resolve(false);
+  }
+
   function showError(msg) {
     els.errorText.textContent = msg || "保存失败，请检查输入内容";
     els.errorBanner.classList.remove("d-none");
@@ -444,6 +455,7 @@
     var enabled = getEnabledCupList();
     els.cupTabs.textContent = "";
     if (state.loading) {
+      els.cupTabs.removeAttribute("role");
       els.cupTabs.setAttribute("aria-busy", "true");
       var srStatus = document.createElement("span");
       srStatus.className = "visually-hidden";
@@ -466,6 +478,7 @@
     }
     els.cupTabs.setAttribute("aria-busy", "false");
     if (!enabled.length) {
+      els.cupTabs.removeAttribute("role");
       var hint = document.createElement("div");
       hint.className = "cup-tabs-hint";
       hint.setAttribute("role", "status");
@@ -479,6 +492,7 @@
       els.cupTabs.appendChild(hint);
       return;
     }
+    els.cupTabs.setAttribute("role", "tablist");
     if (!state.activeCupId || !state.enabledCups[String(state.activeCupId)]) {
       state.activeCupId = enabled[0].spec_option_id;
     }
@@ -1261,22 +1275,19 @@
     }
 
     if (countSugarRowsForCup(activeCupAtClick) > 0) {
-      if (typeof window.showConfirmModal !== "function") return;
-      window
-        .showConfirmModal({
-          title: "覆盖糖度梯度",
-          message: "当前杯型已有糖度梯度配置，确定用标准梯度覆盖吗？",
-          confirmText: "确认覆盖",
-          cancelText: "取消",
-          tone: "warning",
-          triggerEl: els.btnFillSugar
-        })
-        .then(function (confirmed) {
-          if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
-            return;
-          }
-          applyStandardSugar();
-        });
+      confirmAction({
+        title: "覆盖糖度梯度",
+        message: "当前杯型已有糖度梯度配置，确定用标准梯度覆盖吗？",
+        confirmText: "确认覆盖",
+        cancelText: "取消",
+        tone: "warning",
+        triggerEl: els.btnFillSugar
+      }).then(function (confirmed) {
+        if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
+          return;
+        }
+        applyStandardSugar();
+      });
       return;
     }
 
@@ -1351,22 +1362,19 @@
     }
 
     if (countValidRowsForCup(dstCup.spec_option_id) > 0) {
-      if (typeof window.showConfirmModal !== "function") return;
-      window
-        .showConfirmModal({
-          title: "覆盖目标杯型配方",
-          message: "「" + dstCup.spec_name + "」已有配方数据，确定按 " + factor + "x 覆盖同步吗？",
-          confirmText: "确认覆盖同步",
-          cancelText: "取消",
-          tone: "warning",
-          triggerEl: els.btnScaleSync
-        })
-        .then(function (confirmed) {
-          if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
-            return;
-          }
-          applyScaleSync();
-        });
+      confirmAction({
+        title: "覆盖目标杯型配方",
+        message: "「" + dstCup.spec_name + "」已有配方数据，确定按 " + factor + "x 覆盖同步吗？",
+        confirmText: "确认覆盖同步",
+        cancelText: "取消",
+        tone: "warning",
+        triggerEl: els.btnScaleSync
+      }).then(function (confirmed) {
+        if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
+          return;
+        }
+        applyScaleSync();
+      });
       return;
     }
 

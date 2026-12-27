@@ -16,6 +16,26 @@
     }
   }
 
+  function getSubmitControls(form, submitter) {
+    var controls = Array.prototype.slice.call(
+      form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')
+    );
+    if (form.id) {
+      Array.prototype.slice
+        .call(document.querySelectorAll('button[form], input[type="submit"][form]'))
+        .forEach(function (el) {
+          if (el.form !== form || controls.indexOf(el) !== -1) return;
+          if (el.tagName === "INPUT" || !el.getAttribute("type") || el.type === "submit") {
+            controls.push(el);
+          }
+        });
+    }
+    if (submitter && submitter.form === form && controls.indexOf(submitter) === -1) {
+      controls.push(submitter);
+    }
+    return controls;
+  }
+
   function restoreForm(form) {
     if (!form) return;
     delete form.dataset.submitting;
@@ -29,19 +49,17 @@
         if (el.parentNode) el.parentNode.removeChild(el);
       });
 
-    Array.prototype.slice
-      .call(form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]'))
-      .forEach(function (btn) {
-        if (btn.dataset.guardLoading === "1") {
-          applyButtonLoading(btn, false);
-          delete btn.dataset.guardLoading;
-        }
-        if (btn.dataset.guardDisabled === "1") {
-          btn.disabled = btn.dataset.guardOrigDisabled === "1";
-          delete btn.dataset.guardDisabled;
-          delete btn.dataset.guardOrigDisabled;
-        }
-      });
+    getSubmitControls(form, null).forEach(function (btn) {
+      if (btn.dataset.guardLoading === "1") {
+        applyButtonLoading(btn, false);
+        delete btn.dataset.guardLoading;
+      }
+      if (btn.dataset.guardDisabled === "1") {
+        btn.disabled = btn.dataset.guardOrigDisabled === "1";
+        delete btn.dataset.guardDisabled;
+        delete btn.dataset.guardOrigDisabled;
+      }
+    });
   }
 
   function lockAndShowLoading(form, submitter) {
@@ -60,9 +78,7 @@
       trackedForms.push(form);
     }
 
-    var submitControls = Array.prototype.slice.call(
-      form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')
-    );
+    var submitControls = getSubmitControls(form, submitter);
     var activeBtn =
       submitter && submitter.tagName === "BUTTON"
         ? submitter
@@ -73,13 +89,16 @@
     submitControls.forEach(function (btn) {
       btn.dataset.guardOrigDisabled = btn.disabled ? "1" : "0";
       btn.dataset.guardDisabled = "1";
-      btn.disabled = true;
     });
 
     if (activeBtn) {
       activeBtn.dataset.guardLoading = "1";
       applyButtonLoading(activeBtn, true, activeBtn.dataset.loadingText || "提交中...");
     }
+
+    submitControls.forEach(function (btn) {
+      btn.disabled = true;
+    });
   }
 
   document.addEventListener("submit", function (event) {
@@ -104,39 +123,51 @@
     var submitter = event.submitter || null;
     var confirmMessage = form.dataset.confirmMessage;
     if (confirmMessage && form.dataset.confirmApproved !== "1") {
-      event.preventDefault();
-      if (form.dataset.confirmPending === "1") return;
-      if (typeof window.showConfirmModal !== "function") return;
-
-      form.dataset.confirmPending = "1";
-      window
-        .showConfirmModal({
-          title: form.dataset.confirmTitle || "请确认操作",
-          message: confirmMessage,
-          confirmText: form.dataset.confirmOk || "确认",
-          cancelText: form.dataset.confirmCancel || "取消",
-          tone: form.dataset.confirmTone || "danger",
-          triggerEl: submitter || document.activeElement
-        })
-        .then(function (confirmed) {
-          delete form.dataset.confirmPending;
-          if (!confirmed) return;
-          form.dataset.confirmApproved = "1";
-          if (typeof form.requestSubmit === "function") {
-            if (submitter && form.contains(submitter)) {
-              form.requestSubmit(submitter);
+      if (form.dataset.confirmPending === "1") {
+        event.preventDefault();
+        return;
+      }
+      if (typeof window.showConfirmModal !== "function") {
+        if (typeof window.confirm === "function" && !window.confirm(confirmMessage)) {
+          event.preventDefault();
+          return;
+        }
+      } else {
+        event.preventDefault();
+        form.dataset.confirmPending = "1";
+        window
+          .showConfirmModal({
+            title: form.dataset.confirmTitle || "请确认操作",
+            message: confirmMessage,
+            confirmText: form.dataset.confirmOk || "确认",
+            cancelText: form.dataset.confirmCancel || "取消",
+            tone: form.dataset.confirmTone || "danger",
+            triggerEl: submitter || document.activeElement
+          })
+          .then(function (confirmed) {
+            delete form.dataset.confirmPending;
+            if (!confirmed) return;
+            form.dataset.confirmApproved = "1";
+            if (typeof form.requestSubmit === "function") {
+              try {
+                if (submitter && submitter.form === form && !submitter.disabled) {
+                  form.requestSubmit(submitter);
+                } else {
+                  form.requestSubmit();
+                }
+              } finally {
+                delete form.dataset.confirmApproved;
+              }
             } else {
-              form.requestSubmit();
+              delete form.dataset.confirmApproved;
+              if (form.dataset.noSubmitGuard !== "1") {
+                lockAndShowLoading(form, submitter);
+              }
+              form.submit();
             }
-          } else {
-            delete form.dataset.confirmApproved;
-            if (form.dataset.noSubmitGuard !== "1") {
-              lockAndShowLoading(form, submitter);
-            }
-            form.submit();
-          }
-        });
-      return;
+          });
+        return;
+      }
     }
 
     if (form.dataset.confirmApproved === "1") {

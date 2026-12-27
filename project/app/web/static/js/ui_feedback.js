@@ -63,19 +63,50 @@
     }
   }
 
-  var activeConfirmResolver = null;
+  var activeConfirm = null;
+  var modalPhase = "hidden";
+
+  function fallbackNativeConfirm(message) {
+    if (typeof window.confirm === "function") {
+      return window.confirm(message || "请确认操作");
+    }
+    return false;
+  }
+
+  function bindModalLifecycle(modalEl) {
+    if (!modalEl || modalEl.dataset.uiConfirmLifecycleBound === "1") return;
+    modalEl.dataset.uiConfirmLifecycleBound = "1";
+    if (modalEl.classList.contains("show")) {
+      modalPhase = "shown";
+    }
+    modalEl.addEventListener("show.bs.modal", function () {
+      modalPhase = "showing";
+    });
+    modalEl.addEventListener("shown.bs.modal", function () {
+      modalPhase = "shown";
+    });
+    modalEl.addEventListener("hide.bs.modal", function () {
+      modalPhase = "hiding";
+    });
+    modalEl.addEventListener("hidden.bs.modal", function () {
+      modalPhase = "hidden";
+    });
+  }
 
   function showConfirmModal(options) {
     var opts = options || {};
     var modalEl = document.getElementById("globalConfirmModal");
     if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) {
-      return Promise.resolve(false);
+      return Promise.resolve(fallbackNativeConfirm(opts.message || opts.title || "请确认操作"));
     }
 
-    if (activeConfirmResolver) {
-      var prevResolve = activeConfirmResolver;
-      activeConfirmResolver = null;
-      prevResolve(false);
+    bindModalLifecycle(modalEl);
+
+    if (activeConfirm) {
+      var prev = activeConfirm;
+      activeConfirm = null;
+      prev.cleanup();
+      prev.resolve(false);
     }
 
     var titleEl = document.getElementById("globalConfirmTitle");
@@ -123,9 +154,35 @@
 
     return new Promise(function (resolve) {
       var decided = false;
-      var isShown = false;
+      var isHiding =
+        modalPhase === "hiding" || !!(modal && modal._isTransitioning && !modal._isShown);
+      var isShown = !isHiding && modalPhase !== "showing" && modalEl.classList.contains("show");
       var pendingHide = false;
-      activeConfirmResolver = resolve;
+      var listenersBound = false;
+      var waitingForPrevHide = false;
+
+      function unbindListeners() {
+        if (waitingForPrevHide) {
+          modalEl.removeEventListener("hidden.bs.modal", onPrevHidden);
+          waitingForPrevHide = false;
+        }
+        if (listenersBound) {
+          if (okBtn) okBtn.removeEventListener("click", onOkClick);
+          modalEl.removeEventListener("show.bs.modal", onShow);
+          modalEl.removeEventListener("shown.bs.modal", onShown);
+          modalEl.removeEventListener("hidden.bs.modal", onHidden);
+          listenersBound = false;
+        }
+      }
+
+      function bindListeners() {
+        if (listenersBound) return;
+        listenersBound = true;
+        if (okBtn) okBtn.addEventListener("click", onOkClick);
+        modalEl.addEventListener("show.bs.modal", onShow);
+        modalEl.addEventListener("shown.bs.modal", onShown);
+        modalEl.addEventListener("hidden.bs.modal", onHidden);
+      }
 
       function onOkClick() {
         decided = true;
@@ -150,13 +207,10 @@
 
       function onHidden() {
         document.body.classList.remove("has-global-confirm-modal");
-        if (okBtn) okBtn.removeEventListener("click", onOkClick);
-        modalEl.removeEventListener("show.bs.modal", onShow);
-        modalEl.removeEventListener("shown.bs.modal", onShown);
-        modalEl.removeEventListener("hidden.bs.modal", onHidden);
+        unbindListeners();
 
-        if (activeConfirmResolver === resolve) {
-          activeConfirmResolver = null;
+        if (activeConfirm && activeConfirm.resolve === resolve) {
+          activeConfirm = null;
         }
 
         if (
@@ -175,12 +229,31 @@
         resolve(decided);
       }
 
-      if (okBtn) okBtn.addEventListener("click", onOkClick);
-      modalEl.addEventListener("show.bs.modal", onShow);
-      modalEl.addEventListener("shown.bs.modal", onShown);
-      modalEl.addEventListener("hidden.bs.modal", onHidden);
+      function onPrevHidden() {
+        modalEl.removeEventListener("hidden.bs.modal", onPrevHidden);
+        waitingForPrevHide = false;
+        if (!activeConfirm || activeConfirm.resolve !== resolve) return;
+        isShown = false;
+        bindListeners();
+        modal.show();
+      }
 
-      modal.show();
+      activeConfirm = {
+        resolve: resolve,
+        cleanup: unbindListeners
+      };
+
+      if (isHiding) {
+        waitingForPrevHide = true;
+        modalEl.addEventListener("hidden.bs.modal", onPrevHidden);
+      } else {
+        bindListeners();
+        if (isShown) {
+          document.body.classList.add("has-global-confirm-modal");
+        } else {
+          modal.show();
+        }
+      }
     });
   }
 

@@ -261,10 +261,51 @@ def test_js_loading_and_guard_hooks_present():
     assert "confirmMessage" in guard_js
 
 
+def _strip_html_comments(text: str) -> str:
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
+def _strip_js_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+    return text
+
+
 def test_zero_native_confirm_and_unified_feedback_contracts():
-    for path in list(TEMPLATES_DIR.rglob("*.html")) + list(JS_DIR.rglob("*.js")):
-        content = path.read_text(encoding="utf-8")
-        assert "confirm(" not in content, f"Native confirm() found in {path}"
+    native_confirm_re = re.compile(r"(?:^|[^\w.$])(?:window\.)?confirm\s*\(")
+    bare_confirm_re = re.compile(r"(?:^|[^\w.$])confirm\s*\(")
+    allowed_fallback_js = {"ui_feedback.js", "form_guard.js", "manager_recipe_drawer.js"}
+
+    for path in TEMPLATES_DIR.rglob("*.html"):
+        cleaned = _strip_html_comments(path.read_text(encoding="utf-8"))
+        assert not native_confirm_re.search(cleaned), f"Native confirm() found in template {path}"
+
+    for path in JS_DIR.rglob("*.js"):
+        cleaned = _strip_js_comments(path.read_text(encoding="utf-8"))
+        assert not bare_confirm_re.search(cleaned), f"Bare confirm() found in JS {path}"
+        if path.name in allowed_fallback_js:
+            if "window.confirm(" in cleaned:
+                assert 'typeof window.confirm === "function"' in cleaned, (
+                    f"Unguarded window.confirm() fallback in {path}"
+                )
+        else:
+            assert not native_confirm_re.search(cleaned), f"Native confirm() found in JS {path}"
+
+    feedback_js = (JS_DIR / "ui_feedback.js").read_text(encoding="utf-8")
+    assert "unbindListeners" in feedback_js
+    assert 'modalEl.classList.contains("show")' in feedback_js
+    assert "onPrevHidden" in feedback_js
+    assert "fallbackNativeConfirm" in feedback_js
+
+    guard_js = (JS_DIR / "form_guard.js").read_text(encoding="utf-8")
+    assert "finally {" in guard_js
+    assert "submitter && submitter.form === form && !submitter.disabled" in guard_js
+    assert guard_js.index("guardOrigDisabled") < guard_js.index("applyButtonLoading(activeBtn")
+
+    drawer_js = (JS_DIR / "manager_recipe_drawer.js").read_text(encoding="utf-8")
+    assert 'els.cupTabs.removeAttribute("role")' in drawer_js
+    assert 'els.cupTabs.setAttribute("role", "tablist")' in drawer_js
+    assert "function confirmAction(" in drawer_js
 
     orders_html = (TEMPLATES_DIR / "orders.html").read_text(encoding="utf-8")
     assert "data-confirm-message" in orders_html
