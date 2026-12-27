@@ -3814,7 +3814,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   align-items: center;
   justify-content: center;
   padding: .42rem .75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-color: var(--md-surface);
 }
 
