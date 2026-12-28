@@ -625,6 +625,100 @@ class DesignTokensAndWcagTest(unittest.TestCase):
         self.assertNotIn(".member-tier-progress-bar", top_selectors)
         self.assertIn("progress.member-tier-progress", top_selectors)
 
+    def test_form_disabled_states_and_hover_exclusion(self) -> None:
+        self.assertEqual(
+            self.tokens.get("--bs-secondary-bg"),
+            "var(--md-disabled-surface)",
+            "Expected --bs-secondary-bg to map to var(--md-disabled-surface)",
+        )
+
+        disabled_body = extract_rule_body(
+            self.css_text,
+            r"\.form-control:disabled,\s*\.form-select:disabled",
+        )
+        self.assertTrue(disabled_body, "Missing .form-control:disabled, .form-select:disabled rule")
+        self.assertIn("var(--md-disabled-surface)", disabled_body)
+        self.assertIn("var(--md-disabled-on-surface)", disabled_body)
+        self.assertIn("cursor: not-allowed", disabled_body)
+        self.assertNotRegex(disabled_body, r"opacity\s*:\s*0?\.[0-9]+")
+
+        hover_body = extract_rule_body(
+            self.css_text,
+            r"\.form-control:hover:not\(:disabled\),\s*\.form-select:hover:not\(:disabled\)",
+        )
+        self.assertTrue(
+            hover_body,
+            "Missing .form-control:hover:not(:disabled), .form-select:hover:not(:disabled) rule",
+        )
+        clean = strip_css_comments(self.css_text)
+        self.assertNotRegex(
+            clean,
+            r"\.form-(?:control|select):hover(?!:not\(:disabled\))",
+            "Found bare .form-control:hover or .form-select:hover without :not(:disabled)",
+        )
+
+        stocktake_disabled = extract_rule_body(
+            self.css_text,
+            r"\.stocktake-row-inactive\s+input:disabled",
+        )
+        self.assertNotIn(
+            "var(--md-surface-variant)",
+            stocktake_disabled,
+            ".stocktake-row-inactive input:disabled must not reset background to var(--md-surface-variant)",
+        )
+
+    def test_form_focus_single_underline_and_compact_padding_compensation(self) -> None:
+        focus_body = extract_rule_body(
+            self.css_text,
+            r"\.form-control:focus,\s*\.form-select:focus",
+        )
+        self.assertTrue(focus_body, "Missing .form-control:focus, .form-select:focus rule")
+        self.assertNotIn("inset 0 -1px 0", focus_body)
+        self.assertRegex(focus_body, r"box-shadow\s*:\s*none\s*;")
+        self.assertRegex(focus_body, r"border-bottom\s*:\s*2px\s+solid\s+var\(--md-primary\)\s*;")
+
+        table_focus = extract_rule_body(
+            self.css_text,
+            r"\.table\s+\.form-control:focus,\s*\.table\s+\.form-select:focus",
+        )
+        self.assertTrue(table_focus, "Missing .table .form-control:focus, .table .form-select:focus rule")
+        self.assertRegex(table_focus, r"padding-bottom\s*:\s*calc\(\s*0?\.2rem\s*-\s*1px\s*\)\s*;")
+
+        recipe_focus = extract_rule_body(
+            self.css_text,
+            r"\.recipe-editor-table\s+\.recipe-ing-select:focus,\s*\.recipe-editor-table\s+\.recipe-qty-input:focus(?:[^{]*)",
+        )
+        self.assertTrue(
+            recipe_focus,
+            "Missing .recipe-editor-table .recipe-ing-select:focus, .recipe-editor-table .recipe-qty-input:focus rule",
+        )
+        self.assertRegex(recipe_focus, r"padding-bottom\s*:\s*calc\(\s*0?\.15rem\s*-\s*1px\s*\)\s*;")
+
+    def test_manager_drawer_select_and_toolbar_button_alignment(self) -> None:
+        self.assertRegex(
+            self.manager_html,
+            r'<select\b[^>]*class="[^"]*\bform-select\b[^"]*\bdrawer-field-select\b[^"]*"[^>]*id="drawer-category-id"',
+            "#drawer-category-id in manager.html must mount .form-select and .drawer-field-select",
+        )
+
+        drawer_select_body = extract_rule_body(self.css_text, r"\.form-select\.drawer-field-select")
+        self.assertTrue(drawer_select_body, "Missing .form-select.drawer-field-select rule")
+        self.assertRegex(drawer_select_body, r"height\s*:\s*24px\s*;")
+
+        search_input_body = extract_rule_body(self.css_text, r"\.manager-search-input")
+        self.assertTrue(search_input_body, "Missing .manager-search-input rule")
+        self.assertRegex(search_input_body, r"height\s*:\s*32px\s*;")
+        self.assertRegex(search_input_body, r"font-size\s*:\s*(?:var\(--font-size-sm\)|0?\.8125rem)\s*;")
+
+        fix_btn_body = extract_rule_body(self.css_text, r"\.manager-fix-btn")
+        self.assertTrue(fix_btn_body, "Missing .manager-fix-btn rule")
+        self.assertNotRegex(fix_btn_body, r"\bheight\s*:", ".manager-fix-btn should inherit 32px height from .btn-sm")
+        self.assertNotRegex(
+            fix_btn_body,
+            r"\bfont-size\s*:",
+            ".manager-fix-btn should inherit 0.8125rem font-size from .btn-sm",
+        )
+
 
 if __name__ == "__main__":
     result = unittest.main(verbosity=2, exit=False)
