@@ -101,3 +101,49 @@ def test_menu_js_computes_dynamic_sticky_offset_for_intersection_observer():
     assert "computeStickyOffset" in js
     assert "--sticky-menu-offset" in js
     assert '"-96px 0px -65% 0px"' not in js
+
+
+def test_cart_shell_and_menu_cards_mobile_layout_structure():
+    cart_html = (TEMPLATES_DIR / "_cart_shell.html").read_text(encoding="utf-8")
+    assert 'class="cart-bar-summary-main"' in cart_html
+    assert 'class="cart-bar-summary-sub"' in cart_html
+    assert 'class="cart-sheet-footer-meta"' in cart_html
+    assert 'class="cart-sheet-footer-actions"' in cart_html
+    assert "data-cart-sheet-count" in cart_html
+    assert "data-cart-sheet-total" in cart_html
+    assert "data-cart-coupon-section" in cart_html
+    assert "data-cart-hidden-inputs" in cart_html
+
+    menu_html = (TEMPLATES_DIR / "_menu_cards.html").read_text(encoding="utf-8")
+    assert re.search(
+        r'<div\s+class="menu-tabs-wrap"\s+data-menu-tabs-wrap>\s*<nav\s+class="menu-tabs"',
+        menu_html,
+        flags=re.S,
+    ), ".menu-tabs must be wrapped in .menu-tabs-wrap[data-menu-tabs-wrap]"
+    assert 'class="drink-price-row"' in menu_html
+
+
+def test_menu_js_reuses_circular_qty_stepper_and_tracks_tabs_scroll_end():
+    js = MENU_JS_PATH.read_text(encoding="utf-8")
+    assert "qty-stepper cart-line-stepper" in js
+    assert "qty-stepper-btn" in js
+    assert "bi bi-dash" in js
+    assert "bi bi-plus" in js
+    assert "is-scrolled-end" in js
+    assert "[data-menu-tabs-wrap]" in js
+
+
+def test_app_css_mobile_cart_sheet_and_tabs_fade_overlay_rules():
+    css = _strip_css_comments(APP_CSS_PATH.read_text(encoding="utf-8"))
+
+    # Mobile cart sheet height uses 82vh with 82dvh progressive enhancement
+    assert "max-height: 82vh;" in css
+    assert "max-height: 82dvh;" in css
+
+    # Menu tabs top-level fade overlay instead of occluded parent background
+    after_rule = re.search(r"\.menu-tabs-wrap::after\s*\{([^}]*)\}", css)
+    assert after_rule, "Missing .menu-tabs-wrap::after overlay rule"
+    assert "pointer-events: none" in after_rule.group(1)
+    assert "linear-gradient(" in after_rule.group(1)
+    assert ".menu-tabs-wrap.is-scrolled-end::after" in css
+

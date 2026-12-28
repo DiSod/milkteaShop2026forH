@@ -8,15 +8,19 @@
 <div class="cart-bar" data-cart-bar hidden>
   <button type="button" class="cart-bar-summary" data-bs-toggle="offcanvas"
           data-bs-target="#cartSheet" aria-controls="cartSheet" aria-label="查看购物车">
-    <i class="bi bi-bag"></i>
-    <span class="cart-bar-count tabular-nums" data-cart-count>0 杯</span>
-    <span class="cart-bar-coupon" data-cart-bar-coupon hidden></span>
-    <span class="cart-bar-price-group">
-      <span class="cart-bar-total-label" data-cart-total-label hidden>预计实付</span>
-      <span class="cart-bar-total tabular-nums" data-cart-total>¥0.00</span>
-      <span class="cart-bar-subtotal price-was tabular-nums" data-cart-bar-subtotal hidden>¥0.00</span>
+    <span class="cart-bar-summary-main">
+      <i class="bi bi-bag" aria-hidden="true"></i>
+      <span class="cart-bar-count tabular-nums" data-cart-count>0 杯</span>
+      <span class="cart-bar-price-group">
+        <span class="cart-bar-total-label" data-cart-total-label hidden>预计实付</span>
+        <span class="cart-bar-total tabular-nums" data-cart-total>¥0.00</span>
+        <span class="cart-bar-subtotal price-was tabular-nums" data-cart-bar-subtotal hidden>¥0.00</span>
+      </span>
     </span>
-    <span class="cart-bar-hint">查看购物车</span>
+    <span class="cart-bar-summary-sub">
+      <span class="cart-bar-coupon" data-cart-bar-coupon hidden></span>
+      <span class="cart-bar-hint">查看购物车</span>
+    </span>
   </button>
   <button type="submit" class="btn btn-primary cart-bar-submit" data-cart-submit>
     <i class="bi bi-bag-check me-1"></i>提交订单
@@ -69,14 +73,18 @@
     </div>
   </div>
   <div class="offcanvas-footer">
-    <button type="button" class="btn btn-outline-secondary me-auto" data-cart-clear>清空</button>
-    <div class="cart-sheet-summary" aria-live="polite">
-      <span class="cart-bar-count tabular-nums" data-cart-sheet-count>0 杯</span>
-      <span class="cart-bar-total tabular-nums" data-cart-sheet-total>¥0.00</span>
+    <div class="cart-sheet-footer-meta">
+      <button type="button" class="btn btn-sm btn-outline-secondary cart-sheet-clear" data-cart-clear>清空</button>
+      <div class="cart-sheet-summary" aria-live="polite">
+        <span class="cart-bar-count tabular-nums" data-cart-sheet-count>0 杯</span>
+        <span class="cart-bar-total tabular-nums" data-cart-sheet-total>¥0.00</span>
+      </div>
     </div>
-    <button type="button" class="btn btn-outline-primary" data-bs-dismiss="offcanvas">继续点单</button>
-    <button type="submit" class="btn btn-primary" data-cart-submit>
-      <i class="bi bi-bag-check me-1"></i>提交订单
-    </button>
+    <div class="cart-sheet-footer-actions">
+      <button type="button" class="btn btn-outline-primary cart-sheet-continue" data-bs-dismiss="offcanvas">继续点单</button>
+      <button type="submit" class="btn btn-primary cart-sheet-submit" data-cart-submit>
+        <i class="bi bi-bag-check me-1"></i>提交订单
+      </button>
+    </div>
   </div>
 </div>

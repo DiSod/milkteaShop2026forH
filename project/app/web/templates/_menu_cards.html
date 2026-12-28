@@ -20,18 +20,20 @@
     <input type="search" class="menu-search-input" placeholder="搜索饮品名称..."
            aria-label="搜索饮品名称" autocomplete="off" data-menu-search>
   </div>
-  <nav class="menu-tabs" aria-label="饮品分类">
-    {% for g in cards.groups %}
-      <a class="menu-tab{% if loop.first %} is-active{% endif %}"
-         href="#menu-cat-{{ loop.index0 }}"
-         data-menu-tab="menu-cat-{{ loop.index0 }}">{{ g.category_name }}</a>
-    {% endfor %}
-    {% if cards.sold_out %}
-      <a class="menu-tab{% if not cards.groups %} is-active{% endif %}"
-         href="#menu-cat-soldout"
-         data-menu-tab="menu-cat-soldout">今日售罄</a>
-    {% endif %}
-  </nav>
+  <div class="menu-tabs-wrap" data-menu-tabs-wrap>
+    <nav class="menu-tabs" aria-label="饮品分类">
+      {% for g in cards.groups %}
+        <a class="menu-tab{% if loop.first %} is-active{% endif %}"
+           href="#menu-cat-{{ loop.index0 }}"
+           data-menu-tab="menu-cat-{{ loop.index0 }}">{{ g.category_name }}</a>
+      {% endfor %}
+      {% if cards.sold_out %}
+        <a class="menu-tab{% if not cards.groups %} is-active{% endif %}"
+           href="#menu-cat-soldout"
+           data-menu-tab="menu-cat-soldout">今日售罄</a>
+      {% endif %}
+    </nav>
+  </div>
 </div>
 {% else %}
   {{ empty_state(
@@ -77,10 +79,12 @@
             </span>
             <span class="drink-right">
               <span class="drink-picked tabular-nums" data-picked hidden></span>
-              <span class="drink-price tabular-nums">
-                ¥{{ '%.2f'|format(p.price_min) }}{% if p.price_max > p.price_min %}<span class="drink-price-unit">起</span>{% endif %}
+              <span class="drink-price-row">
+                <span class="drink-price tabular-nums">
+                  ¥{{ '%.2f'|format(p.price_min) }}{% if p.price_max > p.price_min %}<span class="drink-price-unit">起</span>{% endif %}
+                </span>
+                <i class="bi bi-sliders2 drink-chevron" aria-hidden="true"></i>
               </span>
-              <i class="bi bi-sliders2 drink-chevron" aria-hidden="true"></i>
             </span>
           </button>
         </div>

@@ -13,10 +13,29 @@
   "use strict";
 
   var searchInput = document.querySelector("[data-menu-search]");
+  var menuTabsWrap = document.querySelector("[data-menu-tabs-wrap]");
+  var menuTabsEl = menuTabsWrap ? menuTabsWrap.querySelector(".menu-tabs") : document.querySelector(".menu-tabs");
   var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-menu-tab]"));
   var groups = Array.prototype.slice.call(document.querySelectorAll("[data-menu-group]"));
   var searchEmpty = document.querySelector("[data-menu-empty]");
   var searchClearBtn = document.querySelector("[data-menu-search-clear]");
+
+  function updateMenuTabsFade() {
+    if (!menuTabsWrap || !menuTabsEl) return;
+    var atEnd = menuTabsEl.scrollWidth <= menuTabsEl.clientWidth + 2 ||
+      (menuTabsEl.scrollLeft + menuTabsEl.clientWidth >= menuTabsEl.scrollWidth - 2);
+    menuTabsWrap.classList.toggle("is-scrolled-end", atEnd);
+  }
+
+  if (menuTabsWrap && menuTabsEl) {
+    updateMenuTabsFade();
+    menuTabsEl.addEventListener("scroll", updateMenuTabsFade, { passive: true });
+    window.addEventListener("resize", updateMenuTabsFade);
+    if ("ResizeObserver" in window) {
+      var tabsRo = new ResizeObserver(updateMenuTabsFade);
+      tabsRo.observe(menuTabsEl);
+    }
+  }
 
   function setActiveTab(groupId) {
     tabs.forEach(function (tab) {
@@ -559,11 +578,19 @@
     price.textContent = money(lineUnitPrice(line) * line.qty);
     right.appendChild(price);
 
+    var stepper = document.createElement("div");
+    stepper.className = "qty-stepper cart-line-stepper";
+    stepper.setAttribute("role", "group");
+    stepper.setAttribute("aria-label", "调整 " + label + " 的数量");
+
     var decBtn = document.createElement("button");
     decBtn.type = "button";
-    decBtn.className = "btn btn-sm btn-outline-secondary";
-    decBtn.textContent = "−";
+    decBtn.className = "qty-stepper-btn";
     decBtn.setAttribute("aria-label", "减少 " + label + " 的数量");
+    var decIcon = document.createElement("i");
+    decIcon.className = "bi bi-dash";
+    decIcon.setAttribute("aria-hidden", "true");
+    decBtn.appendChild(decIcon);
     decBtn.addEventListener("click", function () {
       var idx = cart.indexOf(line);
       if (idx === -1) return;
@@ -575,19 +602,22 @@
       }
       renderCart();
     });
-    right.appendChild(decBtn);
+    stepper.appendChild(decBtn);
 
     var qtyBadge = document.createElement("span");
-    qtyBadge.className = "cart-line-qty";
+    qtyBadge.className = "cart-line-qty tabular-nums";
     qtyBadge.textContent = String(line.qty);
     qtyBadge.setAttribute("aria-label", "当前数量 " + line.qty + " 杯");
-    right.appendChild(qtyBadge);
+    stepper.appendChild(qtyBadge);
 
     var incBtn = document.createElement("button");
     incBtn.type = "button";
-    incBtn.className = "btn btn-sm btn-outline-secondary";
-    incBtn.textContent = "+";
+    incBtn.className = "qty-stepper-btn";
     incBtn.setAttribute("aria-label", "增加 " + label + " 的数量");
+    var incIcon = document.createElement("i");
+    incIcon.className = "bi bi-plus";
+    incIcon.setAttribute("aria-hidden", "true");
+    incBtn.appendChild(incIcon);
     if (line.qty >= MAX_QTY_PER_LINE) {
       incBtn.disabled = true;
       incBtn.title = "单行最多 " + MAX_QTY_PER_LINE + " 杯";
@@ -604,11 +634,12 @@
         : "";
       renderCart();
     });
-    right.appendChild(incBtn);
+    stepper.appendChild(incBtn);
+    right.appendChild(stepper);
 
     var editBtn = document.createElement("button");
     editBtn.type = "button";
-    editBtn.className = "btn btn-sm btn-outline-primary";
+    editBtn.className = "btn btn-sm btn-outline-primary cart-line-edit";
     editBtn.textContent = "改";
     editBtn.setAttribute("aria-label", "修改 " + label + " 的规格");
     editBtn.addEventListener("click", function () {
