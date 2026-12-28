@@ -61,9 +61,93 @@
     cornerRadius: tooltipRadius
   };
 
+  var currencyFormatter = new Intl.NumberFormat("zh-CN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  var integerFormatter = new Intl.NumberFormat("zh-CN", {
+    maximumFractionDigits: 0
+  });
+
+  function formatCurrency(value) {
+    var num = Number(value);
+    if (!Number.isFinite(num)) {
+      return "¥0.00";
+    }
+    return "¥" + currencyFormatter.format(num);
+  }
+
+  function formatAxisCurrency(value) {
+    var num = Number(value);
+    if (!Number.isFinite(num)) {
+      return "¥0";
+    }
+    if (Math.abs(num - Math.round(num)) < 1e-6) {
+      return "¥" + integerFormatter.format(Math.round(num));
+    }
+    return formatCurrency(num);
+  }
+
+  function formatCount(value, unit) {
+    var num = Number(value);
+    if (!Number.isFinite(num)) {
+      return unit ? "0 " + unit : "0";
+    }
+    var formatted = integerFormatter.format(Math.round(num));
+    return unit ? formatted + " " + unit : formatted;
+  }
+
+  function getHolderWidth(el) {
+    if (el && el.clientWidth) {
+      return el.clientWidth;
+    }
+    return window.innerWidth || 1024;
+  }
+
+  function isCompactChartWidth(el) {
+    return getHolderWidth(el) < 480;
+  }
+
+  function getTopLabelMaxChars(el) {
+    var width = getHolderWidth(el);
+    if (width <= 380) {
+      return 7;
+    }
+    if (width <= 480) {
+      return 10;
+    }
+    return 12;
+  }
+
+  function truncateLabel(text, maxChars) {
+    var chars = Array.from(String(text == null ? "" : text));
+    if (chars.length <= maxChars) {
+      return chars.join("");
+    }
+    return chars.slice(0, Math.max(1, maxChars - 1)).join("") + "…";
+  }
+
+  function formatTrendXLabel(rawLabel, compact) {
+    var str = String(rawLabel == null ? "" : rawLabel);
+    if (!compact || str.indexOf("~") < 0) {
+      return str;
+    }
+    var parts = str.split("~");
+    return (parts[0] || str) + "~…";
+  }
+
+  function calcTopChartHeight(itemCount) {
+    var count = Math.max(0, Number(itemCount) || 0);
+    return Math.max(260, count * 34 + 56);
+  }
+
+  var trendChart = null;
+  var trendHolder = null;
   var trend = document.getElementById("trendChart");
   if (trend && data.trend && Array.isArray(data.trend.labels) && data.trend.labels.length) {
-    new Chart(trend, {
+    trendHolder = trend.parentElement;
+    var trendCompact = isCompactChartWidth(trendHolder);
+    trendChart = new Chart(trend, {
       data: {
         labels: data.trend.labels,
         datasets: [
@@ -106,6 +190,14 @@
           tooltip: Object.assign({}, tooltipBase, {
             filter: function (item) { // 占位标签（None）不弹提示
               return item.parsed.y !== null;
+            },
+            callbacks: {
+              label: function (item) {
+                if (item.dataset.yAxisID === "y") {
+                  return "实收：" + formatCurrency(item.parsed.y);
+                }
+                return "订单数：" + formatCount(item.parsed.y, "单");
+              }
             }
           })
         },
@@ -114,20 +206,42 @@
             position: "left",
             beginAtZero: true,
             grid: { color: C.grid },
-            title: { display: true, text: "实收（元）" }
+            title: { display: !trendCompact, text: "实收（元）" },
+            ticks: {
+              callback: function (value) {
+                return formatAxisCurrency(value);
+              }
+            }
           },
           y1: {
             position: "right",
             beginAtZero: true,
             grid: { display: false },
-            title: { display: true, text: "订单数" }
+            title: { display: !trendCompact, text: "订单数" },
+            ticks: {
+              precision: 0,
+              callback: function (value) {
+                return formatCount(value, "");
+              }
+            }
           },
           x: {
             grid: { display: false },
             ticks: {
+              autoSkip: true,
+              autoSkipPadding: 10,
+              maxRotation: 30,
+              minRotation: 0,
+              callback: function (value) {
+                var raw = this.getLabelForValue(value);
+                return formatTrendXLabel(raw, isCompactChartWidth(trendHolder));
+              },
               color: function (ctx) { // 断档占位标签用低权重但达标 AA 的语义色
-                var label = ctx && ctx.tick ? String(ctx.tick.label || "") : "";
-                return label.indexOf("~") >= 0 ? C.gapTick : C.muted;
+                var idx = ctx && ctx.tick ? ctx.tick.value : -1;
+                var raw = (idx >= 0 && idx < data.trend.labels.length)
+                  ? String(data.trend.labels[idx] || "")
+                  : String(ctx && ctx.tick ? (ctx.tick.label || "") : "");
+                return raw.indexOf("~") >= 0 ? C.gapTick : C.muted;
               }
             }
           }
@@ -136,9 +250,15 @@
     });
   }
 
+  var topChart = null;
+  var topHolder = null;
   var top = document.getElementById("topChart");
   if (top && data.top && Array.isArray(data.top.labels) && data.top.labels.length) {
-    new Chart(top, {
+    topHolder = top.parentElement;
+    if (topHolder) {
+      topHolder.style.height = calcTopChartHeight(data.top.labels.length) + "px";
+    }
+    topChart = new Chart(top, {
       type: "bar",
       data: {
         labels: data.top.labels,
@@ -149,7 +269,10 @@
           hoverBackgroundColor: C.topBarHover,
           borderColor: C.primary,
           borderWidth: 1,
-          borderRadius: 6
+          borderRadius: 6,
+          categoryPercentage: 0.82,
+          barPercentage: 0.9,
+          maxBarThickness: 32
         }]
       },
       options: {
@@ -160,17 +283,67 @@
           legend: { display: false },
           tooltip: Object.assign({}, tooltipBase, {
             callbacks: {
+              title: function (items) {
+                if (!items || !items.length) {
+                  return "";
+                }
+                var idx = items[0].dataIndex;
+                return data.top.labels[idx] || items[0].label || "";
+              },
+              label: function (item) {
+                return "销量：" + formatCount(item.parsed.x, "杯");
+              },
               afterLabel: function (item) {
-                return "销售额 ¥" + data.top.amount[item.dataIndex].toFixed(2);
+                var amount = Array.isArray(data.top.amount) ? data.top.amount[item.dataIndex] : 0;
+                return "销售额：" + formatCurrency(amount);
               }
             }
           })
         },
         scales: {
-          x: { beginAtZero: true, grid: { color: C.grid }, title: { display: true, text: "杯数" } },
-          y: { grid: { display: false } }
+          x: {
+            beginAtZero: true,
+            grid: { color: C.grid },
+            title: { display: true, text: "杯数" },
+            ticks: {
+              precision: 0,
+              callback: function (value) {
+                return formatCount(value, "");
+              }
+            }
+          },
+          y: {
+            grid: { display: false },
+            ticks: {
+              autoSkip: false,
+              callback: function (value) {
+                var raw = this.getLabelForValue(value);
+                return truncateLabel(raw, getTopLabelMaxChars(topHolder));
+              }
+            }
+          }
         }
       }
+    });
+  }
+
+  if (trendChart || topChart) {
+    var resizeTimer = null;
+    window.addEventListener("resize", function () {
+      if (resizeTimer) {
+        window.clearTimeout(resizeTimer);
+      }
+      resizeTimer = window.setTimeout(function () {
+        if (trendChart && trendHolder) {
+          var compact = isCompactChartWidth(trendHolder);
+          trendChart.options.scales.y.title.display = !compact;
+          trendChart.options.scales.y1.title.display = !compact;
+          trendChart.update("none");
+        }
+        if (topChart && topHolder) {
+          topChart.update("none");
+        }
+      }, 120);
     });
   }
 })();
