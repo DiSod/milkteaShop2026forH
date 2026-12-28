@@ -166,6 +166,7 @@
   /* Bootstrap 5.3 全局语义变量映射 */
   --bs-box-shadow-sm: var(--md-e1);
   --bs-secondary-color: var(--md-on-surface-variant);
+  --bs-secondary-bg: var(--md-disabled-surface);
   --bs-primary: var(--md-primary);
   --bs-primary-rgb: var(--md-primary-rgb);
   --bs-success: var(--md-success);
@@ -676,16 +677,25 @@ main.container {
   -webkit-appearance: none;
 }
 
-.form-control:hover,
-.form-select:hover {
+.form-control:hover:not(:disabled),
+.form-select:hover:not(:disabled) {
   background-color: var(--md-surface-variant-hover);
+}
+
+.form-control:disabled,
+.form-select:disabled {
+  background-color: var(--md-disabled-surface);
+  color: var(--md-disabled-on-surface);
+  border-bottom-color: var(--md-outline);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .form-control:focus,
 .form-select:focus {
   background-color: var(--md-surface-variant-hover);
   border-bottom: 2px solid var(--md-primary);
-  box-shadow: inset 0 -1px 0 var(--md-primary);
+  box-shadow: none;
   padding-bottom: calc(.7rem - 1px);
   color: var(--md-on-surface);
 }
@@ -715,6 +725,11 @@ main.container {
 .form-control-sm:focus,
 .form-select-sm:focus {
   padding-bottom: calc(.35rem - 1px);
+}
+
+.table .form-control:focus,
+.table .form-select:focus {
+  padding-bottom: calc(.2rem - 1px);
 }
 
 .form-text {
@@ -3026,7 +3041,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   pointer-events: none;
   font-size: .875rem;
 }
-.manager-search-input { padding-left: 2.1rem; height: 36px; font-size: .875rem; }
+.manager-search-input { padding-left: 2.1rem; height: 32px; font-size: var(--font-size-sm); }
 .manager-archive-table-wrap { border: 0; border-radius: 0; box-shadow: none; }
 
 .table > tbody > tr.manager-row-missing > * {
@@ -3043,9 +3058,6 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 }
 
 .manager-fix-btn {
-  padding: 0 .85rem;
-  height: 30px;
-  font-size: .75rem;
   background-color: var(--md-surface);
   border-color: var(--md-outline);
   color: var(--md-primary);
@@ -3172,13 +3184,31 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .drawer-field-input {
   width: 100%;
   border: 0;
-  background: transparent;
+  background-color: transparent;
   padding: .15rem 0 0;
   font-size: .9rem;
   color: var(--md-on-surface);
 }
 .drawer-field-input:focus { outline: none; }
 .drawer-field-input[readonly] { color: var(--md-on-surface-variant); cursor: not-allowed; }
+.form-select.drawer-field-select {
+  height: 24px;
+  line-height: 1.5;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: right 0 center;
+  padding: .15rem 1.75rem 0 0;
+  font-size: .9rem;
+  box-shadow: none;
+}
+.form-select.drawer-field-select:hover:not(:disabled),
+.form-select.drawer-field-select:focus {
+  background-color: transparent;
+  border-bottom: 0;
+  padding-bottom: 0;
+  box-shadow: none;
+}
 
 /* --- 按比例同步控件与杯型切换 --- */
 .scale-helper { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--md-primary); }
@@ -3295,6 +3325,11 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .recipe-editor-table tbody tr:last-child td { border-bottom: 0; }
 .recipe-ing-select { width: 100%; min-width: 8.5rem; height: 30px; padding: .15rem 2rem .15rem .45rem; font-size: .82rem; }
 .recipe-qty-input { width: 4.4rem; height: 30px; padding: .15rem .4rem; text-align: right; font-size: .82rem; }
+.recipe-editor-table .recipe-ing-select:focus,
+.recipe-editor-table .recipe-qty-input:focus,
+.sugar-tier-row .recipe-qty-input:focus {
+  padding-bottom: calc(.15rem - 1px);
+}
 
 .recipe-del-btn {
   border: 0;
@@ -4050,11 +4085,6 @@ progress.member-tier-progress::-moz-progress-bar {
 
 .stocktake-row-inactive > td {
   color: var(--md-disabled-on-surface);
-}
-
-.stocktake-row-inactive input:disabled {
-  background-color: var(--md-surface-variant);
-  cursor: not-allowed;
 }
 
 .stocktake-badge-zero {
