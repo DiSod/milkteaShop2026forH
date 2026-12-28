@@ -22,18 +22,21 @@
 
   function updateMenuTabsFade() {
     if (!menuTabsWrap || !menuTabsEl) return;
-    var atEnd = menuTabsEl.scrollWidth <= menuTabsEl.clientWidth + 2 ||
+    var scrollable = menuTabsEl.scrollWidth > menuTabsEl.clientWidth + 2;
+    var atEnd = !scrollable ||
       (menuTabsEl.scrollLeft + menuTabsEl.clientWidth >= menuTabsEl.scrollWidth - 2);
+    menuTabsWrap.classList.toggle("is-scrollable", scrollable);
     menuTabsWrap.classList.toggle("is-scrolled-end", atEnd);
   }
 
   if (menuTabsWrap && menuTabsEl) {
     updateMenuTabsFade();
     menuTabsEl.addEventListener("scroll", updateMenuTabsFade, { passive: true });
-    window.addEventListener("resize", updateMenuTabsFade);
     if ("ResizeObserver" in window) {
       var tabsRo = new ResizeObserver(updateMenuTabsFade);
       tabsRo.observe(menuTabsEl);
+    } else {
+      window.addEventListener("resize", updateMenuTabsFade);
     }
   }
 
@@ -184,6 +187,7 @@
   var cartFeedbackEl = document.querySelector("[data-cart-feedback]");
   var hiddenContainer = document.querySelector("[data-cart-hidden-inputs]");
   var barCouponEl = document.querySelector("[data-cart-bar-coupon]");
+  var barSummarySubEl = document.querySelector(".cart-bar-summary-sub");
   var barTotalLabelEl = document.querySelector("[data-cart-total-label]");
   var barSubtotalEl = document.querySelector("[data-cart-bar-subtotal]");
   var couponCard = document.querySelector("[data-coupon-card]");
@@ -779,6 +783,9 @@
       } else {
         barCouponEl.hidden = true;
       }
+    }
+    if (barSummarySubEl) {
+      barSummarySubEl.classList.toggle("has-coupon", Boolean(barCouponEl && !barCouponEl.hidden));
     }
 
     submitBtns.forEach(function (b) { b.disabled = cups === 0 || lastState.couponIneligible; });

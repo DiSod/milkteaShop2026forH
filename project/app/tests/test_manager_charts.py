@@ -1,7 +1,12 @@
 """Static contract tests for manager dashboard charts responsive layout & formatting."""
 
+import json
 import pathlib
 import re
+import shutil
+import subprocess
+
+import pytest
 
 APP_DIR = pathlib.Path(__file__).resolve().parent.parent
 WEB_DIR = APP_DIR / "web"
@@ -13,7 +18,7 @@ MANAGER_HTML_PATH = TEMPLATES_DIR / "manager.html"
 
 def _strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    text = re.sub(r"//[^\n]*", "", text)
+    text = re.sub(r"(?<!:)//[^\n]*", "", text)
     return text
 
 
@@ -120,4 +125,99 @@ def test_manager_js_handles_adaptive_axes_truncation_and_dynamic_top_height():
     assert re.search(r"autoSkip\s*:\s*true\b", js)
     assert re.search(r"autoSkipPadding\s*:\s*\d+", js)
     assert "function formatTrendXLabel(" in js
+    assert "function wrapTooltipTitle(" in js
     assert 'window.addEventListener("resize"' in js
+
+
+def test_manager_js_helpers_behavior_in_node():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const chartInstances = [];
+function FakeChart(el, cfg) {
+  this.el = el;
+  this.cfg = cfg;
+  this.options = cfg.options;
+  this.update = () => {};
+  chartInstances.push(this);
+}
+FakeChart.defaults = { font: {}, color: "" };
+const els = {
+  "manager-charts-data": { textContent: JSON.stringify({
+    trend: { labels: ["12-20~12-21"], net: [120.5], orders: [3] },
+    top: { labels: ["桂花乌龙鲜奶厚乳波波芝士奶盖超大杯限定联名款春季特调饮品测试标题"], cups: [10], amount: [180] }
+  }) },
+  trendChart: { parentElement: { clientWidth: 360, style: {} } },
+  topChart: { parentElement: { clientWidth: 360, style: {} } }
+};
+const sandbox = {
+  console,
+  Intl,
+  Math,
+  Number,
+  String,
+  Array,
+  Object,
+  JSON,
+  Chart: FakeChart,
+  document: {
+    documentElement: {},
+    getElementById: (id) => els[id] || null,
+    querySelector: () => null
+  },
+  window: {
+    innerWidth: 375,
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    addEventListener: () => {},
+    setTimeout,
+    clearTimeout
+  }
+};
+// Extract helper function declarations and evaluate cleanly
+const helperSlice = src.slice(src.indexOf("var currencyFormatter"), src.indexOf("var trendChart = null;"));
+const fn = new Function("window", "document", "Chart", "Intl", "Math", "Number", "String", "Array", "Object", "JSON",
+  helperSlice + "\nreturn { formatCurrency, formatAxisCurrency, formatCount, isCompactChartWidth, getTopLabelMaxChars, truncateLabel, formatTrendXLabel, calcTopChartHeight, wrapTooltipTitle };"
+);
+const h = fn(sandbox.window, sandbox.document, FakeChart, Intl, Math, Number, String, Array, Object, JSON);
+vm.runInNewContext(src, sandbox);
+const topCfg = chartInstances.find((c) => c.el === els.topChart).cfg;
+const titleResult = topCfg.options.plugins.tooltip.callbacks.title([{ dataIndex: 0 }]);
+console.log(JSON.stringify({
+  negZero: h.formatCount(-0.001, "单"),
+  currency: h.formatCurrency(1234.5),
+  axisInt: h.formatAxisCurrency(200),
+  compact480: h.isCompactChartWidth({ clientWidth: 480 }),
+  topMax480: h.getTopLabelMaxChars({ clientWidth: 480 }),
+  topMax479: h.getTopLabelMaxChars({ clientWidth: 479 }),
+  height0: h.calcTopChartHeight(0),
+  height10: h.calcTopChartHeight(10),
+  trendGapCompact: h.formatTrendXLabel("12-20~12-21", true),
+  wrappedTitle: titleResult,
+  truncated: h.truncateLabel("一二三四五六七八", 7)
+}));
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(MANAGER_JS_PATH)],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    out = json.loads(proc.stdout.strip())
+    assert out["negZero"] == "0 单"
+    assert out["currency"] == "¥1,234.50"
+    assert out["axisInt"] == "¥200"
+    assert out["compact480"] is False
+    assert out["topMax480"] == 12
+    assert out["topMax479"] == 10
+    assert out["height0"] == 260
+    assert out["height10"] == 396
+    assert out["trendGapCompact"] == "12-20~…"
+    assert isinstance(out["wrappedTitle"], list) and len(out["wrappedTitle"]) >= 2
+    assert all(len(line) <= 15 for line in out["wrappedTitle"])
+    assert out["truncated"] == "一二三四五六…"

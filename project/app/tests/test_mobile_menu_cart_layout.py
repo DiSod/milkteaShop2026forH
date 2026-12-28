@@ -250,228 +250,284 @@ def test_mobile_menu_and_cart_layout_375x812(live_offline_server):
 
     with playwright_sync.sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": 375, "height": 812})
-        page = context.new_page()
+        try:
+            context = browser.new_context(viewport={"width": 375, "height": 812})
+            page = context.new_page()
 
-        # Login as member and open menu with preselected 满30减5 coupon
-        page.goto(f"{base_url}/__test_login_member", wait_until="domcontentloaded")
-        page.goto(f"{base_url}/?coupon_id=201", wait_until="networkidle")
+            # Login as member and open menu with preselected 满30减5 coupon
+            page.goto(f"{base_url}/__test_login_member", wait_until="domcontentloaded")
+            page.goto(f"{base_url}/?coupon_id=201", wait_until="networkidle")
 
-        # --- Assertion 7: .menu-tabs top-level fade overlay ---
-        tabs_initial = page.evaluate("""() => {
-            const wrap = document.querySelector('[data-menu-tabs-wrap]');
-            const tabs = wrap.querySelector('.menu-tabs');
-            const after = window.getComputedStyle(wrap, '::after');
-            return {
-                overflowX: tabs.scrollWidth - tabs.clientWidth,
-                isScrolledEnd: wrap.classList.contains('is-scrolled-end'),
-                afterOpacity: parseFloat(after.opacity),
-                afterPointerEvents: after.pointerEvents,
-                afterZIndex: parseInt(after.zIndex, 10) || 0,
-                afterBg: after.backgroundImage,
-            };
-        }""")
-        assert tabs_initial["overflowX"] > 20, f"Expected scrollable tabs, got {tabs_initial}"
-        assert tabs_initial["isScrolledEnd"] is False
-        assert tabs_initial["afterOpacity"] == pytest.approx(1.0, abs=0.05)
-        assert tabs_initial["afterPointerEvents"] == "none"
-        assert tabs_initial["afterZIndex"] >= 1
-        assert "linear-gradient" in tabs_initial["afterBg"]
+            # --- Assertion 7: .menu-tabs top-level fade overlay ---
+            tabs_initial = page.evaluate("""() => {
+                const wrap = document.querySelector('[data-menu-tabs-wrap]');
+                const tabs = wrap.querySelector('.menu-tabs');
+                const after = window.getComputedStyle(wrap, '::after');
+                return {
+                    overflowX: tabs.scrollWidth - tabs.clientWidth,
+                    isScrolledEnd: wrap.classList.contains('is-scrolled-end'),
+                    afterOpacity: parseFloat(after.opacity),
+                    afterPointerEvents: after.pointerEvents,
+                    afterZIndex: parseInt(after.zIndex, 10) || 0,
+                    afterBg: after.backgroundImage,
+                };
+            }""")
+            assert tabs_initial["overflowX"] > 20, f"Expected scrollable tabs, got {tabs_initial}"
+            assert tabs_initial["isScrolledEnd"] is False
+            assert tabs_initial["afterOpacity"] == pytest.approx(1.0, abs=0.05)
+            assert tabs_initial["afterPointerEvents"] == "none"
+            assert tabs_initial["afterZIndex"] >= 1
+            assert "linear-gradient" in tabs_initial["afterBg"]
 
-        # Scroll tabs to far right -> fade overlay should hide
-        page.evaluate("""() => {
-            const tabs = document.querySelector('[data-menu-tabs-wrap] .menu-tabs');
-            tabs.scrollLeft = tabs.scrollWidth;
-            tabs.dispatchEvent(new Event('scroll'));
-        }""")
-        page.wait_for_timeout(100)
-        tabs_end = page.evaluate("""() => {
-            const wrap = document.querySelector('[data-menu-tabs-wrap]');
-            return {
-                isScrolledEnd: wrap.classList.contains('is-scrolled-end'),
-            };
-        }""")
-        assert tabs_end["isScrolledEnd"] is True
-        # Scroll back to 0 for screenshots
-        page.evaluate("""() => {
-            const tabs = document.querySelector('[data-menu-tabs-wrap] .menu-tabs');
-            tabs.scrollLeft = 0;
-            tabs.dispatchEvent(new Event('scroll'));
-        }""")
+            # Scroll tabs to far right -> fade overlay should hide
+            page.evaluate("""() => {
+                const tabs = document.querySelector('[data-menu-tabs-wrap] .menu-tabs');
+                tabs.scrollLeft = tabs.scrollWidth;
+                tabs.dispatchEvent(new Event('scroll'));
+            }""")
+            page.wait_for_timeout(220)
+            tabs_end = page.evaluate("""() => {
+                const wrap = document.querySelector('[data-menu-tabs-wrap]');
+                const after = window.getComputedStyle(wrap, '::after');
+                return {
+                    isScrolledEnd: wrap.classList.contains('is-scrolled-end'),
+                    afterOpacity: parseFloat(after.opacity),
+                };
+            }""")
+            assert tabs_end["isScrolledEnd"] is True
+            assert tabs_end["afterOpacity"] == pytest.approx(0.0, abs=0.05)
+            # Scroll back to 0 for screenshots
+            page.evaluate("""() => {
+                const tabs = document.querySelector('[data-menu-tabs-wrap] .menu-tabs');
+                tabs.scrollLeft = 0;
+                tabs.dispatchEvent(new Event('scroll'));
+            }""")
 
-        # --- Assertion 6 (baseline): Measure .drink-main width before picking ---
-        card_before = page.evaluate("""() => {
-            const card = document.querySelector(".drink-card[data-product-id='1']");
-            const main = card.querySelector('.drink-main');
-            return { mainWidth: main.getBoundingClientRect().width };
-        }""")
+            # --- Assertion 6 (baseline): Measure .drink-main width before picking ---
+            card_before = page.evaluate("""() => {
+                const card = document.querySelector(".drink-card[data-product-id='1']");
+                const main = card.querySelector('.drink-main');
+                return { mainWidth: main.getBoundingClientRect().width };
+            }""")
 
-        # Open configurator for product 1 (幽兰拿铁) and check modal stepper dimensions
-        page.click(".drink-card[data-product-id='1']")
-        page.wait_for_selector("#drinkConfigurator.show")
-        modal_stepper = page.evaluate("""() => {
-            const btn = document.querySelector('#drinkConfigurator .qty-stepper-btn');
-            const rect = btn.getBoundingClientRect();
-            const cs = window.getComputedStyle(btn);
-            return { width: rect.width, height: rect.height, borderRadius: cs.borderRadius };
-        }""")
-        assert modal_stepper["width"] == pytest.approx(32.0, abs=1.0)
-        assert modal_stepper["height"] == pytest.approx(32.0, abs=1.0)
-        assert modal_stepper["borderRadius"] == "50%"
+            # Open configurator for product 1 (幽兰拿铁) and check modal stepper dimensions
+            page.click(".drink-card[data-product-id='1']")
+            page.wait_for_selector("#drinkConfigurator.show")
+            modal_stepper = page.evaluate("""() => {
+                const btn = document.querySelector('#drinkConfigurator .qty-stepper-btn');
+                const rect = btn.getBoundingClientRect();
+                const cs = window.getComputedStyle(btn);
+                return { width: rect.width, height: rect.height, borderRadius: cs.borderRadius };
+            }""")
+            assert modal_stepper["width"] == pytest.approx(32.0, abs=1.0)
+            assert modal_stepper["height"] == pytest.approx(32.0, abs=1.0)
+            assert modal_stepper["borderRadius"] == "50%"
 
-        # Save 1 cup
-        page.click("[data-config-save]")
-        page.wait_for_selector("#drinkConfigurator.show", state="hidden")
-        page.wait_for_timeout(350)
+            # Save 1 cup
+            page.click("[data-config-save]")
+            page.wait_for_selector("#drinkConfigurator.show", state="hidden")
+            page.wait_for_timeout(350)
 
-        # --- Assertion 6 (after pick): .drink-main shrink < 20% and .drink-meta single line ---
-        card_after = page.evaluate("""() => {
-            const card = document.querySelector(".drink-card[data-product-id='1']");
-            const main = card.querySelector('.drink-main');
-            const meta = card.querySelector('.drink-meta');
-            const metaStyle = window.getComputedStyle(meta);
-            const lineHeight = parseFloat(metaStyle.lineHeight) || 18;
-            return {
-                isPicked: card.classList.contains('is-picked'),
-                mainWidth: main.getBoundingClientRect().width,
-                metaHeight: meta.getBoundingClientRect().height,
-                metaLineHeight: lineHeight,
-            };
-        }""")
-        assert card_after["isPicked"] is True
-        shrink_ratio = (card_before["mainWidth"] - card_after["mainWidth"]) / card_before["mainWidth"]
-        assert shrink_ratio < 0.20, f".drink-main shrank by {shrink_ratio:.1%} (>= 20%)"
-        assert card_after["metaHeight"] <= card_after["metaLineHeight"] * 1.35, (
-            f".drink-meta wrapped to multiple lines: height={card_after['metaHeight']}"
-        )
+            # --- Assertion 6 (after pick): .drink-main shrink < 20% and .drink-meta single line ---
+            card_after = page.evaluate("""() => {
+                const card = document.querySelector(".drink-card[data-product-id='1']");
+                const main = card.querySelector('.drink-main');
+                const meta = card.querySelector('.drink-meta');
+                const metaStyle = window.getComputedStyle(meta);
+                const lineHeight = parseFloat(metaStyle.lineHeight) || 18;
+                return {
+                    isPicked: card.classList.contains('is-picked'),
+                    mainWidth: main.getBoundingClientRect().width,
+                    metaHeight: meta.getBoundingClientRect().height,
+                    metaLineHeight: lineHeight,
+                };
+            }""")
+            assert card_after["isPicked"] is True
+            shrink_ratio = (card_before["mainWidth"] - card_after["mainWidth"]) / card_before["mainWidth"]
+            assert shrink_ratio < 0.20, f".drink-main shrank by {shrink_ratio:.1%} (>= 20%)"
+            assert card_after["metaHeight"] <= card_after["metaLineHeight"] * 1.35, (
+                f".drink-meta wrapped to multiple lines: height={card_after['metaHeight']}"
+            )
 
-        # --- Assertion 1: 1 cup + ineligible coupon .cart-bar-summary ---
-        bar_1cup = page.evaluate("""() => {
-            const summary = document.querySelector('.cart-bar-summary');
-            const submit = document.querySelector('.cart-bar-submit');
-            const sRect = summary.getBoundingClientRect();
-            const bRect = submit.getBoundingClientRect();
-            return {
-                overflowX: summary.scrollWidth - summary.clientWidth,
-                gap: bRect.left - sRect.right,
-                couponText: document.querySelector('[data-cart-bar-coupon]').textContent,
-            };
-        }""")
-        assert bar_1cup["overflowX"] <= 0, f"1-cup cart-bar-summary overflowed: {bar_1cup}"
-        assert bar_1cup["gap"] >= 12.0, f"1-cup cart-bar gap < 12px: {bar_1cup}"
-        assert "差" in bar_1cup["couponText"]
+            # --- Assertion 1: 1 cup + ineligible coupon .cart-bar-summary ---
+            bar_1cup = page.evaluate("""() => {
+                const summary = document.querySelector('.cart-bar-summary');
+                const submit = document.querySelector('.cart-bar-submit');
+                const sRect = summary.getBoundingClientRect();
+                const bRect = submit.getBoundingClientRect();
+                return {
+                    overflowX: summary.scrollWidth - summary.clientWidth,
+                    gap: bRect.left - sRect.right,
+                    couponText: document.querySelector('[data-cart-bar-coupon]').textContent,
+                };
+            }""")
+            assert bar_1cup["overflowX"] <= 0, f"1-cup cart-bar-summary overflowed: {bar_1cup}"
+            assert bar_1cup["gap"] >= 12.0, f"1-cup cart-bar gap < 12px: {bar_1cup}"
+            assert "差" in bar_1cup["couponText"]
 
-        if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, "mobile-menu-1cup.png"))
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "mobile-menu-1cup.png"))
 
-        # --- Assertions 3, 4, 5: Open #cartSheet with 1 cup + coupon ---
-        page.click(".cart-bar-summary")
-        page.wait_for_selector("#cartSheet.show")
-        page.wait_for_timeout(350)
+            # --- Assertions 3, 4, 5: Open #cartSheet with 1 cup + coupon ---
+            page.click(".cart-bar-summary")
+            page.wait_for_selector("#cartSheet.show")
+            page.wait_for_timeout(350)
 
-        sheet_metrics = page.evaluate("""() => {
-            const totalRow = document.querySelector('#cartSheet .cart-summary-total');
-            const footer = document.querySelector('#cartSheet .offcanvas-footer');
-            const clearBtn = document.querySelector('#cartSheet [data-cart-clear]');
-            const continueBtn = document.querySelector('#cartSheet .cart-sheet-continue');
-            const submitBtn = document.querySelector('#cartSheet [data-cart-submit]');
-            const stepBtns = Array.from(document.querySelectorAll('#cartSheet .cart-line-right .qty-stepper-btn'));
-            return {
-                totalBottom: totalRow.getBoundingClientRect().bottom,
-                footerTop: footer.getBoundingClientRect().top,
-                clearRect: clearBtn.getBoundingClientRect().toJSON(),
-                continueRect: continueBtn.getBoundingClientRect().toJSON(),
-                submitRect: submitBtn.getBoundingClientRect().toJSON(),
-                stepBtns: stepBtns.map(b => {
-                    const r = b.getBoundingClientRect();
-                    const cs = window.getComputedStyle(b);
-                    return { width: r.width, height: r.height, borderRadius: cs.borderRadius };
-                }),
-            };
-        }""")
+            sheet_metrics = page.evaluate("""() => {
+                const totalRow = document.querySelector('#cartSheet .cart-summary-total');
+                const footer = document.querySelector('#cartSheet .offcanvas-footer');
+                const clearBtn = document.querySelector('#cartSheet [data-cart-clear]');
+                const continueBtn = document.querySelector('#cartSheet .cart-sheet-continue');
+                const submitBtn = document.querySelector('#cartSheet [data-cart-submit]');
+                const stepBtns = Array.from(document.querySelectorAll('#cartSheet .cart-line-right .qty-stepper-btn'));
+                return {
+                    totalBottom: totalRow.getBoundingClientRect().bottom,
+                    footerTop: footer.getBoundingClientRect().top,
+                    clearRect: clearBtn.getBoundingClientRect().toJSON(),
+                    continueRect: continueBtn.getBoundingClientRect().toJSON(),
+                    submitRect: submitBtn.getBoundingClientRect().toJSON(),
+                    stepBtns: stepBtns.map(b => {
+                        const r = b.getBoundingClientRect();
+                        const cs = window.getComputedStyle(b);
+                        return { width: r.width, height: r.height, borderRadius: cs.borderRadius };
+                    }),
+                };
+            }""")
 
-        # Assertion 3: 0px clipping on .cart-summary-total
-        assert sheet_metrics["totalBottom"] <= sheet_metrics["footerTop"] + 0.5, (
-            f".cart-summary-total clipped by {sheet_metrics['totalBottom'] - sheet_metrics['footerTop']:.1f}px"
-        )
+            # Assertion 3: 0px clipping on .cart-summary-total
+            assert sheet_metrics["totalBottom"] <= sheet_metrics["footerTop"] + 0.5, (
+                f".cart-summary-total clipped by {sheet_metrics['totalBottom'] - sheet_metrics['footerTop']:.1f}px"
+            )
 
-        # Assertion 4: Primary CTA hierarchy
-        assert sheet_metrics["submitRect"]["width"] > sheet_metrics["continueRect"]["width"]
-        assert abs(sheet_metrics["submitRect"]["top"] - sheet_metrics["continueRect"]["top"]) <= 4.0
-        assert sheet_metrics["clearRect"]["bottom"] <= sheet_metrics["submitRect"]["top"]
+            # Assertion 4: Primary CTA hierarchy
+            assert sheet_metrics["submitRect"]["width"] > sheet_metrics["continueRect"]["width"]
+            assert abs(sheet_metrics["submitRect"]["top"] - sheet_metrics["continueRect"]["top"]) <= 4.0
+            assert sheet_metrics["clearRect"]["bottom"] <= sheet_metrics["submitRect"]["top"]
 
-        # Assertion 5: Circular 32x32 .qty-stepper-btn in cart lines
-        assert len(sheet_metrics["stepBtns"]) == 2
-        for btn in sheet_metrics["stepBtns"]:
-            assert btn["width"] == pytest.approx(32.0, abs=1.0)
-            assert btn["height"] == pytest.approx(32.0, abs=1.0)
-            assert btn["borderRadius"] == "50%"
+            # Assertion 5: Circular 32x32 .qty-stepper-btn in cart lines
+            assert len(sheet_metrics["stepBtns"]) == 2
+            for btn in sheet_metrics["stepBtns"]:
+                assert btn["width"] == pytest.approx(32.0, abs=1.0)
+                assert btn["height"] == pytest.approx(32.0, abs=1.0)
+                assert btn["borderRadius"] == "50%"
 
-        if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, "mobile-cart-sheet-1cup.png"))
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "mobile-cart-sheet-1cup.png"))
 
-        # Increase quantity to 10 cups via circular '+' button and close sheet
-        for _ in range(9):
-            page.click("#cartSheet .cart-line-right .qty-stepper-btn:last-of-type")
-        page.click("#cartSheet .cart-sheet-continue")
-        page.wait_for_selector("#cartSheet.show", state="hidden")
-        page.wait_for_timeout(150)
+            # Increase quantity to 10 cups via circular '+' button and close sheet
+            for _ in range(9):
+                page.click("#cartSheet .cart-line-right .qty-stepper-btn:last-of-type")
+            page.click("#cartSheet .cart-sheet-continue")
+            page.wait_for_selector("#cartSheet.show", state="hidden")
+            page.wait_for_timeout(150)
 
-        # --- Assertion 2: 10 cups + applied coupon .cart-bar-summary ---
-        bar_10cups = page.evaluate("""() => {
-            const summary = document.querySelector('.cart-bar-summary');
-            const submit = document.querySelector('.cart-bar-submit');
-            const sRect = summary.getBoundingClientRect();
-            const bRect = submit.getBoundingClientRect();
-            return {
-                overflowX: summary.scrollWidth - summary.clientWidth,
-                gap: bRect.left - sRect.right,
-                couponText: document.querySelector('[data-cart-bar-coupon]').textContent,
-            };
-        }""")
-        assert bar_10cups["overflowX"] <= 0, f"10-cup cart-bar-summary overflowed: {bar_10cups}"
-        assert bar_10cups["gap"] >= 12.0, f"10-cup cart-bar gap < 12px: {bar_10cups}"
-        assert "券已省" in bar_10cups["couponText"]
+            # --- Assertion 2: 10 cups + applied coupon .cart-bar-summary ---
+            bar_10cups = page.evaluate("""() => {
+                const summary = document.querySelector('.cart-bar-summary');
+                const submit = document.querySelector('.cart-bar-submit');
+                const sRect = summary.getBoundingClientRect();
+                const bRect = submit.getBoundingClientRect();
+                return {
+                    overflowX: summary.scrollWidth - summary.clientWidth,
+                    gap: bRect.left - sRect.right,
+                    couponText: document.querySelector('[data-cart-bar-coupon]').textContent,
+                };
+            }""")
+            assert bar_10cups["overflowX"] <= 0, f"10-cup cart-bar-summary overflowed: {bar_10cups}"
+            assert bar_10cups["gap"] >= 12.0, f"10-cup cart-bar gap < 12px: {bar_10cups}"
+            assert "券已省" in bar_10cups["couponText"]
 
-        if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, "mobile-menu-10cups.png"))
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "mobile-menu-10cups.png"))
 
-        # --- Assertion 8: Cashier page at 375x812 and 1280x800 ---
-        page.goto(f"{base_url}/__test_login_cashier", wait_until="domcontentloaded")
-        page.goto(f"{base_url}/cashier", wait_until="networkidle")
-        page.click(".drink-card[data-product-id='1']")
-        page.wait_for_selector("#drinkConfigurator.show")
-        page.click("[data-config-save]")
-        page.wait_for_selector("#drinkConfigurator.show", state="hidden")
-        page.wait_for_timeout(350)
+            # --- Assertion 8: Cashier page at 375x812 and 1280x800 ---
+            page.goto(f"{base_url}/__test_login_cashier", wait_until="domcontentloaded")
+            page.goto(f"{base_url}/cashier", wait_until="networkidle")
+            page.click(".drink-card[data-product-id='1']")
+            page.wait_for_selector("#drinkConfigurator.show")
+            page.click("[data-config-save]")
+            page.wait_for_selector("#drinkConfigurator.show", state="hidden")
+            page.wait_for_timeout(350)
 
-        cashier_mobile = page.evaluate("""() => {
-            const summary = document.querySelector('.cart-bar-summary');
-            const submit = document.querySelector('.cart-bar-submit');
-            return {
-                overflowX: summary.scrollWidth - summary.clientWidth,
-                gap: submit.getBoundingClientRect().left - summary.getBoundingClientRect().right,
-                docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            };
-        }""")
-        assert cashier_mobile["overflowX"] <= 0
-        assert cashier_mobile["gap"] >= 12.0
-        assert cashier_mobile["docOverflow"] <= 0
+            cashier_mobile = page.evaluate("""() => {
+                const summary = document.querySelector('.cart-bar-summary');
+                const submit = document.querySelector('.cart-bar-submit');
+                return {
+                    overflowX: summary.scrollWidth - summary.clientWidth,
+                    gap: submit.getBoundingClientRect().left - summary.getBoundingClientRect().right,
+                    docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
+            }""")
+            assert cashier_mobile["overflowX"] <= 0
+            assert cashier_mobile["gap"] >= 12.0
+            assert cashier_mobile["docOverflow"] <= 0
 
-        if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, "mobile-cashier.png"))
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "mobile-cashier.png"))
 
-        # Desktop 1280x800 check on cashier
-        page.set_viewport_size({"width": 1280, "height": 800})
-        page.wait_for_timeout(150)
-        cashier_desktop = page.evaluate("""() => ({
-            docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            cardCols: document.querySelectorAll('.menu-group:first-of-type .drink-card').length,
-        })""")
-        assert cashier_desktop["docOverflow"] <= 0
-        assert cashier_desktop["cardCols"] >= 2
+            # Desktop 1280x800 check on cashier
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_timeout(150)
+            cashier_desktop = page.evaluate("""() => {
+                const cards = Array.from(document.querySelectorAll('.menu-group:first-of-type .drink-card'));
+                const r0 = cards[0] ? cards[0].getBoundingClientRect() : null;
+                const r1 = cards[1] ? cards[1].getBoundingClientRect() : null;
+                return {
+                    docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    cardCount: cards.length,
+                    twoColumns: Boolean(r0 && r1 && Math.abs(r0.top - r1.top) <= 2 && r1.left > r0.left),
+                };
+            }""")
+            assert cashier_desktop["docOverflow"] <= 0
+            assert cashier_desktop["cardCount"] >= 2
+            assert cashier_desktop["twoColumns"] is True
 
-        if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, "desktop-cashier.png"))
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "desktop-cashier.png"))
 
-        browser.close()
+            # Ultra-narrow 320px cart bar check (10 cups + >= ¥1,000 + coupon)
+            narrow_ctx = browser.new_context(viewport={"width": 320, "height": 812})
+            try:
+                narrow_page = narrow_ctx.new_page()
+                narrow_page.goto(f"{base_url}/__test_login_member", wait_until="domcontentloaded")
+                narrow_page.goto(f"{base_url}/?coupon_id=201", wait_until="networkidle")
+                narrow_bar = narrow_page.evaluate("""() => {
+                    const bar = document.querySelector('.cart-bar');
+                    bar.hidden = false;
+                    document.querySelector('[data-cart-count]').textContent = '10 杯';
+                    document.querySelector('[data-cart-total]').textContent = '¥1,234.00';
+                    const cp = document.querySelector('[data-cart-bar-coupon]');
+                    cp.hidden = false;
+                    cp.textContent = '券已省 ¥5.00';
+                    document.querySelector('.cart-bar-summary-sub').classList.add('has-coupon');
+                    const summary = document.querySelector('.cart-bar-summary');
+                    return {
+                        overflowX: summary.scrollWidth - summary.clientWidth,
+                        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    };
+                }""")
+                assert narrow_bar["overflowX"] <= 0, f"320px cart-bar-summary overflowed: {narrow_bar}"
+                assert narrow_bar["docOverflow"] <= 0
+            finally:
+                narrow_ctx.close()
+
+            # No-JS 767px non-overflowing tabs must not render phantom fade
+            nojs_ctx = browser.new_context(viewport={"width": 767, "height": 800}, java_script_enabled=False)
+            try:
+                nojs_page = nojs_ctx.new_page()
+                nojs_page.goto(f"{base_url}/__test_login_member", wait_until="domcontentloaded")
+                nojs_page.goto(f"{base_url}/", wait_until="load")
+                nojs_tabs = nojs_page.evaluate("""() => {
+                    const wrap = document.querySelector('[data-menu-tabs-wrap]');
+                    const tabs = wrap.querySelector('.menu-tabs');
+                    return {
+                        overflowX: tabs.scrollWidth - tabs.clientWidth,
+                        afterOpacity: parseFloat(window.getComputedStyle(wrap, '::after').opacity),
+                    };
+                }""")
+                assert nojs_tabs["overflowX"] <= 1
+                assert nojs_tabs["afterOpacity"] == pytest.approx(0.0, abs=0.05)
+            finally:
+                nojs_ctx.close()
+        finally:
+            browser.close()

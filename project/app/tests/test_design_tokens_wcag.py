@@ -703,7 +703,8 @@ class DesignTokensAndWcagTest(unittest.TestCase):
 
         drawer_select_body = extract_rule_body(self.css_text, r"\.form-select\.drawer-field-select")
         self.assertTrue(drawer_select_body, "Missing .form-select.drawer-field-select rule")
-        self.assertRegex(drawer_select_body, r"height\s*:\s*24px\s*;")
+        self.assertRegex(drawer_select_body, r"min-height\s*:\s*24px\s*;")
+        self.assertRegex(drawer_select_body, r"height\s*:\s*auto\s*;")
 
         search_input_body = extract_rule_body(self.css_text, r"\.manager-search-input")
         self.assertTrue(search_input_body, "Missing .manager-search-input rule")

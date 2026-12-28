@@ -3294,7 +3294,8 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 .drawer-field-input:focus { outline: none; }
 .drawer-field-input[readonly] { color: var(--md-on-surface-variant); cursor: not-allowed; }
 .form-select.drawer-field-select {
-  height: 24px;
+  height: auto;
+  min-height: 24px;
   line-height: 1.5;
   border: 0;
   border-radius: 0;
@@ -3605,8 +3606,12 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
       rgba(var(--brand-cream-surface-rgb), .72) 55%,
       rgba(var(--brand-cream-surface-rgb), 0) 100%
     );
-    opacity: 1;
+    opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-standard);
+  }
+
+  .menu-tabs-wrap.is-scrollable:not(.is-scrolled-end)::after {
+    opacity: 1;
   }
 
   .menu-tabs-wrap.is-scrolled-end::after {
@@ -3665,10 +3670,6 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
   .chart-holder--trend {
     min-height: 272px;
     height: 288px;
-  }
-
-  .chart-holder--top {
-    min-height: 260px;
   }
 
   /* 移动端响应式表格右侧渐变滚动提示（滚动至最右侧时自动淡出） */
@@ -3760,13 +3761,13 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
   .cart-bar-summary-sub {
     flex: 0 0 auto;
-    display: flex;
+    display: none;
     align-items: center;
     max-width: 100%;
   }
 
-  .cart-bar-summary-sub:not(:has(.cart-bar-coupon:not([hidden]))) {
-    display: none;
+  .cart-bar-summary-sub.has-coupon {
+    display: flex;
   }
 
   .cart-bar-hint,
@@ -3851,6 +3852,10 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     gap: .5rem;
   }
 
+  .cart-sheet-clear {
+    min-height: 36px;
+  }
+
   .cart-sheet-continue {
     flex: 0 0 auto;
     white-space: nowrap;
@@ -3914,6 +3919,14 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
   .drawer-actions-row .btn {
     flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .cart-bar-price-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .05rem;
   }
 }
 

@@ -93,7 +93,11 @@
     if (!Number.isFinite(num)) {
       return unit ? "0 " + unit : "0";
     }
-    var formatted = integerFormatter.format(Math.round(num));
+    var rounded = Math.round(num);
+    if (rounded === 0) {
+      rounded = 0;
+    }
+    var formatted = integerFormatter.format(rounded);
     return unit ? formatted + " " + unit : formatted;
   }
 
@@ -113,10 +117,23 @@
     if (width <= 380) {
       return 7;
     }
-    if (width <= 480) {
+    if (width < 480) {
       return 10;
     }
     return 12;
+  }
+
+  function wrapTooltipTitle(text, maxChars) {
+    var chars = Array.from(String(text == null ? "" : text));
+    var limit = Math.max(1, Number(maxChars) || 15);
+    if (chars.length <= limit) {
+      return chars.join("");
+    }
+    var lines = [];
+    for (var i = 0; i < chars.length; i += limit) {
+      lines.push(chars.slice(i, i + limit).join(""));
+    }
+    return lines;
   }
 
   function truncateLabel(text, maxChars) {
@@ -288,7 +305,10 @@
                   return "";
                 }
                 var idx = items[0].dataIndex;
-                return data.top.labels[idx] || items[0].label || "";
+                var fullTitle = data.top.labels[idx] || items[0].label || "";
+                return isCompactChartWidth(topHolder)
+                  ? wrapTooltipTitle(fullTitle, 15)
+                  : fullTitle;
               },
               label: function (item) {
                 return "销量：" + formatCount(item.parsed.x, "杯");
