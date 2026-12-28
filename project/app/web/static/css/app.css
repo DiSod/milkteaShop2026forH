@@ -1620,6 +1620,7 @@ body.has-global-confirm-modal > .modal-backdrop:last-of-type {
 .chart-sub {
   margin: 0 0 .5rem;
   font-size: .75rem;
+  line-height: 1.45;
   color: var(--md-on-surface-variant);
 }
 
@@ -1627,7 +1628,17 @@ body.has-global-confirm-modal > .modal-backdrop:last-of-type {
   position: relative;
   flex: 1 1 auto;
   min-height: 260px;
-  height: 260px;
+  width: 100%;
+}
+
+.chart-holder--trend {
+  min-height: 280px;
+  height: 300px;
+}
+
+.chart-holder--top {
+  min-height: 260px;
+  height: 280px;
 }
 
 .section-count {
@@ -3565,6 +3576,15 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     width: 100%;
   }
 
+  .chart-holder--trend {
+    min-height: 272px;
+    height: 288px;
+  }
+
+  .chart-holder--top {
+    min-height: 260px;
+  }
+
   /* 移动端响应式表格右侧渐变滚动提示（滚动至最右侧时自动淡出） */
   .table-responsive,
   .recipe-editor-table-wrap {
@@ -3591,6 +3611,16 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
     margin-left: -1rem;
     margin-right: -1rem;
     margin-bottom: -1rem;
+  }
+
+  .chart-sub {
+    margin-bottom: .35rem;
+    line-height: 1.4;
+  }
+
+  .chart-holder--trend {
+    min-height: 268px;
+    height: 280px;
   }
 
   .drink-card {

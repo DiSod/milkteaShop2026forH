@@ -62,8 +62,10 @@ def test_manager_trend_chart_uses_amber_for_orders_series():
     js = (WEB_DIR / "static" / "js" / "manager.js").read_text(encoding="utf-8")
     assert "amber:" in js
     assert "borderColor: C.amber" in js
+    assert "backgroundColor: C.amber" in js
     assert "pointBorderColor: C.amber" in js
-    assert "暖茶琥珀线＝订单数" in html
+    assert "断档处断开不连线" in html
+    assert "暖茶琥珀线＝订单数" not in html
 
 
 @pytest.mark.parametrize(
