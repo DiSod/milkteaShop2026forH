@@ -62,10 +62,12 @@
   --md-error-rgb: 186, 26, 26;
   --md-on-error: #ffffff;
   --md-error-container: #ffdad6;
+  --md-error-border: #f2b8b5;
   --md-on-error-container: #601410;
 
   --md-warning: #9a5400;
   --md-warning-container: #ffdcc3;
+  --md-warning-border: #efc099;
   --md-on-warning-container: #6e3900;
   --md-warning-tint: rgba(255, 220, 195, .28);
   --md-warning-tint-hover: rgba(255, 220, 195, .44);
@@ -73,11 +75,13 @@
   --md-success: #146b56;
   --md-success-rgb: 20, 107, 86;
   --md-success-container: #cdeadd;
+  --md-success-border: #a5d4c0;
   --md-on-success-container: #0b5b46;
 
   --md-info: #1d648f;
   --md-info-rgb: 29, 100, 143;
   --md-info-container: #d6eef8;
+  --md-info-border: #a8d4e8;
   --md-on-info-container: #0b4a6f;
 
   --md-chart-gap-tick: #52685e;
@@ -98,6 +102,7 @@
   --brand-cream-surface: #faf8f3;
   --brand-cream-surface-rgb: 250, 248, 243;
   --brand-cream-border: #ebe5d9;
+  --brand-cream-border-rgb: 235, 229, 217;
 
   /* MD3 elevation */
   /* MD3 elevation（含暖茶调阴影） */
@@ -178,6 +183,8 @@
   --bs-link-color-rgb: var(--md-primary-rgb);
   --bs-link-hover-color: var(--md-primary-dark);
   --bs-link-hover-color-rgb: var(--md-primary-dark-rgb);
+  --bs-border-color: var(--brand-cream-border);
+  --bs-border-color-translucent: rgba(var(--brand-cream-border-rgb), .85);
 
   /* 表面与正文字面 RGB 通道（供响应式表格渐变阴影复用） */
   --md-surface-rgb: 251, 253, 252;
@@ -749,26 +756,50 @@ main.container {
   box-shadow: var(--md-e1);
 }
 
+.alert-flash {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+}
+
+.alert-flash[hidden] {
+  display: none;
+}
+
+.alert-flash-icon {
+  flex-shrink: 0;
+  line-height: 1.5;
+}
+
+.alert-flash-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .alert-success {
   background-color: var(--md-success-container);
+  border-color: var(--md-success-border);
   border-left-color: var(--md-success);
   color: var(--md-on-success-container);
 }
 
 .alert-danger {
   background-color: var(--md-error-container);
+  border-color: var(--md-error-border);
   border-left-color: var(--md-error);
   color: var(--md-on-error-container);
 }
 
 .alert-info {
   background-color: var(--md-info-container);
+  border-color: var(--md-info-border);
   border-left-color: var(--md-info);
   color: var(--md-on-info-container);
 }
 
 .alert-warning {
   background-color: var(--md-warning-container);
+  border-color: var(--md-warning-border);
   border-left-color: var(--md-warning);
   color: var(--md-on-warning-container);
 }
@@ -962,7 +993,7 @@ p.small.text-muted {
 }
 
 hr {
-  border-color: var(--md-outline-variant);
+  border-color: var(--bs-border-color);
   opacity: 1;
 }
 
@@ -2085,6 +2116,7 @@ main a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):hover {
 
 .pickup-ticket-footer {
   margin-top: auto;
+  min-height: 3.625rem;
   display: flex;
   align-items: center;
   justify-content: space-between;

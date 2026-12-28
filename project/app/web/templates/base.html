@@ -64,9 +64,9 @@
     {% for category, message in messages %}
       {% set alert_cls = 'success' if category == 'success' else ('warning' if category == 'warning' else 'danger') %}
       {% set alert_icon = 'bi-check-circle' if category == 'success' else ('bi-exclamation-triangle' if category == 'warning' else 'bi-exclamation-octagon') %}
-      <div class="alert alert-{{ alert_cls }} alert-dismissible fade show" role="alert">
-        <i class="bi {{ alert_icon }} me-1"></i>
-        {{ message }}
+      <div class="alert alert-{{ alert_cls }} alert-dismissible alert-flash fade show" role="alert">
+        <i class="bi {{ alert_icon }} alert-flash-icon" aria-hidden="true"></i>
+        <span class="alert-flash-text">{{ message }}</span>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
       </div>
     {% endfor %}

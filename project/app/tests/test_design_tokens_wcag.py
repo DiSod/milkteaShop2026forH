@@ -147,18 +147,22 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--md-error-rgb",
             "--md-on-error",
             "--md-error-container",
+            "--md-error-border",
             "--md-on-error-container",
             "--md-warning",
             "--md-warning-container",
+            "--md-warning-border",
             "--md-on-warning-container",
             "--md-success",
             "--md-success-rgb",
             "--md-success-container",
+            "--md-success-border",
             "--md-on-success-container",
             "--md-info",
             "--md-info-rgb",
             "--md-info-container",
             "--md-info-container-rgb",
+            "--md-info-border",
             "--md-on-info-container",
             "--md-chart-gap-tick",
             "--md-state-hover",
@@ -198,6 +202,8 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--brand-amber-stub-end",
             "--brand-on-amber-container",
             "--brand-cream-surface",
+            "--brand-cream-border",
+            "--brand-cream-border-rgb",
             # Bootstrap 5.3 global semantic variable mappings
             "--bs-primary",
             "--bs-primary-rgb",
@@ -211,6 +217,8 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--bs-link-color-rgb",
             "--bs-link-hover-color",
             "--bs-link-hover-color-rgb",
+            "--bs-border-color",
+            "--bs-border-color-translucent",
             # Z-index stack
             "--z-sticky-toolbar",
             "--z-sticky-nav",
@@ -440,6 +448,7 @@ class DesignTokensAndWcagTest(unittest.TestCase):
             "--bs-link-color-rgb": "var(--md-primary-rgb)",
             "--bs-link-hover-color": "var(--md-primary-dark)",
             "--bs-link-hover-color-rgb": "var(--md-primary-dark-rgb)",
+            "--bs-border-color": "var(--brand-cream-border)",
         }
         for bs_var, expected_val in expected_mappings.items():
             self.assertEqual(
@@ -447,6 +456,55 @@ class DesignTokensAndWcagTest(unittest.TestCase):
                 expected_val,
                 f"Expected {bs_var} to map to {expected_val}, got {self.tokens.get(bs_var)!r}",
             )
+
+        self.assertIn(
+            "var(--brand-cream-border-rgb)",
+            self.tokens.get("--bs-border-color-translucent", ""),
+            "Expected --bs-border-color-translucent to derive from --brand-cream-border-rgb",
+        )
+
+        hr_body = extract_rule_body(self.css_text, r"(?:^|\n)hr")
+        self.assertIn("var(--bs-border-color)", hr_body)
+
+        alert_base_body = extract_rule_body(self.css_text, r"(?:^|\n)\.alert")
+        self.assertNotRegex(
+            alert_base_body,
+            r"display\s*:\s*flex",
+            "Base .alert must stay block-level so [hidden] and inline <strong> alerts remain intact",
+        )
+
+        alert_flash_body = extract_rule_body(self.css_text, r"(?:^|\n)\.alert-flash")
+        self.assertRegex(alert_flash_body, r"display\s*:\s*flex")
+        self.assertRegex(alert_flash_body, r"align-items\s*:\s*flex-start")
+        self.assertIn("alert-flash", self.base_html)
+        self.assertIn('<span class="alert-flash-text">{{ message }}</span>', self.base_html)
+
+        for variant, border_tok, accent_tok in (
+            ("success", "--md-success-border", "--md-success"),
+            ("danger", "--md-error-border", "--md-error"),
+            ("info", "--md-info-border", "--md-info"),
+            ("warning", "--md-warning-border", "--md-warning"),
+        ):
+            body = extract_rule_body(self.css_text, rf"(?:^|\n)\.alert-{variant}")
+            border_idx = body.find(f"border-color: var({border_tok})")
+            left_idx = body.find(f"border-left-color: var({accent_tok})")
+            self.assertNotEqual(border_idx, -1, f".alert-{variant} missing border-color: var({border_tok})")
+            self.assertNotEqual(left_idx, -1, f".alert-{variant} missing border-left-color: var({accent_tok})")
+            self.assertLess(
+                border_idx,
+                left_idx,
+                f".alert-{variant} must declare border-color before border-left-color",
+            )
+
+        ticket_footer_body = extract_rule_body(self.css_text, r"(?:^|\n)\.pickup-ticket-footer")
+        min_h_match = re.search(r"min-height\s*:\s*([0-9]*\.?[0-9]+)(rem|px)", ticket_footer_body)
+        self.assertIsNotNone(min_h_match, ".pickup-ticket-footer must declare min-height")
+        min_h_px = float(min_h_match.group(1)) * (16.0 if min_h_match.group(2) == "rem" else 1.0)
+        self.assertGreaterEqual(
+            min_h_px,
+            56.0,
+            f".pickup-ticket-footer min-height must cover .btn-sm (>= 56px), got {min_h_px}px",
+        )
 
         badge_info_body = extract_rule_body(self.css_text, r"\.badge\.bg-info")
         self.assertIn("var(--md-info-container-rgb)", badge_info_body)
