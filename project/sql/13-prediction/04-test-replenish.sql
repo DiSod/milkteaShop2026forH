@@ -316,6 +316,14 @@ EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
 DELETE FROM dbo.prediction_run WHERE run_id = @empty_run;
 
 /* ============ 六、反例：无供应商历史（四季春茶）整单回滚 ============ */
+/* 95% 服务水平下四季春茶已不需要补货（suggested_qty = 0），为覆盖「候选里出现
+   没有供应商历史的原料」这一分支，测试内临时把它的建议量抬成 1，结束后恢复原值。 */
+DECLARE @cand_cnt_real INT = @cand_cnt;
+DECLARE @tea_orig DECIMAL(12,3) = (
+    SELECT suggested_qty FROM dbo.prediction_replenish WHERE run_id = @run AND ingredient_id = 3);
+UPDATE dbo.prediction_replenish SET suggested_qty = 1
+ WHERE run_id = @run AND ingredient_id = 3 AND suggested_qty = 0;
+SET @cand_cnt = @cand_cnt + @@ROWCOUNT;
 DECLARE @po_b INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order),
         @led_b INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger),
         @fb_b INT = (SELECT COUNT(*) FROM dbo.replenish_feedback);
@@ -354,6 +362,11 @@ VALUES (N'反例·失败后单据/流水/结存零增量', N'0 / 0 / 0',
         CASE WHEN (SELECT COUNT(*) FROM dbo.tbl_purchase_order) = @po_b
               AND (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) = @led_b
               AND (SELECT COUNT(*) FROM dbo.replenish_feedback) = @fb_b + @cand_cnt THEN 1 ELSE 0 END);
+
+/* 恢复四季春茶的建议量（测试脏数据不留痕） */
+UPDATE dbo.prediction_replenish SET suggested_qty = @tea_orig
+ WHERE run_id = @run AND ingredient_id = 3;
+SET @cand_cnt = @cand_cnt_real;
 
 /* 清掉失败反馈 */
 DELETE FROM dbo.replenish_feedback WHERE run_id = @run;

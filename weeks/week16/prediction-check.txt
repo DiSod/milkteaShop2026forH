@@ -1,10 +1,10 @@
 第 16 周 · 简单线性回归预测次日销量 —— 运行检查结果
 ====================================================================
-生成时间：2026-12-30 09:42:33
+生成时间：2026-12-30 10:26:14
 脚本：weeks/week16/train_predict.py
 模型：per-product OLS simple linear regression（每个商品一条直线，OLS）
 特征：lag_1, lag_7, rolling_7_mean, is_weekend, is_holiday, weekday_no
-运行编号：run_id=1  状态=SUCCESS  预测目标日=2026-10-01
+运行编号：run_id=3  状态=SUCCESS  预测目标日=2026-10-01
 
 一、输入数据体检（来源 milktea_shop_history.tbl_feature_dataset）
   行数 10,585 / 商品 29 个 / 日期 2025-10-01 ~ 2026-09-30（365 天）
@@ -53,34 +53,34 @@
   草莓啵啵                     13     18    17.71    16.198    16.198     17
   （全量 29 行见 prediction_result.result_scope='FORECAST'）
 
-四、补货建议（60 种原料；标准配方 = 中杯 M + 五分糖 S50；安全库存 = 近 7 天日均耗用量）
-  需补货原料 5 种 / 库存充足 55 种
+四、补货建议（60 种原料；标准配方 = 中杯 M + 五分糖 S50；安全库存 = 测试期 90 天模型低估缺口的 95% 分位）
+  需补货原料 3 种 / 库存充足 57 种
   原料                         预测耗用    安全库存    当前库存   建议补货
-  纯净水                         36450.000   39231.429   37640.000      38042
-  啵啵脆                           620.000     699.429     224.000       1096
-  布丁粉                           320.000     773.429     260.000        834
-  植脂末（奶精）                      1725.000    1620.429    2856.000        490
-  四季春茶                          425.000     485.000     841.000         69
-  红茶（阿萨姆）                       612.000     575.429    4418.900          0
-  茉莉绿茶                          293.000     326.714    2090.600          0
-  乌龙茶                           119.000     128.571     984.000          0
+  纯净水                         36450.000   11203.691   37640.000      10014
+  啵啵脆                           620.000     256.645     224.000        653
+  布丁粉                           320.000      97.983     260.000        158
+  红茶（阿萨姆）                       612.000     114.442    4418.900          0
+  茉莉绿茶                          293.000      76.628    2090.600          0
+  四季春茶                          425.000     139.103     841.000          0
+  乌龙茶                           119.000      47.464     984.000          0
   伯爵红茶                            0.000       0.000    1275.000          0
-  抹茶粉                            96.000      97.143     812.000          0
-  纯牛奶                         13730.000   15292.857   59800.000          0
-  淡奶油                           390.000     432.857    1070.000          0
+  抹茶粉                            96.000      44.812     812.000          0
+  植脂末（奶精）                      1725.000     391.135    2856.000          0
+  纯牛奶                         13730.000    2796.635   59800.000          0
+  淡奶油                           390.000     169.224    1070.000          0
   炼乳                              0.000       0.000    2125.000          0
   全脂奶粉                            0.000       0.000    2125.000          0
-  果糖（F60）                      6438.000    6674.286   30319.000          0
+  果糖（F60）                      6438.000    1534.372   30319.000          0
   （全量 60 行见 prediction_replenish）
 
 五、写回核对
-  本次 run_id=1：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
-  prediction_run 全表运行记录累计 1 条（含历史与失败记录，重跑不覆盖）
+  本次 run_id=3：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
+  prediction_run 全表运行记录累计 2 条（含历史与失败记录，重跑不覆盖）
   不变量：FORECAST 商品数 29/29；预测日不一致 0 行；负预测 0 行；补货公式偏差 0 行
 
 六、复算命令（项目根目录）
   python -X utf8 weeks/week16/train_predict.py
   sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT run_id, status, predict_date, mae_test, wape_test, baseline_wape FROM dbo.prediction_run ORDER BY run_id"
-  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 1 ORDER BY suggested_qty DESC"
+  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 3 ORDER BY suggested_qty DESC"
 
-耗时 1.77 秒。
+耗时 2.39 秒。

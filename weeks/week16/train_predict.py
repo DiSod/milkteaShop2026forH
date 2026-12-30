@@ -4,7 +4,7 @@
 
 数据来源（只读）：
   milktea_shop_history.tbl_feature_dataset   第 15 周的「商品 × 日期」特征表
-  milktea_shop_history.tbl_stock_ledger       近 7 天 SALES_USE 耗用量 → 安全库存
+  （安全库存由测试期 90 天的回测缺口分位得到，不再读历史台账）
 结果写入：
   milktea_shop.prediction_run / prediction_model / prediction_result / prediction_replenish
   （表结构见 project/sql/13-prediction/00-prediction-schema.sql，本脚本自动补建）
@@ -20,7 +20,8 @@
   * 预测值截断到 ≥ 0，补货计算用向上取整的整数杯数。
   * 原料补货：标准配方取「中杯 M + 五分糖 S50」（与糖度无关的配方行也计入）；
     预测耗用量 = Σ 向上取整预测杯数 × 单耗；
-    安全库存 = 近 7 天该原料日均耗用量；
+    安全库存 = 测试期 90 天「模型低估缺口」（实际耗用 − 预测耗用，负值记 0）的 95% 分位
+    （默认服务水平 95%，在 project/sql/13-prediction/05-service-level.sql 可看权衡表）；
     建议补货量 = max(0, ceil(预测耗用量 + 安全库存 − 当前库存))。
 """
 
@@ -57,6 +58,7 @@ MODEL_NAME = "per-product OLS simple linear regression"
 FEATURE_LIST = "lag_1, lag_7, rolling_7_mean, is_weekend, is_holiday, weekday_no"
 STD_CUP_CODE = "M"
 STD_SUGAR_CODE = "S50"
+SAFETY_SERVICE_LEVEL = 0.95  # 服务水平：安全库存覆盖测试期 95% 的「预测缺口」日
 
 # 与 project/data/generate_seed.py 的 HOLIDAY_RANGES 一致（只用于给预测日打 is_holiday 标记）
 HOLIDAY_RANGES = [
@@ -327,18 +329,37 @@ def load_recipe_usage(main_conn) -> dict[tuple[int, int], float]:
     return dict(usage)
 
 
-def load_safety_usage(hist_conn, last_date: date) -> dict[int, float]:
-    """近 7 天（含最后营业日的 7 个自然日）每原料 SALES_USE 日均耗用量。"""
-    cur = hist_conn.cursor()
-    cur.execute("""
-        SELECT ingredient_id, SUM(-qty)
-        FROM dbo.tbl_stock_ledger
-        WHERE ledger_type = 'SALES_USE'
-          AND ledger_time >= ?
-          AND ledger_time < ?
-        GROUP BY ingredient_id
-    """, last_date - timedelta(days=6), last_date + timedelta(days=1))
-    return {int(i): float(q) / 7.0 for i, q in cur.fetchall()}
+def compute_safety_stock(test_records, recipe_usage,
+                         service_level: float = SAFETY_SERVICE_LEVEL) -> dict[int, float]:
+    """服务水平驱动的安全库存：测试期「模型低估缺口」的经验分位。
+
+    对每个测试日 d 和每种原料 i：
+        shortfall_i(d) = max(0, Σ_p 单耗[p,i] × (实际销量_p(d) − 预测销量_p(d)))
+    安全库存_i = shortfall_i 在测试期 90 天序列上的 service_level 分位
+    （np.percentile 默认线性插值，与 SQL PERCENTILE_CONT 口径一致）。
+    直观解释：按此安全库存备货，测试期内约 95% 的日子不会因模型低估而缺料。
+    """
+    per_day: dict[int, dict] = defaultdict(lambda: defaultdict(float))
+    recipe_by_product: dict[int, list[tuple[int, float]]] = defaultdict(list)
+    for (pid, iid), qty_per_cup in recipe_usage.items():
+        recipe_by_product[int(pid)].append((int(iid), float(qty_per_cup)))
+
+    for r in test_records:
+        # 与落库口径一致：prediction_result.predicted_qty 存 4 位小数
+        gap = float(r["actual_qty"]) - round(float(r["predicted_qty"]), 4)
+        for iid, qty_per_cup in recipe_by_product.get(int(r["product_id"]), ()):
+            per_day[iid][r["predict_date"]] += qty_per_cup * gap
+
+    dates = sorted({r["predict_date"] for r in test_records})
+    if not dates:
+        return {}
+    ingredient_ids = sorted({int(iid) for (_, iid) in recipe_usage})
+    safety: dict[int, float] = {}
+    for iid in ingredient_ids:
+        series = [max(0.0, per_day[iid].get(d, 0.0)) for d in dates]
+        value = float(np.percentile(series, service_level * 100.0))
+        safety[iid] = round(max(0.0, value), 3)
+    return safety
 
 
 def load_ingredients(main_conn) -> list[dict]:
@@ -486,7 +507,10 @@ def main() -> int:
         "predict_date": None, "train_start_date": None, "train_end_date": None,
         "test_start_date": None, "test_end_date": None,
         "data_version": "milktea_shop_history.tbl_feature_dataset",
-        "safety_stock_note": "安全库存 = 近 7 天原料日均耗用量（SALES_USE）",
+        "safety_stock_note": (
+            f"安全库存 = 测试期 {SAFETY_SERVICE_LEVEL:.0%} 服务水平：模型低估缺口"
+            "（实际耗用 − 预测耗用，负值记 0）的 90 天经验分位"
+        ),
     }
     try:
         rows = load_features(hist)
@@ -514,7 +538,7 @@ def main() -> int:
         forecast, predict_date, holiday_name = forecast_next_day(rows, models)
         last_date = info["date_max"]
         recipe_usage = load_recipe_usage(main_conn)
-        safety_usage = load_safety_usage(hist, predict_date - timedelta(days=1))
+        safety_usage = compute_safety_stock(test_records, recipe_usage)
         ingredients = load_ingredients(main_conn)
         replenish = compute_replenish(forecast, recipe_usage, safety_usage, ingredients)
 
@@ -644,7 +668,7 @@ def main() -> int:
         L.append("")
 
         L.append("四、补货建议（60 种原料；标准配方 = 中杯 M + 五分糖 S50；"
-                 "安全库存 = 近 7 天日均耗用量）")
+                 f"安全库存 = 测试期 90 天模型低估缺口的 {SAFETY_SERVICE_LEVEL:.0%} 分位）")
         repl_pos = [r for r in replenish if r["suggested_qty"] > 0]
         L.append(f"  需补货原料 {len(repl_pos)} 种 / 库存充足 {len(replenish) - len(repl_pos)} 种")
         L.append("  原料                         预测耗用    安全库存    当前库存   建议补货")

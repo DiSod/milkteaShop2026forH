@@ -13,6 +13,7 @@
 | `project/sql/99-rebuild.sql` | 接入 `13-prediction/00` 建表与 `03` 补货对象 |
 | `project/tests/regression.sql` | TC-15 店长授权计数更新为 92 / 38 |
 | `weeks/week16/train_predict.py` | 建表时一并建补货对象（幂等） |
+| `weeks/week16/train_predict.py` + `project/sql/13-prediction/01-verify-prediction.sql` + `05-service-level.sql` | 安全库存改为**服务水平驱动**（测试期 90 天低估缺口的 95% 分位）；补服务水平权衡表与新旧对照（`weeks/week16/service-level.txt`） |
 
 ## 二、补货怎么走
 
@@ -49,14 +50,18 @@ cd ../..
 sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i project\sql\10-transaction\restock_transaction.sql
 ```
 
-脚本分两部分：`【TXP-COMMIT】` 正常补货提交；`【TXP-ROLLBACK】` 用「四季春茶没有供应商历史」触发 `51568`，
-验证整单回滚、零半边账，并落 5 条 FAILED 反馈。两部分各自清理复原。
+脚本分两部分：`【TXP-COMMIT】` 正常补货提交（3 种原料 / 1 张采购单 / 3 行明细 / 3 条流水，结存合计 +10825）；
+`【TXP-ROLLBACK】` 把「四季春茶（无供应商历史）」临时提为候选以触发 `51568`，验证整单回滚、零半边账，
+并落 4 条 FAILED 反馈（3 + 1 候选），演示完把四季春茶的建议量还原。两部分各自清理复原。
 
 ## 四、校验结果
 
 | 项 | 结果 |
 |---|---|
 | `04-test-replenish.sql` | 27 / 27 PASS |
+| `01-verify-prediction.sql` | 15 / 15 PASS（断言 13 已按新口径改） |
+| `02-prediction-interval.sql` | 6 / 6 PASS（95% 上界额外耗用 47/47 被安全库存覆盖，最低 1.22 倍、平均 3.20 倍、平均 0.49 天） |
+| `05-service-level.sql` | 5 / 5 PASS（95% 服务水平：安全库存金额 535.51、实测覆盖率 96.0%；旧方案 1482.69 / 99.9%） |
 | `restock_transaction.sql` | 提交路径与回滚路径均 PASS，清理后 `采购单 8 / 明细 21 / 流水 13,851 / 反馈 0 / 结存漂移 0` |
 | `99-rebuild.sql` | 全链路可跑（新增 5 张预测/补货表，表总数 23） |
 | `regression.sql` | TC-15 授权计数：店长 92 / 38，其余角色不变 |
@@ -66,12 +71,17 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i project\sql\10-transaction\restock_t
 1. **补货过程放数据库里**（`usp_replenish_from_prediction`）：建单、改结存、写流水、写反馈必须一起成功或一起失败，交给数据库事务最稳。
 2. **失败也要留痕**：整单失败时只在事务外写 FAILED 反馈，记录「为什么失败」，但绝不改结存/流水/采购单。
 3. **没有可用预测时**：过程报 `51564`（无可用预测）或 `51563`（运行不可用）；`99-rebuild` 刚重建完的表是空的，要先跑 `train_predict.py`。
-4. **四季春茶缺供应商历史**走失败回滚路径（问题不在预测，而在基础数据没维护），不自动编供应商。
-5. **Web 接入**：店长台新增「按最新预测一键补货」入口（见 `project/app/`），调用同一过程并展示反馈结果。
+4. **四季春茶缺供应商历史**走失败回滚路径（问题不在预测，而在基础数据没维护），不自动编供应商；
+   新安全库存口径下它不是候选，演示回滚时由脚本临时把它的建议量提为 1，跑完还原。
+5. **安全库存 = 服务水平 95%**（第 17 周改进）：旧口径「近 7 天日均耗用」不看模型误差，
+   新口径用测试期 90 天「实际 − 预测」正缺口的 95% 分位，同一服务水平下库存金额约为旧方案 1/3（535.51 vs 1482.69），
+   实测覆盖率 96.0% vs 99.9%，α 与金额的权衡见 `weeks/week16/service-level.txt`。
+6. **Web 接入**：店长台新增「按最新预测一键补货」入口（见 `project/app/`），调用同一过程并展示反馈结果。
 
 ## 六、待办
 
 - [x] 补货过程、反馈表、27 条断言
 - [x] 补货事务脚本改为预测驱动
 - [x] Web 店长台接入补货入口（`POST /manager/replenish/from-prediction`，与工作台共用同一条只读会话查询预测）
+- [x] 安全库存改为服务水平驱动（95% 缺口分位），补 `05-service-level.sql` 与权衡表
 - [ ] 完整项目与阶段报告（v3.0）

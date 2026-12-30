@@ -14,11 +14,13 @@
 | `model-compare.txt` | 消融对比输出（5 个变体 × 特征数 / 训练行 / MAE / RMSE / WAPE） |
 | `walk-forward.txt` | 滚动回测输出（每折 30 天、共 5,220 行的 WAPE 与基线对照） |
 | `prediction-interval.txt` | 预测区间与安全库存对照输出（80% / 90% / 95% 经验区间 + 60 种原料对照 + 6 项自检） |
+| `service-level.txt` | 服务水平权衡表输出（α ∈ 0.80—0.99：安全库存 / 金额 / 实测覆盖率 + 旧方案对照 + 5 项自检） |
 | `README.md` | 本文件 |
 
 配套的建表脚本在 [`project/sql/13-prediction/00-prediction-schema.sql`](../../project/sql/13-prediction/00-prediction-schema.sql)（幂等，不存在才建；脚本每次运行前会自动执行）。
-只读复核脚本在 [`project/sql/13-prediction/01-verify-prediction.sql`](../../project/sql/13-prediction/01-verify-prediction.sql)（SQL 独立复算 15 项断言）与
-[`project/sql/13-prediction/02-prediction-interval.sql`](../../project/sql/13-prediction/02-prediction-interval.sql)（预测区间与安全库存对照，6 项自检）。
+只读复核脚本在 [`project/sql/13-prediction/01-verify-prediction.sql`](../../project/sql/13-prediction/01-verify-prediction.sql)（SQL 独立复算 15 项断言）、
+[`project/sql/13-prediction/02-prediction-interval.sql`](../../project/sql/13-prediction/02-prediction-interval.sql)（预测区间与安全库存对照，6 项自检）与
+[`project/sql/13-prediction/05-service-level.sql`](../../project/sql/13-prediction/05-service-level.sql)（服务水平权衡表与新旧方案对照，5 项自检）。
 第 17 周的补货闭环对象也在同一目录：[`03-replenish.sql`](../../project/sql/13-prediction/03-replenish.sql)（`usp_replenish_from_prediction` + `fn_latest_valid_prediction`，接入 99-rebuild）与 [`04-test-replenish.sql`](../../project/sql/13-prediction/04-test-replenish.sql)（27 条断言）。
 
 ## 二、怎么跑
@@ -38,6 +40,9 @@ python -X utf8 weeks/week16/evaluate_models.py
 
 # 预测区间与安全库存对照（只读，6 项自检）
 sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-prediction/02-prediction-interval.sql
+
+# 服务水平权衡表 + 新旧方案对照（只读，5 项自检）
+sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-prediction/05-service-level.sql
 ```
 
 脚本会自动补建四张预测表；**每次运行新增一条 `run_id`，不覆盖也不删历史记录**。
@@ -57,7 +62,9 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 - **补货口径**：
   - 标准配方 = 中杯 `M` + 五分糖 `S50`（与糖度无关的配方行也计入）；
   - 预测耗用量 = Σ 各商品整数预测杯数 × 该原料单耗；
-  - 安全库存 = **近 7 天（2026-09-24 ~ 2026-09-30）该原料日均耗用量**（`SALES_USE` 流水 ÷ 7）；
+  - 安全库存 = **测试期 90 天「模型低估缺口」的 95% 经验分位（服务水平 95%）**：
+    缺口_i(d) = max(0, Σ_p 单耗[p,i] × (实际销量_p(d) − 预测销量_p(d)))，按原料在 90 天序列上取
+    `PERCENTILE_CONT(0.95)`（第 17 周改进：旧口径「近 7 天日均耗用」不看模型误差，改为服务水平驱动，见 `service-level.txt`）；
   - 当前库存 = 主库 `tbl_ingredient.qty_on_hand`；
   - **建议补货量 = max(0, ceil(预测耗用量 + 安全库存 − 当前库存))**，60 种在售原料各存一行，库存充足即为 0。
 
@@ -89,16 +96,14 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 **次日预测（2026-10-01，29 个商品）**：向上取整合计 **461 杯**。前几名：珍珠奶茶 35、招牌柠檬水 33、
 百香果茶 26、珍珠奶绿 21、蜜桃四季春 21、杨枝甘露 20。
 
-**补货建议（60 种原料，其中需补货 5 种）**：
+**补货建议（60 种原料，其中需补货 3 种）**：
 
 | 原料 | 预测耗用 | 安全库存 | 当前库存 | 建议补货 |
 |---|---|---|---|---|
-| 纯净水 | 36,450 | 39,231.4 | 37,640 | **38,042** |
-| 啵啵脆 | 620 | 699.4 | 224 | **1,096** |
-| 布丁粉 | 320 | 773.4 | 260 | **834** |
-| 植脂末（奶精） | 1,725 | 1,620.4 | 2,856 | **490** |
-| 四季春茶 | 425 | 485.0 | 841 | **69** |
-| 其余 55 种 | — | — | 充足 | 0 |
+| 纯净水 | 36,450 | 11,203.7 | 37,640 | **10,014** |
+| 啵啵脆 | 620 | 256.6 | 224 | **653** |
+| 布丁粉 | 320 | 98.0 | 260 | **158** |
+| 其余 57 种 | — | ≤ 门槛 | 充足 | 0 |
 
 ## 五、模型对比、稳定性与预测区间
 
@@ -140,8 +145,12 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 | 90% 区间 | 343.8 | 494.7 | +11.4% |
 | 95% 区间 | 336.5 | 512.1 | +15.3% |
 
-**安全库存对照**：将 95% 上界的超出比例（+15.3%）折算成原料额外耗用，与现行安全库存（近 7 天日均耗用，平均约 1.25 天用量）逐一对照——
-47 种有耗用的原料**全部覆盖**（最低 3.33 倍、平均 8.14 倍），不足 0 种；另有 13 种原料在标准配方下耗用为 0，不参与比值。
+**安全库存对照**：将 95% 上界的超出比例（+15.3%）折算成原料额外耗用，与现行安全库存（服务水平 95% 的测试期缺口分位）逐一对照——
+47 种有耗用的原料**全部覆盖**（最低 1.22 倍、平均 3.20 倍），不足 0 种；安全库存平均相当于 **0.49 天**用量；另有 13 种原料在标准配方下耗用为 0，不参与比值。
+
+**服务水平权衡（`service-level.txt`）**：同一测试集 90 天，α 从 0.80 提到 0.95，安全库存合计 17,826 → 32,979、金额 285.27 → 535.51、实测覆盖率 84.0% → 96.0%；
+α 再提到 0.99 时覆盖率 99.2% 但库存金额升到 711.84。与旧方案（近 7 天日均：金额 1,482.69、覆盖率 99.9%）相比，
+**95% 服务水平下安全库存金额约为旧方案的 1/3，覆盖率仍达 96%**，说明旧口径不是「更安全」而是「更贵且说不清覆盖了多少天」。
 
 ## 六、写回数据库与追溯
 
@@ -156,9 +165,9 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 
 **追溯核对**（本机当前库状态）：
 
-- `run_id = 1、2、5、6` 为成功运行（各写 TEST 2,610 + FORECAST 29 + 模型 29 + 补货 60 行；
-  6 为最近一次，对应指纹 `1757597108`），`run_id = 4` 为 `--simulate-failure` 的失败记录
-  （`status=FAILED`，`message` 写明原因，不写结果表）；**重跑新增记录、不覆盖旧记录**。
+- 当前库最近一次 SUCCESS 运行为 `run_id = 3`（每次成功运行都写 TEST 2,610 + FORECAST 29 + 模型 29 + 补货 60 行，
+  对应指纹 `1757597108`）；`--simulate-failure` 会多写一条 `status=FAILED` 的运行记录（`message` 写明原因，不写结果表）；
+  **重跑新增记录、不覆盖旧记录**（`99-rebuild` 会清空预测表，重建后再跑一次 `train_predict.py` 即可恢复）。
 - 写回不变量全过：FORECAST 商品 29/29、预测日一致、无负预测、补货公式偏差 0 行。
 
 可直接查询，例如：
@@ -181,7 +190,8 @@ ORDER BY r.suggested_qty DESC;
 
 ## 七、分工与 AI 使用记录
 
-- 口径与决策（预测对象按商品、补货量按原料、安全库存用近 7 天均值、补货公式）由双方确认；
+- 口径与决策（预测对象按商品、补货量按原料、补货公式）由双方确认；安全库存第 16 周先用「近 7 天日均耗用」，
+  第 17 周复盘后改为「服务水平 95% 的测试期缺口分位」（见 `service-level.txt` 的权衡表与新旧对照）；
   脚本、建表脚本与文档由 AI 起草，人工核对数据口径与结果数字（WAPE、预测杯数、补货建议）后采用。
 - 本阶段（第 14—17 周）的 AI 使用记录与分工在 v3.0 交付时统一汇总进
   `weeks/submissions/v3.0/ai-log.md` 与 `contributions.md`；本周没有新增需要单独记录的 AI 纠错案例。

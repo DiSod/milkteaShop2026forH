@@ -148,6 +148,15 @@ DECLARE @run2 INT = dbo.fn_latest_valid_prediction(NULL);
 IF @run2 IS NULL
     THROW 51655, N'【TXP】库里没有可用的预测运行，请先运行 weeks/week16/train_predict.py。', 1;
 
+/* 第 17 周服务水平口径下，候选只有 3 种（纯净水 / 啵啵脆 / 布丁粉），且都有供应商历史；
+   为演示「缺供应商历史 → 整单回滚」，临时把无采购历史的四季春茶提为候选，清理时还原。 */
+DECLARE @tea_qty_before DECIMAL(12,3) = (SELECT suggested_qty FROM dbo.prediction_replenish
+                                          WHERE run_id = @run2 AND ingredient_id = 3);
+IF @tea_qty_before IS NULL
+    THROW 51655, N'【TXP】预测补货行里没有四季春茶（ingredient_id = 3），无法演示回滚路径。', 1;
+IF @tea_qty_before <= 0
+    UPDATE dbo.prediction_replenish SET suggested_qty = 1 WHERE run_id = @run2 AND ingredient_id = 3;
+
 DECLARE @cand2 TABLE (ingredient_id INT PRIMARY KEY, suggested_qty DECIMAL(12,3), qty_before DECIMAL(12,3), cost_before DECIMAL(12,4));
 INSERT INTO @cand2 (ingredient_id, suggested_qty, qty_before, cost_before)
 SELECT r.ingredient_id, r.suggested_qty, i.qty_on_hand, i.moving_avg_cost
@@ -199,6 +208,8 @@ PRINT N'  ✅ 捕获 ' + CONVERT(NVARCHAR(10), @err_code) + N'（缺供应商历
 
 /* ---------- 清理：删掉本次 FAILED 反馈（失败留痕是给人审计的，演示完收走） ---------- */
 DELETE FROM dbo.replenish_feedback WHERE run_id = @run2;
+UPDATE dbo.prediction_replenish SET suggested_qty = @tea_qty_before
+ WHERE run_id = @run2 AND ingredient_id = 3 AND @tea_qty_before <= 0;
 
 IF (SELECT COUNT(*) FROM dbo.tbl_purchase_order) <> @po_b2
    OR (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) <> @led_b2

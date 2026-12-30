@@ -426,27 +426,58 @@ BEGIN
 END;
 
 /* ------------------------------------------------------------
- * 断言 13：安全库存（近 7 天 SALES_USE 日均）与当前库存可复算
+ * 断言 13：安全库存 = 测试期 90 天「模型低估缺口」的 95% 经验分位（服务水平 95%），
+ *          当前库存 = 主库结存，均可复算
+ *   缺口定义：每个测试日、每种原料取 max(0, Σ 单耗 × (实际销量 − 预测销量))；
+ *   某原料在某测试日没有记录时按 0 缺口补齐，序列长度 = 测试日数 90。
  * ------------------------------------------------------------ */
 DECLARE @bad_safety INT, @bad_current INT;
-;WITH sf AS (
-    SELECT l.ingredient_id, CAST(SUM(-l.qty) AS DECIMAL(18,4)) / 7.0 AS daily
-    FROM milktea_shop_history.dbo.tbl_stock_ledger l
-    WHERE l.ledger_type = 'SALES_USE'
-      AND l.ledger_time >= DATEADD(DAY, -6, @last_date)
-      AND l.ledger_time < DATEADD(DAY, 1, @last_date)
-    GROUP BY l.ingredient_id
+;WITH ru AS (
+    SELECT r.product_id, r.ingredient_id, SUM(r.qty) AS qty_per_cup
+    FROM dbo.tbl_recipe AS r
+    WHERE r.cup_spec_id = (SELECT spec_option_id FROM dbo.tbl_spec_option
+                           WHERE spec_type = 'CUP' AND spec_code = 'M')
+      AND (r.sugar_spec_id IS NULL
+           OR r.sugar_spec_id = (SELECT spec_option_id FROM dbo.tbl_spec_option
+                                 WHERE spec_type = 'SUGAR' AND spec_code = 'S50'))
+    GROUP BY r.product_id, r.ingredient_id
+), days AS (
+    SELECT DISTINCT predict_date
+    FROM dbo.prediction_result
+    WHERE run_id = @run_id AND result_scope = 'TEST'
+), ings AS (
+    SELECT DISTINCT ingredient_id FROM ru
+), daily AS (
+    SELECT ru.ingredient_id, pr.predict_date,
+           SUM(CAST(ru.qty_per_cup AS FLOAT)
+               * (CAST(pr.actual_qty AS FLOAT) - CAST(pr.predicted_qty AS FLOAT))) AS delta
+    FROM dbo.prediction_result AS pr
+    JOIN ru ON ru.product_id = pr.product_id
+    WHERE pr.run_id = @run_id AND pr.result_scope = 'TEST'
+    GROUP BY ru.ingredient_id, pr.predict_date
+), grid AS (
+    SELECT i.ingredient_id, d.predict_date,
+           CASE WHEN x.delta > 0 THEN x.delta ELSE 0 END AS shortfall
+    FROM ings AS i
+    CROSS JOIN days AS d
+    LEFT JOIN daily AS x
+           ON x.ingredient_id = i.ingredient_id AND x.predict_date = d.predict_date
+), q AS (
+    SELECT DISTINCT ingredient_id,
+           PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY shortfall)
+               OVER (PARTITION BY ingredient_id) AS q95
+    FROM grid
 )
-SELECT @bad_safety = SUM(CASE WHEN ABS(p.safety_stock - ISNULL(ROUND(sf.daily, 3), 0)) > 0.001 THEN 1 ELSE 0 END),
+SELECT @bad_safety = SUM(CASE WHEN ABS(p.safety_stock - ISNULL(ROUND(q.q95, 3), 0)) > 0.001 THEN 1 ELSE 0 END),
        @bad_current = SUM(CASE WHEN ABS(p.current_stock - ROUND(i.qty_on_hand, 3)) > 0.001 THEN 1 ELSE 0 END)
-FROM dbo.prediction_replenish p
-JOIN dbo.tbl_ingredient i ON i.ingredient_id = p.ingredient_id
-LEFT JOIN sf ON sf.ingredient_id = p.ingredient_id
+FROM dbo.prediction_replenish AS p
+JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = p.ingredient_id
+LEFT JOIN q ON q.ingredient_id = p.ingredient_id
 WHERE p.run_id = @run_id;
 
 IF @bad_safety = 0 AND @bad_current = 0
 BEGIN
-    PRINT N'  --> ✅ 【PASS】13/15 safety_stock = 近 7 天 SALES_USE 日均，current_stock = 当前结存，均可复算。';
+    PRINT N'  --> ✅ 【PASS】13/15 safety_stock = 测试期 90 天预测缺口的 95% 分位（缺口 = max(0, 实际 − 预测) × 单耗），current_stock = 当前结存，均可复算。';
     SET @pass_count = @pass_count + 1;
 END
 ELSE

@@ -19,7 +19,7 @@
 | 10 | `10-transaction/` | 递归查询 + 四段事务脚本 + 并发实验 + 整合对账脚本 | 第 12—13 周 | ✅ |
 | 11 | `11-migration/` | 模式演进与规范化重构（七段，接入 99-rebuild 并支持独立重放） | 第 6—9 周 | ✅ |
 | 12 | `12-dataset/` | 销量特征数据集 `tbl_feature_dataset` + 构建记录 `dataset_meta`（在**历史库 `milktea_shop_history`** 上执行，不接入 99-rebuild） | 第 15 周 | ✅ |
-| 13 | `13-prediction/` | 预测四表建表 + 补货过程与反馈表（`00` / `03-replenish.sql`，**接入 99-rebuild**）+ 只读复核脚本（`01-verify-prediction.sql` 15 项断言、`02-prediction-interval.sql` 6 项自检、`04-test-replenish.sql` 27 条断言；在主库 `milktea_shop` 执行） | 第 16—17 周 | ✅ |
+| 13 | `13-prediction/` | 预测四表建表 + 补货过程与反馈表（`00` / `03-replenish.sql`，**接入 99-rebuild**）+ 只读复核脚本（`01-verify-prediction.sql` 15 项断言、`02-prediction-interval.sql` 6 项自检、`04-test-replenish.sql` 27 条断言、`05-service-level.sql` 服务水平 5 项自检；在主库 `milktea_shop` 执行） | 第 16—17 周 | ✅ |
 | 99 | `99-rebuild.sql` | **一键重建入口** | — | ✅ **全链路可跑**（00—04, 07, 08, 09, 13） |
 
 ## 怎么跑
