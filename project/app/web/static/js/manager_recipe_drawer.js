@@ -27,6 +27,7 @@
 
   var els = {
     search: document.getElementById("product-archive-search"),
+    archiveSearchEmpty: document.getElementById("product-archive-search-empty"),
     btnOpenNew: document.getElementById("btn-open-new-product"),
     btnClose: document.getElementById("btn-close-drawer"),
     title: document.getElementById("drawer-title"),
@@ -76,6 +77,7 @@
     sugarOpen: false,
     loading: false,
     saving: false,
+    savingTarget: null,
     openRequestSeq: 0,
     fetchController: null
   };
@@ -135,6 +137,17 @@
     if (!state.sugarExtraRows[k]) state.sugarExtraRows[k] = [];
   }
 
+  function confirmAction(options) {
+    if (typeof window.showConfirmModal === "function") {
+      return window.showConfirmModal(options);
+    }
+    if (typeof window.confirm === "function") {
+      return Promise.resolve(window.confirm((options && options.message) || "请确认操作"));
+    }
+    showError("确认弹窗组件未加载，请刷新页面后重试");
+    return Promise.resolve(false);
+  }
+
   function showError(msg) {
     els.errorText.textContent = msg || "保存失败，请检查输入内容";
     els.errorBanner.classList.remove("d-none");
@@ -145,8 +158,22 @@
     els.errorBanner.classList.add("d-none");
   }
 
+  function setButtonSaveState(btn, defaultLabel, isSavingThis) {
+    if (!btn) return;
+    if (typeof window.setButtonLoading === "function") {
+      window.setButtonLoading(btn, isSavingThis, "保存中...");
+      if (!isSavingThis && !btn.textContent.trim()) {
+        btn.textContent = defaultLabel;
+      }
+      return;
+    }
+    btn.textContent = isSavingThis ? "保存中..." : defaultLabel;
+  }
+
   function syncActionButtons() {
     var disabled = state.saving || state.loading || !state.saveUrl;
+    setButtonSaveState(els.btnSaveDraft, "存为下架草稿", state.saving && state.savingTarget === "OFF_SALE");
+    setButtonSaveState(els.btnSavePublish, "保存并上架", state.saving && state.savingTarget === "ON_SALE");
     els.btnSaveDraft.disabled = disabled;
     els.btnSavePublish.disabled = disabled;
   }
@@ -428,19 +455,44 @@
     var enabled = getEnabledCupList();
     els.cupTabs.textContent = "";
     if (state.loading) {
-      var loadingHint = document.createElement("div");
-      loadingHint.className = "text-muted small text-center py-1";
-      loadingHint.textContent = "正在加载杯型配方...";
-      els.cupTabs.appendChild(loadingHint);
+      els.cupTabs.removeAttribute("role");
+      els.cupTabs.setAttribute("aria-busy", "true");
+      var srStatus = document.createElement("span");
+      srStatus.className = "visually-hidden";
+      srStatus.setAttribute("role", "status");
+      srStatus.setAttribute("aria-live", "polite");
+      srStatus.textContent = "正在加载杯型配方...";
+      els.cupTabs.appendChild(srStatus);
+
+      var placeholderCount = Math.max(2, Math.min(cups.length || 2, 3));
+      for (var i = 0; i < placeholderCount; i++) {
+        var pill = document.createElement("span");
+        pill.className = "cup-seg-skeleton";
+        pill.setAttribute("aria-hidden", "true");
+        var bar = document.createElement("span");
+        bar.className = "skeleton-bar";
+        pill.appendChild(bar);
+        els.cupTabs.appendChild(pill);
+      }
       return;
     }
+    els.cupTabs.setAttribute("aria-busy", "false");
     if (!enabled.length) {
+      els.cupTabs.removeAttribute("role");
       var hint = document.createElement("div");
-      hint.className = "text-muted small text-center py-1";
-      hint.textContent = "请至少勾选 1 个可售杯型";
+      hint.className = "cup-tabs-hint";
+      hint.setAttribute("role", "status");
+      var hintIcon = document.createElement("i");
+      hintIcon.className = "bi bi-cup-straw";
+      hintIcon.setAttribute("aria-hidden", "true");
+      var hintText = document.createElement("span");
+      hintText.textContent = "请至少勾选 1 个可售杯型";
+      hint.appendChild(hintIcon);
+      hint.appendChild(hintText);
       els.cupTabs.appendChild(hint);
       return;
     }
+    els.cupTabs.setAttribute("role", "tablist");
     if (!state.activeCupId || !state.enabledCups[String(state.activeCupId)]) {
       state.activeCupId = enabled[0].spec_option_id;
     }
@@ -455,7 +507,7 @@
       var cnt = countValidRowsForCup(cup.spec_option_id);
       btn.appendChild(document.createTextNode(cup.spec_name + "配方"));
       var cntSpan = document.createElement("span");
-      cntSpan.className = "cup-seg-count";
+      cntSpan.className = "cup-seg-count tabular-nums";
       cntSpan.textContent = "(" + cnt + ")";
       btn.appendChild(cntSpan);
       btn.addEventListener("click", function () {
@@ -469,12 +521,54 @@
     });
   }
 
-  function appendMessageRow(message) {
+  function buildCompactEmptyState(options) {
+    var opts = typeof options === "string" ? { title: options } : options || {};
+    var box = document.createElement("div");
+    box.className = "empty-state empty-state--compact";
+    box.setAttribute("role", "status");
+
+    var iconWrap = document.createElement("div");
+    iconWrap.className = "empty-state-icon";
+    iconWrap.setAttribute("aria-hidden", "true");
+    var iconEl = document.createElement("i");
+    iconEl.className = "bi " + (opts.icon || "bi-inbox");
+    iconWrap.appendChild(iconEl);
+    box.appendChild(iconWrap);
+
+    if (opts.title) {
+      var titleEl = document.createElement("div");
+      titleEl.className = "empty-state-title";
+      titleEl.textContent = opts.title;
+      box.appendChild(titleEl);
+    }
+
+    if (opts.subtitle) {
+      var subEl = document.createElement("p");
+      subEl.className = "empty-state-subtitle";
+      subEl.textContent = opts.subtitle;
+      box.appendChild(subEl);
+    }
+
+    if (opts.actionLabel && typeof opts.onAction === "function") {
+      var actions = document.createElement("div");
+      actions.className = "empty-state-actions";
+      var actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "btn btn-sm btn-outline-primary empty-state-action";
+      actionBtn.textContent = opts.actionLabel;
+      actionBtn.addEventListener("click", opts.onAction);
+      actions.appendChild(actionBtn);
+      box.appendChild(actions);
+    }
+
+    return box;
+  }
+
+  function appendMessageRow(options) {
     var tr = document.createElement("tr");
     var td = document.createElement("td");
     td.colSpan = 5;
-    td.className = "text-center text-muted py-3 small";
-    td.textContent = message;
+    td.appendChild(buildCompactEmptyState(options));
     tr.appendChild(td);
     els.tbody.appendChild(tr);
   }
@@ -514,15 +608,50 @@
     return sel;
   }
 
+  function appendSkeletonRows(count) {
+    var srRow = document.createElement("tr");
+    srRow.className = "visually-hidden";
+    var srTd = document.createElement("td");
+    srTd.colSpan = 5;
+    srTd.setAttribute("role", "status");
+    srTd.setAttribute("aria-live", "polite");
+    srTd.textContent = "正在加载商品与配方...";
+    srRow.appendChild(srTd);
+    els.tbody.appendChild(srRow);
+
+    var widths = ["82%", "70%", "60%", "75%", "60%"];
+    for (var i = 0; i < count; i++) {
+      var tr = document.createElement("tr");
+      tr.className = "skeleton-row";
+      tr.setAttribute("aria-hidden", "true");
+      widths.forEach(function (w, colIdx) {
+        var td = document.createElement("td");
+        if (colIdx === 1 || colIdx === 3) td.className = "text-end";
+        var bar = document.createElement("span");
+        bar.className = "skeleton-bar";
+        bar.style.width = w;
+        td.appendChild(bar);
+        tr.appendChild(td);
+      });
+      els.tbody.appendChild(tr);
+    }
+  }
+
   function renderIngredientsTable() {
     els.tbody.textContent = "";
     if (state.loading) {
-      appendMessageRow("正在加载商品与配方...");
+      els.tbody.setAttribute("aria-busy", "true");
+      appendSkeletonRows(3);
       els.btnAddIng.disabled = true;
       return;
     }
+    els.tbody.setAttribute("aria-busy", "false");
     if (!state.activeCupId) {
-      appendMessageRow("请先勾选杯型");
+      appendMessageRow({
+        icon: "bi-cup-straw",
+        title: "请先勾选可售杯型",
+        subtitle: "在上方勾选至少 1 个杯型后，即可配置对应的基础原料用量。"
+      });
       els.btnAddIng.disabled = true;
       return;
     }
@@ -532,7 +661,17 @@
     var rows = state.baseRows[k];
 
     if (!rows.length) {
-      appendMessageRow("尚未添加基础原料，点击下方「+ 添加原料」");
+      appendMessageRow({
+        icon: "bi-basket2",
+        title: "尚未添加基础原料",
+        subtitle: "添加茶底、奶基底或小料用量，保存后即可用于成本核算与自动扣料。",
+        actionLabel: "添加原料",
+        onAction: function () {
+          if (els.btnAddIng && !els.btnAddIng.disabled) {
+            els.btnAddIng.click();
+          }
+        }
+      });
       return;
     }
 
@@ -673,11 +812,47 @@
   }
 
   function renderSugarSection() {
-    if (state.loading || !state.activeCupId) {
-      els.sugarSummary.textContent = state.loading
-        ? "糖度果糖梯度：加载中..."
-        : "糖度果糖梯度：请先选择杯型";
+    if (state.loading) {
+      els.sugarSummary.setAttribute("aria-busy", "true");
+      els.sugarSummary.textContent = "";
+      var wrap = document.createElement("span");
+      wrap.className = "sugar-summary-skeleton";
+      var prefix = document.createElement("span");
+      prefix.textContent = "糖度果糖梯度：";
+      var bar = document.createElement("span");
+      bar.className = "skeleton-bar";
+      bar.setAttribute("aria-hidden", "true");
+      var sr = document.createElement("span");
+      sr.className = "visually-hidden";
+      sr.setAttribute("role", "status");
+      sr.setAttribute("aria-live", "polite");
+      sr.textContent = "正在加载糖度梯度...";
+      wrap.appendChild(prefix);
+      wrap.appendChild(bar);
+      wrap.appendChild(sr);
+      els.sugarSummary.appendChild(wrap);
       els.sugarTierGrid.textContent = "";
+      return;
+    }
+    els.sugarSummary.setAttribute("aria-busy", "false");
+    if (!state.activeCupId) {
+      els.sugarSummary.textContent = "";
+      var hintIcon = document.createElement("i");
+      hintIcon.className = "bi bi-droplet-half me-1 text-primary";
+      hintIcon.setAttribute("aria-hidden", "true");
+      var hintSpan = document.createElement("span");
+      hintSpan.textContent = "糖度果糖梯度：请先选择杯型";
+      els.sugarSummary.appendChild(hintIcon);
+      els.sugarSummary.appendChild(hintSpan);
+
+      els.sugarTierGrid.textContent = "";
+      els.sugarTierGrid.appendChild(
+        buildCompactEmptyState({
+          icon: "bi-droplet-half",
+          title: "请先选择可售杯型",
+          subtitle: "勾选杯型后即可配置各糖度档位的果糖用量。"
+        })
+      );
       return;
     }
     var k = String(state.activeCupId);
@@ -939,6 +1114,7 @@
     };
 
     state.saving = true;
+    state.savingTarget = targetStatus;
     syncActionButtons();
 
     fetch(state.saveUrl, {
@@ -967,27 +1143,58 @@
       })
       .finally(function () {
         state.saving = false;
+        state.savingTarget = null;
         syncActionButtons();
       });
   }
 
   populateSugarIngredientSelect(defaultSweetenerId());
 
-  if (els.search) {
-    els.search.addEventListener("input", function () {
-      var q = els.search.value.trim().toLowerCase();
-      document.querySelectorAll("tr[data-product-row]").forEach(function (tr) {
-        var text = tr.getAttribute("data-search-text") || "";
-        tr.style.display = !q || text.indexOf(q) >= 0 ? "" : "none";
-      });
+  function applyArchiveSearch() {
+    if (!els.search) return;
+    var q = els.search.value.trim().toLowerCase();
+    var rows = document.querySelectorAll("tr[data-product-row]");
+    var visibleCount = 0;
+    rows.forEach(function (tr) {
+      var text = tr.getAttribute("data-search-text") || "";
+      var match = !q || text.indexOf(q) >= 0;
+      tr.style.display = match ? "" : "none";
+      if (match) visibleCount += 1;
     });
+    if (els.archiveSearchEmpty) {
+      els.archiveSearchEmpty.hidden = !(q && rows.length > 0 && visibleCount === 0);
+    }
   }
+
+  if (els.search) {
+    els.search.addEventListener("input", applyArchiveSearch);
+    els.search.addEventListener("search", applyArchiveSearch);
+  }
+
+  document.querySelectorAll("[data-archive-search-clear]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (!els.search) return;
+      els.search.value = "";
+      applyArchiveSearch();
+      els.search.focus();
+    });
+  });
+
+  document.querySelectorAll("[data-open-new-product]").forEach(function (btn) {
+    btn.addEventListener("click", openCreateDrawer);
+  });
 
   els.btnOpenNew.addEventListener("click", openCreateDrawer);
   els.btnClose.addEventListener("click", closeDrawer);
   backdrop.addEventListener("click", closeDrawer);
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && drawer.classList.contains("is-open")) {
+      if (
+        document.body.classList.contains("has-global-confirm-modal") ||
+        document.querySelector(".modal.show")
+      ) {
+        return;
+      }
       closeDrawer();
     }
   });
@@ -1038,35 +1245,53 @@
 
   els.btnFillSugar.addEventListener("click", function () {
     if (state.loading || !state.activeCupId) return;
-    var k = String(state.activeCupId);
-    ensureCupStore(state.activeCupId);
-    if (countSugarRowsForCup(state.activeCupId) > 0) {
-      if (!window.confirm("当前杯型已有糖度梯度配置，确定用标准梯度覆盖吗？")) {
-        return;
-      }
-    }
-    var defaults = { S30: 15, S50: 25, S70: 35, FULL: 45 };
-    var activeCup = cups.find(function (c) {
-      return Number(c.spec_option_id) === Number(state.activeCupId);
-    });
-    var isBaseCup = !activeCup || (cups.length > 0 && Number(activeCup.spec_option_id) === Number(cups[0].spec_option_id));
-    var factor = isBaseCup ? 1 : (parseFloat(els.scaleFactor.value) || 1.4);
-    var defaultIng = state.sugarIngredient[k] || defaultSweetenerId();
-    state.sugarIngredient[k] = defaultIng;
-    state.sugarRows[k] = {};
-    state.sugarExtraRows[k] = [];
+    var activeCupAtClick = state.activeCupId;
+    var k = String(activeCupAtClick);
+    ensureCupStore(activeCupAtClick);
 
-    sugars.forEach(function (sg) {
-      if (defaults[sg.spec_code]) {
-        state.sugarRows[k][String(sg.spec_option_id)] = {
-          ingredient_id: defaultIng,
-          qty: stripZero(Math.round(defaults[sg.spec_code] * factor * 10) / 10)
-        };
-      }
-    });
-    renderCupTabs();
-    renderSugarSection();
-    updateReadiness();
+    function applyStandardSugar() {
+      var defaults = { S30: 15, S50: 25, S70: 35, FULL: 45 };
+      var activeCup = cups.find(function (c) {
+        return Number(c.spec_option_id) === Number(activeCupAtClick);
+      });
+      var isBaseCup = !activeCup || (cups.length > 0 && Number(activeCup.spec_option_id) === Number(cups[0].spec_option_id));
+      var factor = isBaseCup ? 1 : (parseFloat(els.scaleFactor.value) || 1.4);
+      var defaultIng = state.sugarIngredient[k] || defaultSweetenerId();
+      state.sugarIngredient[k] = defaultIng;
+      state.sugarRows[k] = {};
+      state.sugarExtraRows[k] = [];
+
+      sugars.forEach(function (sg) {
+        if (defaults[sg.spec_code]) {
+          state.sugarRows[k][String(sg.spec_option_id)] = {
+            ingredient_id: defaultIng,
+            qty: stripZero(Math.round(defaults[sg.spec_code] * factor * 10) / 10)
+          };
+        }
+      });
+      renderCupTabs();
+      renderSugarSection();
+      updateReadiness();
+    }
+
+    if (countSugarRowsForCup(activeCupAtClick) > 0) {
+      confirmAction({
+        title: "覆盖糖度梯度",
+        message: "当前杯型已有糖度梯度配置，确定用标准梯度覆盖吗？",
+        confirmText: "确认覆盖",
+        cancelText: "取消",
+        tone: "warning",
+        triggerEl: els.btnFillSugar
+      }).then(function (confirmed) {
+        if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
+          return;
+        }
+        applyStandardSugar();
+      });
+      return;
+    }
+
+    applyStandardSugar();
   });
 
   els.btnClearSugar.addEventListener("click", function () {
@@ -1088,56 +1313,72 @@
     }
     var dstCup = getScaleTargetCup();
     if (!dstCup) return;
-    var srcKey = String(state.activeCupId);
+    var activeCupAtClick = state.activeCupId;
+    var srcKey = String(activeCupAtClick);
     var dstKey = String(dstCup.spec_option_id);
-    ensureCupStore(state.activeCupId);
+    ensureCupStore(activeCupAtClick);
     ensureCupStore(dstCup.spec_option_id);
 
-    if (countValidRowsForCup(dstCup.spec_option_id) > 0) {
-      if (!window.confirm("「" + dstCup.spec_name + "」已有配方数据，确定按 " + factor + "x 覆盖同步吗？")) {
-        return;
-      }
+    function applyScaleSync() {
+      clearError();
+      state.enabledCups[dstKey] = true;
+
+      state.baseRows[dstKey] = (state.baseRows[srcKey] || []).map(function (r) {
+        var ing = resolveIngredient(r.ingredient_id);
+        var q = parseFloat(r.qty);
+        var scaled = "";
+        if (isFinite(q) && q > 0) {
+          scaled = ing && ing.unit === "个"
+            ? stripZero(q)
+            : stripZero(Math.round(q * factor * 10) / 10);
+        }
+        return { ingredient_id: r.ingredient_id, qty: scaled };
+      });
+
+      state.sugarIngredient[dstKey] = state.sugarIngredient[srcKey];
+      state.sugarRows[dstKey] = {};
+      var srcSugar = state.sugarRows[srcKey] || {};
+      Object.keys(srcSugar).forEach(function (sid) {
+        var entry = srcSugar[sid];
+        var sq = entry ? parseFloat(entry.qty) : 0;
+        if (isFinite(sq) && sq > 0) {
+          state.sugarRows[dstKey][sid] = {
+            ingredient_id: entry.ingredient_id,
+            qty: stripZero(Math.round(sq * factor * 10) / 10)
+          };
+        }
+      });
+      state.sugarExtraRows[dstKey] = (state.sugarExtraRows[srcKey] || []).map(function (r) {
+        var sq = parseFloat(r.qty);
+        return {
+          sugar_spec_id: r.sugar_spec_id,
+          ingredient_id: r.ingredient_id,
+          qty: isFinite(sq) && sq > 0 ? stripZero(Math.round(sq * factor * 10) / 10) : ""
+        };
+      });
+
+      state.activeCupId = dstCup.spec_option_id;
+      renderAllCupSections();
     }
 
-    clearError();
-    state.enabledCups[dstKey] = true;
+    if (countValidRowsForCup(dstCup.spec_option_id) > 0) {
+      confirmAction({
+        title: "覆盖目标杯型配方",
+        message: "「" + dstCup.spec_name + "」已有配方数据，确定按 " + factor + "x 覆盖同步吗？",
+        confirmText: "确认覆盖同步",
+        cancelText: "取消",
+        tone: "warning",
+        triggerEl: els.btnScaleSync
+      }).then(function (confirmed) {
+        if (!confirmed || state.loading || Number(state.activeCupId) !== Number(activeCupAtClick)) {
+          return;
+        }
+        applyScaleSync();
+      });
+      return;
+    }
 
-    state.baseRows[dstKey] = (state.baseRows[srcKey] || []).map(function (r) {
-      var ing = resolveIngredient(r.ingredient_id);
-      var q = parseFloat(r.qty);
-      var scaled = "";
-      if (isFinite(q) && q > 0) {
-        scaled = ing && ing.unit === "个"
-          ? stripZero(q)
-          : stripZero(Math.round(q * factor * 10) / 10);
-      }
-      return { ingredient_id: r.ingredient_id, qty: scaled };
-    });
-
-    state.sugarIngredient[dstKey] = state.sugarIngredient[srcKey];
-    state.sugarRows[dstKey] = {};
-    var srcSugar = state.sugarRows[srcKey] || {};
-    Object.keys(srcSugar).forEach(function (sid) {
-      var entry = srcSugar[sid];
-      var sq = entry ? parseFloat(entry.qty) : 0;
-      if (isFinite(sq) && sq > 0) {
-        state.sugarRows[dstKey][sid] = {
-          ingredient_id: entry.ingredient_id,
-          qty: stripZero(Math.round(sq * factor * 10) / 10)
-        };
-      }
-    });
-    state.sugarExtraRows[dstKey] = (state.sugarExtraRows[srcKey] || []).map(function (r) {
-      var sq = parseFloat(r.qty);
-      return {
-        sugar_spec_id: r.sugar_spec_id,
-        ingredient_id: r.ingredient_id,
-        qty: isFinite(sq) && sq > 0 ? stripZero(Math.round(sq * factor * 10) / 10) : ""
-      };
-    });
-
-    state.activeCupId = dstCup.spec_option_id;
-    renderAllCupSections();
+    applyScaleSync();
   });
 
   els.btnSaveDraft.addEventListener("click", function () {

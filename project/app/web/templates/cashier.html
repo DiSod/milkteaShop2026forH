@@ -2,7 +2,7 @@
 {% block title %}收银台 · 代客点单{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-baseline justify-content-between mb-3">
-  <h4 class="mb-0">收银台</h4>
+  <h1 class="page-title mb-0">收银台</h1>
   <span class="small text-muted">填手机号 = 记在该会员名下并累积分；留空 = 散客单</span>
 </div>
 
@@ -10,7 +10,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="card mb-3">
     <div class="card-body d-flex flex-wrap align-items-end gap-3 py-3">
-      <div class="md-field" style="min-width: 15rem;">
+      <div class="md-field cashier-member-field">
         <input class="md-input" id="member_phone" name="member_phone"
                placeholder=" " autocomplete="off" inputmode="numeric">
         <label class="md-label" for="member_phone">会员手机号（散客留空）</label>

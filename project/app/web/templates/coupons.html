@@ -1,29 +1,34 @@
 {% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}我的券{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-baseline justify-content-between mb-3">
-  <h4 class="mb-0">我的券</h4>
+  <h1 class="page-title mb-0">我的券</h1>
   <span class="small text-muted">券在有效期内、且订单金额达到门槛时才能用；一券只能核销一次</span>
 </div>
 
-<h6 class="mb-2">可用{% if wallet.available %}（{{ wallet.available|length }}）{% endif %}</h6>
+<h2 class="section-title mb-2 tabular-nums">可用{% if wallet.available %}（{{ wallet.available|length }}）{% endif %}</h2>
 
 {% if wallet.available %}
   <div class="row row-cols-1 row-cols-md-2 g-3 mb-4">
   {% for c in wallet.available %}
     <div class="col">
-      <div class="card coupon-card">
-        <div class="card-body d-flex align-items-start gap-3">
+      <div class="coupon-card h-100">
+        <div class="coupon-stub">
           <div class="coupon-face">
-            <span class="coupon-amount">{{ '%.0f'|format(c.discount_amount) }}</span>
+            <span class="coupon-currency">¥</span>
+            <span class="coupon-amount tabular-nums">{{ '%.0f'|format(c.discount_amount) }}</span>
             <span class="coupon-unit">元</span>
           </div>
-          <div class="flex-grow-1">
+          <span class="coupon-threshold tabular-nums">
+            {% if c.min_order_amount and c.min_order_amount > 0 %}满 {{ '%.0f'|format(c.min_order_amount) }} 可用{% else %}无门槛{% endif %}
+          </span>
+        </div>
+        <div class="coupon-divider" aria-hidden="true"></div>
+        <div class="coupon-body">
+          <div class="coupon-info">
             <div class="coupon-name">{{ c.template_name }}</div>
-            <div class="coupon-meta">
-              {% if c.min_order_amount and c.min_order_amount > 0 %}满 {{ '%.0f'|format(c.min_order_amount) }} 元可用{% else %}无门槛{% endif %}
-              · 有效期至 {{ c.valid_to.strftime('%Y-%m-%d') }}
-            </div>
+            <div class="coupon-meta tabular-nums">有效期至 {{ c.valid_to.strftime('%Y-%m-%d') }}</div>
             <div class="coupon-code"><code>{{ c.coupon_code }}</code></div>
           </div>
           <div class="coupon-action">
@@ -36,10 +41,13 @@
   </div>
   <p class="small text-muted">点击「去下单使用」将自动带券进入菜单，在购物车中可切换优惠券并实时预览预计实付；最终实付由服务端重算。</p>
 {% else %}
-  <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <span>现在没有可用的券。优惠券由门店活动不定期发放，敬请关注。</span>
-    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('member.menu') }}">返回菜单点单</a>
-  </div>
+  {{ empty_state(
+    icon='bi-ticket-perforated',
+    title='现在没有可用的券',
+    subtitle='优惠券由门店活动不定期发放，敬请关注。',
+    action_label='返回菜单点单',
+    action_href=url_for('member.menu')
+  ) }}
 {% endif %}
 
 {% if wallet.used or wallet.expired %}
@@ -47,11 +55,11 @@
   <summary class="fold-summary">
     <i class="bi bi-clock-history"></i>
     <span>已用与已过期</span>
-    <span class="fold-count">{{ wallet.used|length }} 张已用 · {{ wallet.expired|length }} 张已过期</span>
+    <span class="fold-count tabular-nums">{{ wallet.used|length }} 张已用 · {{ wallet.expired|length }} 张已过期</span>
     <i class="bi bi-chevron-down fold-chevron"></i>
   </summary>
 
-  <div class="table-responsive">
+  <div class="table-responsive surface-card">
     <table class="table align-middle mb-0">
       <thead>
         <tr>
@@ -67,24 +75,24 @@
       <tbody>
       {% for c in wallet.used %}
         <tr>
-          <td><code>{{ c.coupon_code }}</code></td>
-          <td>{{ c.template_name }}</td>
-          <td class="text-end">{{ '%.2f'|format(c.discount_amount) }}</td>
-          <td class="text-end">{{ '%.2f'|format(c.min_order_amount) }}</td>
-          <td class="small text-muted">{{ c.valid_from.strftime('%Y-%m-%d') }} ~ {{ c.valid_to.strftime('%Y-%m-%d') }}</td>
-          <td><span class="badge bg-secondary">已用</span></td>
-          <td class="small text-muted">{{ c.used_time.strftime('%Y-%m-%d %H:%M') if c.used_time else '—' }}</td>
+          <td class="tabular-nums cell-nowrap"><code>{{ c.coupon_code }}</code></td>
+          <td class="cell-wrap">{{ c.template_name }}</td>
+          <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(c.discount_amount) }}</td>
+          <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(c.min_order_amount) }}</td>
+          <td class="small text-muted tabular-nums cell-nowrap">{{ c.valid_from.strftime('%Y-%m-%d') }} ~ {{ c.valid_to.strftime('%Y-%m-%d') }}</td>
+          <td class="cell-nowrap"><span class="badge bg-secondary">已用</span></td>
+          <td class="small text-muted tabular-nums cell-nowrap">{{ c.used_time.strftime('%Y-%m-%d %H:%M') if c.used_time else '—' }}</td>
         </tr>
       {% endfor %}
       {% for c in wallet.expired %}
         <tr>
-          <td><code>{{ c.coupon_code }}</code></td>
-          <td>{{ c.template_name }}</td>
-          <td class="text-end">{{ '%.2f'|format(c.discount_amount) }}</td>
-          <td class="text-end">{{ '%.2f'|format(c.min_order_amount) }}</td>
-          <td class="small text-muted">{{ c.valid_from.strftime('%Y-%m-%d') }} ~ {{ c.valid_to.strftime('%Y-%m-%d') }}</td>
-          <td><span class="badge bg-warning">已过期</span></td>
-          <td class="small text-muted">—</td>
+          <td class="tabular-nums cell-nowrap"><code>{{ c.coupon_code }}</code></td>
+          <td class="cell-wrap">{{ c.template_name }}</td>
+          <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(c.discount_amount) }}</td>
+          <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(c.min_order_amount) }}</td>
+          <td class="small text-muted tabular-nums cell-nowrap">{{ c.valid_from.strftime('%Y-%m-%d') }} ~ {{ c.valid_to.strftime('%Y-%m-%d') }}</td>
+          <td class="cell-nowrap"><span class="badge bg-warning">已过期</span></td>
+          <td class="small text-muted cell-nowrap">—</td>
         </tr>
       {% endfor %}
       </tbody>

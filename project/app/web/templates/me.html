@@ -1,13 +1,45 @@
 {% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}我的积分{% endblock %}
 {% block content %}
+<h1 class="page-title mb-3">我的积分</h1>
 <div class="row g-3">
   <div class="col-md-4">
-    <div class="card shadow-sm">
+    {% set pts = (member.points_balance or 0)|int %}
+    {% if pts >= 1000 %}
+      {% set tier_name = '黑金会员' %}
+      {% set tier_icon = 'bi-gem' %}
+      {% set tier_pct = 100 %}
+      {% set tier_perk = '已达最高会员等级 · 尊享门店专属活动与新品优先尝鲜' %}
+    {% elif pts >= 500 %}
+      {% set tier_name = '黄金会员' %}
+      {% set tier_icon = 'bi-award-fill' %}
+      {% set tier_pct = ((pts - 500) * 100 // 500) %}
+      {% set tier_perk = '消费每满 1 元积 1 分 · 再积 ' ~ (1000 - pts) ~ ' 分升级「黑金会员」' %}
+    {% elif pts >= 200 %}
+      {% set tier_name = '白银会员' %}
+      {% set tier_icon = 'bi-award' %}
+      {% set tier_pct = ((pts - 200) * 100 // 300) %}
+      {% set tier_perk = '消费每满 1 元积 1 分 · 再积 ' ~ (500 - pts) ~ ' 分升级「黄金会员」' %}
+    {% else %}
+      {% set tier_name = '普通会员' %}
+      {% set tier_icon = 'bi-cup-straw' %}
+      {% set tier_pct = (pts * 100 // 200) %}
+      {% set tier_perk = '消费每满 1 元积 1 分 · 再积 ' ~ (200 - pts) ~ ' 分升级「白银会员」' %}
+    {% endif %}
+    <div class="card shadow-sm member-tier-card">
+      <div class="member-tier-accent" aria-hidden="true"></div>
       <div class="card-body">
-        <div class="text-muted small">当前积分</div>
-        <div class="display-6 fw-bold mt-1" style="color: var(--md-primary);">{{ member.points_balance }}</div>
-        <div class="text-muted small mt-2">会员码 {{ member.member_code }}</div>
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <span class="text-muted small">当前积分</span>
+          <span class="member-tier-badge">
+            <i class="bi {{ tier_icon }}" aria-hidden="true"></i>{{ tier_name }}
+          </span>
+        </div>
+        <div class="member-tier-points tabular-nums">{{ member.points_balance }}</div>
+        <div class="text-muted small mt-1">会员码 <code class="tabular-nums">{{ member.member_code }}</code></div>
+        <progress class="member-tier-progress mt-3 w-100" value="{{ tier_pct }}" max="100" aria-label="会员等级进度"></progress>
+        <div class="member-tier-perk mt-2">{{ tier_perk }}</div>
         <div class="border-top mt-3 pt-3">
           <a class="btn btn-sm btn-outline-primary" href="{{ url_for('member.coupons') }}">
             <i class="bi bi-ticket-perforated me-1"></i>查看我的券
@@ -19,43 +51,68 @@
   <div class="col-md-8">
     <div class="card shadow-sm">
       <div class="card-body">
-        <h6 class="card-title">最近积分流水</h6>
+        <h2 class="subsection-title mb-2">最近积分流水</h2>
         {% if points_denied %}
           <div class="alert alert-warning py-2 small">
             积分流水明细暂不可用，不影响您当前积分余额的使用，请稍后再试或联系门店店员。
           </div>
         {% endif %}
-        <table class="table mb-0">
-          <thead><tr><th>类型</th><th class="text-end">变动</th><th class="text-end">时间</th></tr></thead>
-          <tbody>
-          {% for p in points %}
-            <tr>
-              <td>{{ p.type_label }}</td>
-              <td class="text-end fw-medium {{ 'text-success' if p.point_change > 0 else 'text-danger' }}">{{ '%+d'|format(p.point_change) }}</td>
-              <td class="text-end text-muted small">{{ p.change_time|dtminute }}</td>
-            </tr>
-          {% else %}
-            <tr><td colspan="3" class="text-muted">暂无流水</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
+        <div class="table-responsive table-flush">
+          <table class="table mb-0">
+            <thead><tr><th>类型</th><th class="text-end">变动</th><th class="text-end">时间</th></tr></thead>
+            <tbody>
+            {% for p in points %}
+              <tr>
+                <td>{{ p.type_label }}</td>
+                <td class="text-end fw-medium tabular-nums {{ 'text-success' if p.point_change > 0 else 'text-danger' }}">{{ '%+d'|format(p.point_change) }}</td>
+                <td class="text-end text-muted small tabular-nums">{{ p.change_time|dtminute }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="3">
+                  {{ empty_state(
+                    icon='bi-coin',
+                    title='暂无积分流水',
+                    subtitle='完成下单消费后将自动累计积分。',
+                    action_label='去菜单点单',
+                    action_href=url_for('member.menu'),
+                    variant='compact'
+                  ) }}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 <div class="d-flex align-items-baseline justify-content-between mt-4 mb-2">
-  <h6 class="m-0">最近 5 笔订单</h6>
+  <h2 class="section-title m-0">最近 5 笔订单</h2>
   <a class="small fw-medium text-decoration-none" href="{{ url_for('member.orders') }}">查看全部订单</a>
 </div>
 <ul class="list-group">
   {% for o in orders %}
-    <li class="list-group-item d-flex justify-content-between">
-      <span><code>{{ o.order_no }}</code> · 取餐号 {{ o.pickup_no }}</span>
-      <span>{{ '%.2f'|format(o.amount_paid) }} 元 · {{ states.get(o.status, o.status) }}</span>
+    <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <span class="tabular-nums"><code>{{ o.order_no }}</code> · 取餐号 {{ o.pickup_no }}</span>
+      <span class="d-inline-flex align-items-center gap-2 tabular-nums">
+        <span>{{ '%.2f'|format(o.amount_paid) }} 元</span>
+        <span class="badge bg-{{ o.status_tone }}">{{ o.status_label }}</span>
+      </span>
     </li>
   {% else %}
-    <li class="list-group-item text-muted">暂无订单</li>
+    <li class="list-group-item">
+      {{ empty_state(
+        icon='bi-receipt',
+        title='暂无订单记录',
+        subtitle='还没有下过单，先去今日菜单挑一杯喜欢的饮品吧。',
+        action_label='去菜单点单',
+        action_href=url_for('member.menu'),
+        variant='compact'
+      ) }}
+    </li>
   {% endfor %}
 </ul>
 {% endblock %}

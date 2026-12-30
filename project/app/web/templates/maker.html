@@ -1,18 +1,23 @@
 {% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}制作工作台{% endblock %}
 {% block content %}
-<h4 class="mb-1">制作工作台</h4>
+<h1 class="page-title mb-1">制作工作台</h1>
 <p class="text-muted small">
   当前岗位 <strong>{{ staff.role }}</strong>（{{ staff.employee_name }} · {{ staff.employee_code }}）。
   本页所有查询都以该岗位对应的数据库账户执行，越权会直接得到 229。
 </p>
 
-<h6 class="mt-4">
+<h2 class="section-title mt-4">
   待处理订单
   {% if queue %}<span class="section-count">（{{ queue|length }} 单）</span>{% endif %}
-</h6>
+</h2>
 {% if not queue %}
-  <div class="alert alert-info">当前没有待处理订单。</div>
+  {{ empty_state(
+    icon='bi-cup-hot',
+    title='当前没有待处理订单。',
+    subtitle='新的顾客或收银台订单进入制作队列后会立即显示在这里。'
+  ) }}
 {% else %}
   <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 kds-grid">
     {% for o in queue %}
@@ -63,9 +68,12 @@
             </form>
             {% if o.can_cancel %}
               <form method="post" action="{{ url_for('maker.cancel_order', order_id=o.order_id) }}"
-                    onsubmit="return confirm('取消后原料会退回、积分会扣回，确定取消这张单吗？');">
+                    data-confirm-title="确认取消订单"
+                    data-confirm-message="取消后原料会退回、积分会扣回，确定取消这张单吗？"
+                    data-confirm-ok="确认取消"
+                    data-confirm-tone="danger">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-outline-danger kds-cancel-btn" type="submit">取消</button>
+                <button class="btn btn-outline-danger kds-cancel-btn" type="submit" data-loading-text="取消中...">取消</button>
               </form>
             {% endif %}
           </div>
@@ -75,12 +83,12 @@
   </div>
 {% endif %}
 
-<h6 class="mt-4">
+<h2 class="section-title mt-4">
   需要关注
   {% if cards.attention %}<span class="section-count">（{{ cards.attention|length }} 个饮品）</span>{% endif %}
-</h6>
+</h2>
 {% if cards.attention %}
-  <div class="table-responsive">
+  <div class="table-responsive surface-card">
     <table class="table align-middle">
       <thead>
         <tr>
@@ -98,7 +106,7 @@
           </td>
           {% for cup in cards.cup_names %}
             {% set cell = p.cells.get(cup) %}
-            <td class="text-end">
+            <td class="text-end tabular-nums">
               {% if cell %}
                 {% if cell.ingredient_out %}
                   <span class="badge bg-secondary">原料沽清</span>
@@ -117,7 +125,12 @@
     </table>
   </div>
 {% else %}
-  <div class="alert alert-info">全部饮品的原料都够，没有需要特别提醒的。</div>
+  {{ empty_state(
+    icon='bi-check-circle',
+    title='全部饮品的原料都够',
+    subtitle='目前没有低库存或原料沽清饮品需要特别提醒。',
+    variant='compact'
+  ) }}
 {% endif %}
 
 <details class="fold-block">
@@ -128,7 +141,7 @@
     <i class="bi bi-chevron-down fold-chevron"></i>
   </summary>
 
-  <div class="table-responsive">
+  <div class="table-responsive surface-card">
     <table class="table align-middle mb-0">
       <thead>
         <tr>
@@ -146,7 +159,7 @@
           </td>
           {% for cup in cards.cup_names %}
             {% set cell = p.cells.get(cup) %}
-            <td class="text-end">
+            <td class="text-end tabular-nums">
               {% if cell %}
                 {% if cell.ingredient_out %}
                   <span class="badge bg-secondary">原料沽清</span>
@@ -159,6 +172,17 @@
             </td>
           {% endfor %}
           <td><span class="badge bg-{{ p.status_tone }}">{{ p.status_label }}</span></td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="{{ cards.cup_names|length + 2 }}">
+            {{ empty_state(
+              icon='bi-cup-straw',
+              title='暂无其他饮品可做量记录',
+              subtitle='所有可售饮品均已在上方「需要关注」中列出，或当前暂无在售商品。',
+              variant='compact'
+            ) }}
+          </td>
         </tr>
       {% endfor %}
       </tbody>

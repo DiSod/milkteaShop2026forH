@@ -13,9 +13,32 @@
   "use strict";
 
   var searchInput = document.querySelector("[data-menu-search]");
+  var menuTabsWrap = document.querySelector("[data-menu-tabs-wrap]");
+  var menuTabsEl = menuTabsWrap ? menuTabsWrap.querySelector(".menu-tabs") : document.querySelector(".menu-tabs");
   var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-menu-tab]"));
   var groups = Array.prototype.slice.call(document.querySelectorAll("[data-menu-group]"));
   var searchEmpty = document.querySelector("[data-menu-empty]");
+  var searchClearBtn = document.querySelector("[data-menu-search-clear]");
+
+  function updateMenuTabsFade() {
+    if (!menuTabsWrap || !menuTabsEl) return;
+    var scrollable = menuTabsEl.scrollWidth > menuTabsEl.clientWidth + 2;
+    var atEnd = !scrollable ||
+      (menuTabsEl.scrollLeft + menuTabsEl.clientWidth >= menuTabsEl.scrollWidth - 2);
+    menuTabsWrap.classList.toggle("is-scrollable", scrollable);
+    menuTabsWrap.classList.toggle("is-scrolled-end", atEnd);
+  }
+
+  if (menuTabsWrap && menuTabsEl) {
+    updateMenuTabsFade();
+    menuTabsEl.addEventListener("scroll", updateMenuTabsFade, { passive: true });
+    if ("ResizeObserver" in window) {
+      var tabsRo = new ResizeObserver(updateMenuTabsFade);
+      tabsRo.observe(menuTabsEl);
+    } else {
+      window.addEventListener("resize", updateMenuTabsFade);
+    }
+  }
 
   function setActiveTab(groupId) {
     tabs.forEach(function (tab) {
@@ -65,6 +88,14 @@
     });
   }
 
+  if (searchClearBtn && searchInput) {
+    searchClearBtn.addEventListener("click", function () {
+      searchInput.value = "";
+      applySearch();
+      searchInput.focus();
+    });
+  }
+
   tabs.forEach(function (tab) {
     tab.addEventListener("click", function () {
       var targetId = tab.getAttribute("data-menu-tab");
@@ -80,17 +111,57 @@
   });
 
   if (groups.length && tabs.length && "IntersectionObserver" in window) {
-    var observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting && !entry.target.hidden) {
-            setActiveTab(entry.target.getAttribute("data-menu-group"));
-          }
-        });
-      },
-      { rootMargin: "-96px 0px -65% 0px", threshold: 0 }
-    );
-    groups.forEach(function (g) { observer.observe(g); });
+    var navEl = document.querySelector(".navbar");
+    var navCollapseEl = document.getElementById("mainNavbar");
+    var toolbarEl = document.querySelector("[data-menu-toolbar]");
+    var observer = null;
+    var lastTopOffset = 0;
+
+    function computeStickyOffset() {
+      var navExpanded = navCollapseEl && navCollapseEl.classList.contains("show");
+      var navH = (!navExpanded && navEl) ? Math.ceil(navEl.getBoundingClientRect().height) : 64;
+      var barH = toolbarEl ? Math.ceil(toolbarEl.getBoundingClientRect().height) : 64;
+      return { navH: navH, total: navH + barH + 12 };
+    }
+
+    function setupGroupObserver() {
+      var metrics = computeStickyOffset();
+      var topOffset = metrics.total;
+      if (!navCollapseEl || !navCollapseEl.classList.contains("show")) {
+        document.documentElement.style.setProperty("--navbar-height", metrics.navH + "px");
+      }
+      document.documentElement.style.setProperty("--sticky-menu-offset", topOffset + "px");
+      if (observer && Math.abs(topOffset - lastTopOffset) <= 4) return;
+      if (observer) observer.disconnect();
+      lastTopOffset = topOffset;
+      observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && !entry.target.hidden) {
+              setActiveTab(entry.target.getAttribute("data-menu-group"));
+            }
+          });
+        },
+        { rootMargin: "-" + topOffset + "px 0px -60% 0px", threshold: 0 }
+      );
+      groups.forEach(function (g) { observer.observe(g); });
+    }
+
+    setupGroupObserver();
+    var resizeTimer = null;
+    function scheduleObserverUpdate() {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(setupGroupObserver, 120);
+    }
+    window.addEventListener("resize", scheduleObserverUpdate);
+    if ("ResizeObserver" in window) {
+      var ro = new ResizeObserver(scheduleObserverUpdate);
+      if (navEl) ro.observe(navEl);
+      if (toolbarEl) ro.observe(toolbarEl);
+    }
+    if (navCollapseEl) {
+      navCollapseEl.addEventListener("hidden.bs.collapse", scheduleObserverUpdate);
+    }
   }
 
 
@@ -106,12 +177,17 @@
   var sheetCountEl = document.querySelector("[data-cart-sheet-count]");
   var sheetTotalEl = document.querySelector("[data-cart-sheet-total]");
   var submitBtns = Array.prototype.slice.call(document.querySelectorAll("[data-cart-submit]"));
+  var pageSubmitBtns = Array.prototype.slice.call(document.querySelectorAll("[data-page-submit]"));
+  var allOrderSubmitBtns = submitBtns.concat(pageSubmitBtns);
+  var isSubmittingOrder = false;
+  var hasRenderedCart = false;
   var listEl = document.querySelector("[data-cart-list]");
   var emptyEl = document.querySelector("[data-cart-empty]");
   var clearBtn = document.querySelector("[data-cart-clear]");
   var cartFeedbackEl = document.querySelector("[data-cart-feedback]");
   var hiddenContainer = document.querySelector("[data-cart-hidden-inputs]");
   var barCouponEl = document.querySelector("[data-cart-bar-coupon]");
+  var barSummarySubEl = document.querySelector(".cart-bar-summary-sub");
   var barTotalLabelEl = document.querySelector("[data-cart-total-label]");
   var barSubtotalEl = document.querySelector("[data-cart-bar-subtotal]");
   var couponCard = document.querySelector("[data-coupon-card]");
@@ -141,27 +217,36 @@
   var configTitle = configModal.querySelector("[data-config-title]");
   var configSub = configModal.querySelector("[data-config-sub]");
   var configFeedback = configModal.querySelector("[data-config-feedback]");
-  var configCup = configModal.querySelector("[data-config-cup]");
-  var configSugar = configModal.querySelector("[data-config-sugar]");
-  var configIce = configModal.querySelector("[data-config-ice]");
-  var configQty = configModal.querySelector("[data-config-qty]");
+  var configCupGroup = configModal.querySelector("[data-config-cup-group]");
+  var configSugarGroup = configModal.querySelector("[data-config-sugar-group]");
+  var configIceGroup = configModal.querySelector("[data-config-ice-group]");
+  var configQtyMinus = configModal.querySelector("[data-config-qty-minus]");
+  var configQtyValue = configModal.querySelector("[data-config-qty-value]");
+  var configQtyPlus = configModal.querySelector("[data-config-qty-plus]");
   var configSubtotal = configModal.querySelector("[data-config-subtotal]");
   var configSaveBtn = configModal.querySelector("[data-config-save]");
   var configToppings = Array.prototype.slice.call(configModal.querySelectorAll("[data-config-topping]"));
+
+  var configState = {
+    cupSpecId: 0,
+    sugarSpecId: 0,
+    iceSpecId: 0,
+    qty: 1
+  };
 
   var catalog = Object.create(null);
   var sugarNameById = Object.create(null);
   var iceNameById = Object.create(null);
   var toppingById = Object.create(null);
 
-  if (configSugar) {
-    Array.prototype.slice.call(configSugar.options).forEach(function (opt) {
-      sugarNameById[parseInt(opt.value, 10)] = opt.textContent.trim();
+  if (configSugarGroup) {
+    Array.prototype.slice.call(configSugarGroup.querySelectorAll("[data-config-sugar-option]")).forEach(function (btn) {
+      sugarNameById[parseInt(btn.getAttribute("data-value"), 10)] = btn.textContent.trim();
     });
   }
-  if (configIce) {
-    Array.prototype.slice.call(configIce.options).forEach(function (opt) {
-      iceNameById[parseInt(opt.value, 10)] = opt.textContent.trim();
+  if (configIceGroup) {
+    Array.prototype.slice.call(configIceGroup.querySelectorAll("[data-config-ice-option]")).forEach(function (btn) {
+      iceNameById[parseInt(btn.getAttribute("data-value"), 10)] = btn.textContent.trim();
     });
   }
   configToppings.forEach(function (box) {
@@ -310,12 +395,36 @@
     }
   }
 
+  function selectPillInGroup(groupEl, attrName, value) {
+    if (!groupEl) return 0;
+    var pills = Array.prototype.slice.call(groupEl.querySelectorAll("[" + attrName + "]"));
+    var target = value !== undefined && value !== null ? String(value) : "";
+    var matched = null;
+    pills.forEach(function (btn) {
+      var isMatch = !btn.disabled && btn.getAttribute("data-value") === target;
+      if (isMatch) matched = btn;
+    });
+    if (!matched) {
+      matched = pills.filter(function (btn) { return !btn.disabled; })[0] || pills[0] || null;
+    }
+    pills.forEach(function (btn) {
+      var active = btn === matched;
+      btn.classList.toggle("is-selected", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
+    return matched ? parseInt(matched.getAttribute("data-value"), 10) : 0;
+  }
+
+  function setConfigQty(nextQty) {
+    var clamped = Math.max(1, Math.min(MAX_QTY_PER_LINE, parseInt(nextQty, 10) || 1));
+    configState.qty = clamped;
+    if (configQtyValue) configQtyValue.textContent = String(clamped);
+    if (configQtyMinus) configQtyMinus.disabled = clamped <= 1;
+    if (configQtyPlus) configQtyPlus.disabled = clamped >= MAX_QTY_PER_LINE;
+  }
+
   function readConfigState() {
-    var cupSpecId = configCup ? parseInt(configCup.value, 10) : 0;
-    var sugarSpecId = configSugar ? parseInt(configSugar.value, 10) : 0;
-    var iceSpecId = configIce ? parseInt(configIce.value, 10) : 0;
-    var qtyVal = configQty ? parseInt(configQty.value, 10) || 1 : 1;
-    qtyVal = Math.max(1, Math.min(MAX_QTY_PER_LINE, qtyVal));
+    var qtyVal = Math.max(1, Math.min(MAX_QTY_PER_LINE, configState.qty || 1));
 
     var toppingIds = [];
     configToppings.forEach(function (box) {
@@ -325,9 +434,9 @@
 
     return {
       productId: activeProductId,
-      cupSpecId: cupSpecId,
-      sugarSpecId: sugarSpecId,
-      iceSpecId: iceSpecId,
+      cupSpecId: configState.cupSpecId,
+      sugarSpecId: configState.sugarSpecId,
+      iceSpecId: configState.iceSpecId,
       qty: qtyVal,
       toppingIds: toppingIds
     };
@@ -338,7 +447,14 @@
     var draft = readConfigState();
     var unit = lineUnitPrice(draft);
     var sub = unit * draft.qty;
-    configSubtotal.textContent = "单价 " + money(unit) + " · 小计 " + money(sub);
+    configSubtotal.textContent = "";
+    var labelSpan = document.createElement("span");
+    labelSpan.className = "drink-subtotal-label";
+    labelSpan.textContent = draft.qty > 1
+      ? ("单价 " + money(unit) + " · 小计")
+      : "小计";
+    configSubtotal.appendChild(labelSpan);
+    configSubtotal.appendChild(document.createTextNode(money(sub)));
   }
 
   function openConfigurator(productId, lineToEdit) {
@@ -351,22 +467,27 @@
     if (configTitle) configTitle.textContent = product.name;
     if (configSub) configSub.textContent = product.sub;
 
-    if (configCup) {
-      configCup.innerHTML = "";
+    if (configCupGroup) {
+      configCupGroup.textContent = "";
       product.cups.forEach(function (cup) {
-        var opt = document.createElement("option");
-        opt.value = String(cup.id);
-        opt.textContent = cup.label;
-        opt.disabled = cup.soldOut;
-        configCup.appendChild(opt);
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "option-pill tabular-nums";
+        btn.setAttribute("role", "radio");
+        btn.setAttribute("aria-checked", "false");
+        btn.setAttribute("data-config-cup-option", "");
+        btn.setAttribute("data-value", String(cup.id));
+        btn.disabled = cup.soldOut;
+        btn.textContent = cup.name + " " + money(cup.price) + (cup.soldOut ? "（售罄）" : "");
+        configCupGroup.appendChild(btn);
       });
     }
 
     if (lineToEdit) {
-      if (configCup) configCup.value = String(lineToEdit.cupSpecId);
-      if (configSugar) configSugar.value = String(lineToEdit.sugarSpecId);
-      if (configIce) configIce.value = String(lineToEdit.iceSpecId);
-      if (configQty) configQty.value = String(Math.max(1, Math.min(MAX_QTY_PER_LINE, lineToEdit.qty)));
+      configState.cupSpecId = selectPillInGroup(configCupGroup, "data-config-cup-option", lineToEdit.cupSpecId);
+      configState.sugarSpecId = selectPillInGroup(configSugarGroup, "data-config-sugar-option", lineToEdit.sugarSpecId);
+      configState.iceSpecId = selectPillInGroup(configIceGroup, "data-config-ice-option", lineToEdit.iceSpecId);
+      setConfigQty(lineToEdit.qty);
       var picked = Object.create(null);
       lineToEdit.toppingIds.forEach(function (tid) { picked[tid] = true; });
       configToppings.forEach(function (box) {
@@ -375,10 +496,14 @@
       if (configSaveBtn) configSaveBtn.textContent = "保存修改";
     } else {
       var defaultCup = product.cups.filter(function (c) { return !c.soldOut; })[0] || product.cups[0];
-      if (configCup && defaultCup) configCup.value = String(defaultCup.id);
-      if (configSugar && configSugar.options.length) configSugar.selectedIndex = 0;
-      if (configIce && configIce.options.length) configIce.selectedIndex = 0;
-      if (configQty) configQty.value = "1";
+      configState.cupSpecId = selectPillInGroup(
+        configCupGroup,
+        "data-config-cup-option",
+        defaultCup ? defaultCup.id : null
+      );
+      configState.sugarSpecId = selectPillInGroup(configSugarGroup, "data-config-sugar-option", null);
+      configState.iceSpecId = selectPillInGroup(configIceGroup, "data-config-ice-option", null);
+      setConfigQty(1);
       configToppings.forEach(function (box) { box.checked = false; });
       if (configSaveBtn) configSaveBtn.textContent = "加入订单";
     }
@@ -457,11 +582,19 @@
     price.textContent = money(lineUnitPrice(line) * line.qty);
     right.appendChild(price);
 
+    var stepper = document.createElement("div");
+    stepper.className = "qty-stepper cart-line-stepper";
+    stepper.setAttribute("role", "group");
+    stepper.setAttribute("aria-label", "调整 " + label + " 的数量");
+
     var decBtn = document.createElement("button");
     decBtn.type = "button";
-    decBtn.className = "btn btn-sm btn-outline-secondary";
-    decBtn.textContent = "−";
+    decBtn.className = "qty-stepper-btn";
     decBtn.setAttribute("aria-label", "减少 " + label + " 的数量");
+    var decIcon = document.createElement("i");
+    decIcon.className = "bi bi-dash";
+    decIcon.setAttribute("aria-hidden", "true");
+    decBtn.appendChild(decIcon);
     decBtn.addEventListener("click", function () {
       var idx = cart.indexOf(line);
       if (idx === -1) return;
@@ -473,19 +606,22 @@
       }
       renderCart();
     });
-    right.appendChild(decBtn);
+    stepper.appendChild(decBtn);
 
     var qtyBadge = document.createElement("span");
-    qtyBadge.className = "cart-line-qty";
+    qtyBadge.className = "cart-line-qty tabular-nums";
     qtyBadge.textContent = String(line.qty);
     qtyBadge.setAttribute("aria-label", "当前数量 " + line.qty + " 杯");
-    right.appendChild(qtyBadge);
+    stepper.appendChild(qtyBadge);
 
     var incBtn = document.createElement("button");
     incBtn.type = "button";
-    incBtn.className = "btn btn-sm btn-outline-secondary";
-    incBtn.textContent = "+";
+    incBtn.className = "qty-stepper-btn";
     incBtn.setAttribute("aria-label", "增加 " + label + " 的数量");
+    var incIcon = document.createElement("i");
+    incIcon.className = "bi bi-plus";
+    incIcon.setAttribute("aria-hidden", "true");
+    incBtn.appendChild(incIcon);
     if (line.qty >= MAX_QTY_PER_LINE) {
       incBtn.disabled = true;
       incBtn.title = "单行最多 " + MAX_QTY_PER_LINE + " 杯";
@@ -502,11 +638,12 @@
         : "";
       renderCart();
     });
-    right.appendChild(incBtn);
+    stepper.appendChild(incBtn);
+    right.appendChild(stepper);
 
     var editBtn = document.createElement("button");
     editBtn.type = "button";
-    editBtn.className = "btn btn-sm btn-outline-primary";
+    editBtn.className = "btn btn-sm btn-outline-primary cart-line-edit";
     editBtn.textContent = "改";
     editBtn.setAttribute("aria-label", "修改 " + label + " 的规格");
     editBtn.addEventListener("click", function () {
@@ -595,9 +732,17 @@
     return result;
   }
 
+  function triggerBadgePop(el) {
+    if (!el) return;
+    el.classList.remove("is-popping");
+    void el.offsetWidth;
+    el.classList.add("is-popping");
+  }
+
   function renderCart() {
     syncHiddenInputs();
 
+    var prevCups = lastState.cups;
     var cups = cart.reduce(function (s, line) { return s + line.qty; }, 0);
     var subtotalCents = cart.reduce(function (s, line) { return s + Math.round(lineUnitPrice(line) * line.qty * 100); }, 0);
     var couponState = evaluateCoupons(subtotalCents, cups);
@@ -613,6 +758,11 @@
     if (totalEl) totalEl.textContent = moneyCents(payableCents);
     if (sheetCountEl) sheetCountEl.textContent = cups + " 杯";
     if (sheetTotalEl) sheetTotalEl.textContent = moneyCents(payableCents);
+    if (hasRenderedCart && !restoringDraft && cups !== prevCups) {
+      triggerBadgePop(countEl);
+      triggerBadgePop(sheetCountEl);
+    }
+    hasRenderedCart = true;
     if (barSubtotalEl) {
       barSubtotalEl.hidden = couponState.discountCents === 0;
       barSubtotalEl.textContent = "原价 " + moneyCents(subtotalCents);
@@ -620,19 +770,22 @@
     if (barCouponEl) {
       if (couponState.selected && couponState.ineligible) {
         barCouponEl.hidden = false;
-        barCouponEl.className = "cart-bar-coupon is-ineligible";
+        barCouponEl.className = "cart-bar-coupon is-ineligible tabular-nums";
         barCouponEl.textContent = "差 " + moneyCents(couponState.shortfallCents) + " 可用券";
       } else if (couponState.selected && cups > 0) {
         barCouponEl.hidden = false;
-        barCouponEl.className = "cart-bar-coupon is-applied";
+        barCouponEl.className = "cart-bar-coupon is-applied tabular-nums";
         barCouponEl.textContent = "券已省 " + moneyCents(couponState.discountCents);
       } else if (couponState.selected) {
         barCouponEl.hidden = false;
-        barCouponEl.className = "cart-bar-coupon is-applied";
+        barCouponEl.className = "cart-bar-coupon is-applied tabular-nums";
         barCouponEl.textContent = "已预选券";
       } else {
         barCouponEl.hidden = true;
       }
+    }
+    if (barSummarySubEl) {
+      barSummarySubEl.classList.toggle("has-coupon", Boolean(barCouponEl && !barCouponEl.hidden));
     }
 
     submitBtns.forEach(function (b) { b.disabled = cups === 0 || lastState.couponIneligible; });
@@ -784,6 +937,56 @@
     });
   });
 
+  if (configCupGroup) {
+    configCupGroup.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-config-cup-option]");
+      if (!btn || btn.disabled) return;
+      configState.cupSpecId = selectPillInGroup(configCupGroup, "data-config-cup-option", btn.getAttribute("data-value"));
+      showConfigFeedback("");
+      refreshConfigSubtotal();
+    });
+  }
+
+  if (configSugarGroup) {
+    configSugarGroup.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-config-sugar-option]");
+      if (!btn || btn.disabled) return;
+      configState.sugarSpecId = selectPillInGroup(configSugarGroup, "data-config-sugar-option", btn.getAttribute("data-value"));
+      showConfigFeedback("");
+      refreshConfigSubtotal();
+    });
+  }
+
+  if (configIceGroup) {
+    configIceGroup.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-config-ice-option]");
+      if (!btn || btn.disabled) return;
+      configState.iceSpecId = selectPillInGroup(configIceGroup, "data-config-ice-option", btn.getAttribute("data-value"));
+      showConfigFeedback("");
+      refreshConfigSubtotal();
+    });
+  }
+
+  if (configQtyMinus) {
+    configQtyMinus.addEventListener("click", function () {
+      if (configState.qty > 1) {
+        setConfigQty(configState.qty - 1);
+        showConfigFeedback("");
+        refreshConfigSubtotal();
+      }
+    });
+  }
+
+  if (configQtyPlus) {
+    configQtyPlus.addEventListener("click", function () {
+      if (configState.qty < MAX_QTY_PER_LINE) {
+        setConfigQty(configState.qty + 1);
+        showConfigFeedback("");
+        refreshConfigSubtotal();
+      }
+    });
+  }
+
   configModal.addEventListener("change", function () {
     showConfigFeedback("");
     refreshConfigSubtotal();
@@ -808,8 +1011,25 @@
     });
   }
 
+  function setOrderSubmitLoading(loading) {
+    allOrderSubmitBtns.forEach(function (btn) {
+      if (typeof window.setButtonLoading === "function") {
+        window.setButtonLoading(btn, loading, "提交中...");
+        if (!loading) {
+          btn.disabled = false;
+        }
+      } else {
+        btn.disabled = !!loading;
+      }
+    });
+  }
+
   if (orderForm) {
     orderForm.addEventListener("submit", function (e) {
+      if (isSubmittingOrder) {
+        e.preventDefault();
+        return;
+      }
       syncHiddenInputs();
       if (!cart.length || lastState.couponIneligible) {
         e.preventDefault();
@@ -819,7 +1039,19 @@
             window.bootstrap.Offcanvas.getOrCreateInstance(sheet).show();
           }
         }
+        return;
       }
+      isSubmittingOrder = true;
+      orderForm.dataset.submitting = "1";
+      setOrderSubmitLoading(true);
+    });
+
+    window.addEventListener("pageshow", function () {
+      if (!isSubmittingOrder && orderForm.dataset.submitting !== "1") return;
+      isSubmittingOrder = false;
+      delete orderForm.dataset.submitting;
+      setOrderSubmitLoading(false);
+      renderCart();
     });
   }
 

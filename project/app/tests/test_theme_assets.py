@@ -31,6 +31,38 @@ def _css_blocks(css: str) -> list[tuple[str, str]]:
     ]
 
 
+def _top_level_css_blocks(css: str) -> list[tuple[str, str]]:
+    cleaned = _strip_css_comments(css)
+    blocks: list[tuple[str, str]] = []
+    depth = 0
+    sel_buf: list[str] = []
+    body_buf: list[str] = []
+    current_sel = ""
+    for ch in cleaned:
+        if ch == "{":
+            if depth == 0:
+                current_sel = " ".join("".join(sel_buf).split())
+                sel_buf.clear()
+                body_buf.clear()
+            else:
+                body_buf.append(ch)
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                if current_sel and not current_sel.startswith("@"):
+                    blocks.append((current_sel, "".join(body_buf)))
+                current_sel = ""
+                body_buf.clear()
+            else:
+                body_buf.append(ch)
+        elif depth == 0:
+            sel_buf.append(ch)
+        else:
+            body_buf.append(ch)
+    return blocks
+
+
 def test_all_template_bootstrap_icons_exist_in_vendored_css():
     icons_css = ICONS_CSS_PATH.read_text(encoding="utf-8")
     defined_icons = set(re.findall(r"\.(bi-[a-z0-9-]+):{1,2}before", icons_css))
@@ -142,7 +174,7 @@ def test_focus_visible_rings_and_no_bare_input_outline_suppression():
 
 
 def test_core_component_selectors_are_deduplicated():
-    blocks = _css_blocks(APP_CSS_PATH.read_text(encoding="utf-8"))
+    blocks = _top_level_css_blocks(APP_CSS_PATH.read_text(encoding="utf-8"))
     for selector in (
         ".navbar",
         ".navbar-brand",
@@ -154,6 +186,207 @@ def test_core_component_selectors_are_deduplicated():
         ".badge",
         ".alert-info",
         ".list-group-item",
+        ".menu-section",
+        ".menu-group",
+        ".tabular-nums",
     ):
-        count = sum(1 for sel, _ in blocks if sel == selector)
+        count = sum(
+            1 for sel, _ in blocks if selector in [part.strip() for part in sel.split(",")]
+        )
         assert count == 1, f"Expected 1 rule for {selector}, found {count}"
+
+
+def test_app_css_has_balanced_braces_and_no_orphaned_top_level_declarations():
+    cleaned = _strip_css_comments(APP_CSS_PATH.read_text(encoding="utf-8"))
+    depth = 0
+    top_level_buf: list[str] = []
+    in_string: str | None = None
+    escaped = False
+
+    for idx, ch in enumerate(cleaned):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_string:
+                in_string = None
+            continue
+
+        if ch in ('"', "'"):
+            in_string = ch
+            continue
+
+        if ch == "{":
+            if depth == 0:
+                prelude = "".join(top_level_buf).strip()
+                assert ";" not in prelude, (
+                    f"Found orphaned top-level CSS declaration before '{{': {prelude!r}"
+                )
+                top_level_buf.clear()
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            assert depth >= 0, f"Unmatched closing brace '}}' at offset {idx}"
+        elif depth == 0:
+            top_level_buf.append(ch)
+
+    assert depth == 0, f"Unclosed '{{' in app.css (remaining depth: {depth})"
+    trailing = "".join(top_level_buf).strip()
+    assert not trailing, f"Found trailing orphaned top-level CSS text: {trailing!r}"
+
+
+def test_cart_sheet_footer_and_summary_rules_are_parsed():
+    blocks = _top_level_css_blocks(APP_CSS_PATH.read_text(encoding="utf-8"))
+    footer_bodies = [body for sel, body in blocks if sel == ".cart-sheet .offcanvas-footer"]
+    assert len(footer_bodies) == 1, (
+        f"Expected 1 .cart-sheet .offcanvas-footer rule, found {len(footer_bodies)}"
+    )
+    footer_body = footer_bodies[0]
+    assert re.search(r"flex-wrap\s*:\s*wrap\b", footer_body)
+    assert re.search(r"align-items\s*:\s*center\b", footer_body)
+    assert re.search(r"gap\s*:\s*\.5rem\s+\.75rem\b", footer_body)
+
+    summary_bodies = [body for sel, body in blocks if sel == ".cart-sheet-summary"]
+    assert len(summary_bodies) == 1, (
+        f"Expected 1 .cart-sheet-summary rule, found {len(summary_bodies)}"
+    )
+    assert re.search(r"display\s*:\s*inline-flex\b", summary_bodies[0])
+
+
+def test_app_css_contains_no_important_overrides():
+    cleaned = _strip_css_comments(APP_CSS_PATH.read_text(encoding="utf-8"))
+    matches = re.findall(r"!important", cleaned, flags=re.I)
+    assert not matches, f"app.css must not contain !important overrides (found {len(matches)})"
+
+
+def test_templates_contain_no_inline_style_attributes():
+    offenders = []
+    for template in sorted(TEMPLATES_DIR.rglob("*.html")):
+        text = template.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if re.search(r"\bstyle\s*=", line, flags=re.I):
+                offenders.append(f"{template.relative_to(APP_DIR)}:{lineno}: {line.strip()}")
+    assert not offenders, "Templates must not use inline style attributes:\n" + "\n".join(offenders)
+
+
+def test_typography_tokens_font_stack_and_valid_weights():
+    css = _strip_css_comments(APP_CSS_PATH.read_text(encoding="utf-8"))
+    blocks = _css_blocks(css)
+
+    root_bodies = [body for sel, body in blocks if sel == ":root"]
+    assert root_bodies, "Missing :root rule in app.css"
+    root_css = "\n".join(root_bodies)
+    for token in (
+        "--type-page-title-size",
+        "--type-page-title-lh",
+        "--type-section-title-size",
+        "--type-section-title-lh",
+        "--type-subsection-title-size",
+        "--type-subsection-title-lh",
+        "--type-label-size",
+        "--type-label-lh",
+        "--type-weight-regular",
+        "--type-weight-medium",
+        "--type-weight-bold",
+    ):
+        assert token in root_css, f":root is missing typography token {token}"
+
+    body_blocks = [body for sel, body in blocks if sel == "body"]
+    assert body_blocks, "Missing body rule in app.css"
+    for fallback in ("Roboto", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei"):
+        assert fallback in body_blocks[0], f"body font-family missing fallback {fallback}"
+
+    assert not re.search(r"font-weight\s*:\s*600\b", css), (
+        "app.css must not declare unloaded font-weight: 600"
+    )
+
+
+def test_heading_classes_uppercase_cleanup_and_tabular_nums_deduplication():
+    css = _strip_css_comments(APP_CSS_PATH.read_text(encoding="utf-8"))
+    blocks = _css_blocks(css)
+
+    for required_cls in (".page-title", ".section-title", ".subsection-title"):
+        assert any(sel == required_cls for sel, _ in blocks), f"Missing {required_cls} rule"
+
+    menu_section_count = sum(1 for sel, _ in blocks if sel == ".menu-section")
+    assert menu_section_count == 1, f"Expected 1 .menu-section rule, found {menu_section_count}"
+
+    tabular_blocks = [
+        sel for sel, _ in blocks
+        if ".tabular-nums" in [part.strip() for part in sel.split(",")]
+    ]
+    assert len(tabular_blocks) == 1, f"Expected 1 .tabular-nums rule, found {tabular_blocks}"
+
+    uppercase_selectors = [
+        sel for sel, body in blocks if re.search(r"text-transform\s*:\s*uppercase\b", body)
+    ]
+    assert uppercase_selectors == [".error-code"], (
+        f"Only .error-code should use text-transform: uppercase, found {uppercase_selectors}"
+    )
+
+    for numeric_sel in (
+        ".drink-price",
+        ".drink-subtotal",
+        ".cart-bar-total",
+        ".cart-bar-subtotal",
+        ".coupon-amount",
+        ".price-was",
+        ".stat-value",
+        ".pickup-no",
+    ):
+        matched = [
+            body
+            for sel, body in blocks
+            if numeric_sel in [part.strip() for part in sel.split(",")]
+        ]
+        assert matched, f"Missing CSS rule for {numeric_sel}"
+        assert re.search(r"font-variant-numeric\s*:\s*tabular-nums\b", "\n".join(matched)), (
+            f"{numeric_sel} must enable font-variant-numeric: tabular-nums"
+        )
+
+
+def test_all_pages_have_single_h1_clean_outline_and_preserved_anchors():
+    page_templates = (
+        "cashier.html",
+        "coupons.html",
+        "error.html",
+        "login.html",
+        "maker.html",
+        "manager.html",
+        "manager_crm.html",
+        "me.html",
+        "menu.html",
+        "orders.html",
+        "staff_login.html",
+        "stocker.html",
+    )
+
+    for name in page_templates:
+        text = (TEMPLATES_DIR / name).read_text(encoding="utf-8")
+        headings = [int(lvl) for lvl in re.findall(r"<h([1-6])\b", text)]
+        assert headings.count(1) == 1, f"{name} must contain exactly one <h1>, found {headings}"
+        assert headings[0] == 1, f"{name} first heading must be <h1>, found {headings}"
+        assert all(lvl in (1, 2, 3) for lvl in headings), (
+            f"{name} should only use h1/h2/h3 headings, found {headings}"
+        )
+
+    for login_tpl in ("login.html", "staff_login.html"):
+        text = (TEMPLATES_DIR / login_tpl).read_text(encoding="utf-8")
+        h1_match = re.search(r"<h1\b[^>]*>", text)
+        assert h1_match, f"{login_tpl} missing <h1>"
+        assert "card-title" not in h1_match.group(0), (
+            f"{login_tpl} <h1> must not carry .card-title"
+        )
+        assert "page-title" in h1_match.group(0), f"{login_tpl} <h1> should carry .page-title"
+
+    anchor_checks = {
+        "_menu_cards.html": 'id="menu-heading-',
+        "_cart_shell.html": 'id="cartSheetLabel"',
+        "manager.html": 'id="drawer-title"',
+        "manager_crm.html": 'id="newTemplateModalLabel"',
+        "stocker.html": 'id="lossConfirmTitle"',
+    }
+    for name, anchor in anchor_checks.items():
+        text = (TEMPLATES_DIR / name).read_text(encoding="utf-8")
+        assert anchor in text, f"{name} is missing required anchor {anchor}"

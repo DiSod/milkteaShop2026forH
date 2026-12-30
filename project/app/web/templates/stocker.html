@@ -1,17 +1,18 @@
 {% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}库管员工作台{% endblock %}
 {% block content %}
-<h4 class="mb-3">库管员工作台</h4>
+<h1 class="page-title mb-3">库管员工作台</h1>
 <p class="text-muted small">
   每一次数量变化都会落一条 <code>tbl_stock_ledger</code> —— 库里 <code>qty_on_hand</code>
   必须等于流水之和（<code>regression.sql</code> TC-12 逐原料核对）。
   收货按采购单走 <code>PURCHASE_IN</code>，报损走 <code>LOSS + MANUAL</code>；
-  <strong>盘点差异（<code>STOCKTAKE</code>）是 D5 明确延后的事，这里没有假入口。</strong>
+  <strong>实盘盘点复用 <code>dbo.usp_stock_adjust</code> 双向台账规则（正向盘盈写 <code>PURCHASE_IN + MANUAL</code>、负向盘亏写 <code>LOSS + MANUAL</code>，整批原子平账）；独立 <code>STOCKTAKE</code> 枚举仍按 D5 保留待扩展。</strong>
 </p>
 
 {% if drift %}
 <div class="alert alert-danger">
-  <strong>台账不平！</strong>以下原料的 <code>qty_on_hand</code> 与流水合计不一致：
+  <strong>台账不平！</strong>以下原料的当前库存与流水合计不一致：
   {% for d in drift %}{{ d[1] }}（{{ d[2]|fmtqty }} vs {{ d[3]|fmtqty }}）{% endfor %}
 </div>
 {% endif %}
@@ -76,6 +77,21 @@
       <span class="tab-count">{{ ingredients|length }}</span>
     </button>
   </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {{ 'active' if active_tab == 'stocktake' }}"
+            id="tab-stocktake"
+            data-bs-toggle="tab"
+            data-bs-target="#pane-stocktake"
+            data-tab="stocktake"
+            type="button"
+            role="tab"
+            aria-controls="pane-stocktake"
+            aria-selected="{{ 'true' if active_tab == 'stocktake' else 'false' }}">
+      <i class="bi bi-clipboard-check"></i>
+      <span>实盘盘点</span>
+      <span class="tab-count">{{ ingredients|length }}</span>
+    </button>
+  </li>
 </ul>
 
 <div class="tab-content pt-3" id="stockerTabContent">
@@ -85,9 +101,9 @@
        role="tabpanel"
        aria-labelledby="tab-receive"
        tabindex="0">
-    <h6 class="mt-2">待收货采购明细（{{ open_lines|length }} 条）</h6>
+    <h2 class="section-title mt-2 tabular-nums">待收货采购明细（{{ open_lines|length }} 条）</h2>
     {% if open_lines %}
-    <div class="table-responsive">
+    <div class="table-responsive surface-card">
       <table class="table align-middle">
         <thead>
           <tr>
@@ -98,7 +114,7 @@
             <th class="text-end">已收</th>
             <th class="text-end">待收</th>
             <th class="text-end">单价</th>
-            <th style="width:14rem">本次收货</th>
+            <th class="col-w-xl">本次收货</th>
           </tr>
         </thead>
         <tbody>
@@ -116,15 +132,14 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="detail_id" value="{{ l[0] }}">
                 <input type="hidden" name="tab" value="receive">
-                <input class="form-control form-control-sm text-end tabular-nums"
+                <input class="form-control form-control-sm text-end tabular-nums input-w-md"
                        type="number"
                        name="qty"
                        min="0.001"
                        max="{{ l[10]|fmtqty }}"
                        step="0.001"
                        required
-                       value="{{ l[10]|fmtqty }}"
-                       style="width:7rem">
+                       value="{{ l[10]|fmtqty }}">
                 <button class="btn btn-sm btn-outline-success" type="submit">收货</button>
               </form>
             </td>
@@ -134,7 +149,13 @@
       </table>
     </div>
     {% else %}
-    <p class="text-muted">没有待收货的采购明细。</p>
+    {{ empty_state(
+      icon='bi-truck',
+      title='没有待收货的采购明细',
+      subtitle='当前所有采购单均已收货入库，可在「库存与报损」查看最新结存。',
+      action_label='查看库存与报损',
+      action_attrs='data-switch-tab="inventory"'
+    ) }}
     {% endif %}
   </div>
 
@@ -158,7 +179,7 @@
     <form id="poFromAlertsForm" method="post" action="{{ url_for('manager.create_purchase_orders_from_alerts') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="stocker-po-header mt-2 mb-3">
-        <h6 class="mt-0 mb-0">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h6>
+        <h2 class="section-title mt-0 mb-0 tabular-nums">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h2>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="text-muted small">按供应商自动分组生成采购单</span>
           <button class="btn btn-primary btn-sm"
@@ -170,11 +191,11 @@
           </button>
         </div>
       </div>
-      <div class="table-responsive">
+      <div class="table-responsive surface-card">
         <table class="table align-middle stocker-po-table">
           <thead>
             <tr>
-              <th style="width:2.5rem">
+              <th class="col-w-check">
                 <input class="form-check-input"
                        id="select-all-low-stock"
                        type="checkbox"
@@ -184,9 +205,9 @@
               <th>原料</th>
               <th class="text-end">结存 / 补货点</th>
               <th>预警</th>
-              <th style="min-width:10.5rem">供应商</th>
-              <th class="text-end" style="width:8.5rem">建议采购量</th>
-              <th class="text-end" style="width:7.5rem">单价 (元)</th>
+              <th class="col-min-w-supplier">供应商</th>
+              <th class="text-end col-w-md">建议采购量</th>
+              <th class="text-end col-w-sm">单价 (元)</th>
             </tr>
           </thead>
           <tbody>
@@ -208,7 +229,7 @@
                 <span class="text-muted small">{{ a[1] }}</span>
                 {% if in_transit %}
                   <div class="mt-1">
-                    <span class="badge bg-info text-dark"
+                    <span class="badge bg-info tabular-nums"
                           title="已有在途采购单，默认不勾选以避免重复下单">
                       在途 {{ in_transit.purchase_nos|join('、') }}（待收 {{ in_transit.qty_remaining|fmtqty }} {{ a[3] }}）
                     </span>
@@ -267,9 +288,9 @@
       </div>
     </form>
     {% else %}
-    <h6 class="mt-2">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h6>
+    <h2 class="section-title mt-2 tabular-nums">低于补货点的原料（{{ low_stock_alerts|length }} 条）</h2>
     {% if low_stock_alerts %}
-    <div class="table-responsive">
+    <div class="table-responsive surface-card">
       <table class="table align-middle">
         <thead>
           <tr>
@@ -280,7 +301,7 @@
             <th class="text-end">目标水位</th>
             <th class="text-end">建议进货</th>
             <th>预警</th>
-            <th class="text-end" style="width:9rem">沽清状态</th>
+            <th class="text-end col-w-lg">沽清状态</th>
           </tr>
         </thead>
         <tbody>
@@ -291,7 +312,7 @@
             <td>
               {{ a[2] }} <span class="text-muted small">{{ a[1] }}</span>
               {% if in_transit %}
-                <span class="badge bg-info text-dark ms-1">在途 {{ in_transit.purchase_nos|join('、') }}</span>
+                <span class="badge bg-info ms-1 tabular-nums">在途 {{ in_transit.purchase_nos|join('、') }}</span>
               {% endif %}
             </td>
             <td>{{ a[3] }}</td>
@@ -322,13 +343,18 @@
       </table>
     </div>
     {% else %}
-    <p class="text-muted">所有原料都在补货点之上。</p>
+    {{ empty_state(
+      icon='bi-check-circle',
+      title='所有原料都在补货点之上',
+      subtitle='当前库存水位健康，暂无需要补货的原料。',
+      variant='compact'
+    ) }}
     {% endif %}
     {% endif %}
 
-    <h6 class="mt-4">人工沽清的原料（{{ manual_sold_out|length }} 条）</h6>
+    <h2 class="section-title mt-4 tabular-nums">人工沽清的原料（{{ manual_sold_out|length }} 条）</h2>
     {% if manual_sold_out %}
-    <div class="table-responsive">
+    <div class="table-responsive surface-card">
       <table class="table align-middle">
         <thead>
           <tr>
@@ -337,18 +363,18 @@
             <th class="text-end">当前结存</th>
             <th class="text-end">补货点</th>
             <th>状态</th>
-            <th style="width:9rem">操作</th>
+            <th class="col-w-lg">操作</th>
           </tr>
         </thead>
         <tbody>
         {% for a in manual_sold_out %}
           <tr>
             <td>{{ a[2] }} <span class="text-muted small">{{ a[1] }}</span></td>
-            <td>{{ a[3] }}</td>
-            <td class="text-end">{{ a[5]|fmtqty }}</td>
-            <td class="text-end">{{ a[6]|fmtqty }}</td>
-            <td><span class="badge bg-secondary">{{ a[9] }}</span></td>
-            <td>
+            <td class="cell-nowrap">{{ a[3] }}</td>
+            <td class="text-end tabular-nums cell-nowrap">{{ a[5]|fmtqty }}</td>
+            <td class="text-end tabular-nums cell-nowrap">{{ a[6]|fmtqty }}</td>
+            <td class="cell-nowrap"><span class="badge bg-secondary">{{ a[9] }}</span></td>
+            <td class="cell-nowrap">
               <form class="d-inline" method="post" action="{{ url_for('stocker.toggle_sold_out') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="ingredient_id" value="{{ a[0] }}">
@@ -363,7 +389,14 @@
       </table>
     </div>
     {% else %}
-    <p class="text-muted">当前没有人工沽清的原料。</p>
+    {{ empty_state(
+      icon='bi-box-seam',
+      title='当前没有人工沽清的原料',
+      subtitle='如需临时停售某原料，可在「库存与报损」列表中手工沽清。',
+      action_label='前往库存列表',
+      action_attrs='data-switch-tab="inventory"',
+      variant='compact'
+    ) }}
     {% endif %}
   </div>
 
@@ -396,26 +429,22 @@
           停用 <span class="filter-pill-count">{{ inactive_count.n }}</span>
         </button>
       </div>
-      <div class="stocker-result-count small text-muted ms-md-auto">
-        显示 <strong data-inventory-count>{{ ingredients|length }}</strong> / {{ ingredients|length }} 种原料
+      <div class="stocker-result-count small text-muted ms-md-auto tabular-nums">
+        显示 <strong class="tabular-nums" data-inventory-count>{{ ingredients|length }}</strong> / {{ ingredients|length }} 种原料
       </div>
     </div>
 
-    <div class="table-responsive">
+    <div class="table-responsive surface-card">
       <table class="table align-middle stocker-inventory-table">
         <thead>
           <tr>
-            <th>#</th>
-            <th>编码</th>
             <th>原料</th>
-            <th>单位</th>
-            <th>规格</th>
             <th class="text-end">结存</th>
             <th class="text-end">补货点</th>
             <th class="text-end">成本</th>
             <th>状态</th>
             <th>沽清</th>
-            <th>报损</th>
+            <th class="text-end">报损</th>
           </tr>
         </thead>
         <tbody>
@@ -425,20 +454,25 @@
               data-low-stock="{{ '1' if i[5] <= i[6] else '0' }}"
               data-sold-out="{{ '1' if i[9] else '0' }}"
               data-inactive="{{ '1' if not i[10] else '0' }}">
-            <td>{{ loop.index }}</td>
-            <td><code>{{ i[1] }}</code></td>
-            <td>{{ i[2] }}</td>
-            <td>{{ i[3] }}</td>
-            <td class="text-muted small">{{ i[4] }}</td>
-            <td class="text-end">{{ i[5]|fmtqty }}</td>
-            <td class="text-end">{{ i[6]|fmtqty }}</td>
-            <td class="text-end">{{ i[8]|fmtprice }}</td>
-            <td>
+            <td class="cell-wrap">
+              <div class="table-cell-title">{{ i[2] }}</div>
+              <div class="table-cell-sub">
+                <code class="tabular-nums">{{ i[1] }}</code>{% if i[4] %} · {{ i[4] }}{% endif %}
+              </div>
+            </td>
+            <td class="text-end tabular-nums cell-nowrap fw-medium">
+              {{ i[5]|fmtqty }} <span class="text-muted small fw-normal">{{ i[3] }}</span>
+            </td>
+            <td class="text-end tabular-nums cell-nowrap text-muted">
+              {{ i[6]|fmtqty }} <span class="small">{{ i[3] }}</span>
+            </td>
+            <td class="text-end tabular-nums cell-nowrap">¥{{ i[8]|fmtprice }}</td>
+            <td class="cell-nowrap">
               {% if i[9] %}<span class="badge bg-secondary">手工沽清</span>{% elif i[10] %}<span class="badge bg-success">在售中</span>{% endif %}
               {% if not i[10] %}<span class="badge bg-dark">停用</span>{% endif %}
               {% if i[5] <= i[6] %}<span class="badge bg-warning">低于补货点</span>{% endif %}
             </td>
-            <td>
+            <td class="cell-nowrap">
               {% if i[10] %}
               <form class="d-inline" method="post" action="{{ url_for('stocker.toggle_sold_out') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -453,49 +487,198 @@
               <span class="text-muted small">—</span>
               {% endif %}
             </td>
-            <td>
-              <form class="d-flex gap-1"
-                    method="post"
-                    action="{{ url_for('stocker.report_loss') }}"
-                    data-loss-form
-                    data-ingredient-name="{{ i[2] }}"
-                    data-ingredient-code="{{ i[1] }}"
-                    data-unit="{{ i[3] }}"
-                    data-on-hand="{{ i[5]|fmtqty }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="ingredient_id" value="{{ i[0] }}">
-                <input type="hidden" name="tab" value="inventory">
-                <input class="form-control form-control-sm text-end"
-                       type="number"
-                       name="qty"
-                       min="0.001"
-                       max="{{ i[5]|fmtqty }}"
-                       step="0.001"
-                       required
-                       {% if i[5] <= 0 %}disabled{% endif %}
-                       placeholder="数量"
-                       style="width:5.5rem">
-                <input class="form-control form-control-sm"
-                       type="text"
-                       name="remark"
-                       required
-                       maxlength="100"
-                       {% if i[5] <= 0 %}disabled{% endif %}
-                       placeholder="原因（必填）"
-                       style="width:8rem">
-                <button class="btn btn-sm btn-outline-danger"
-                        type="submit"
-                        {% if i[5] <= 0 %}disabled title="当前无结存，无法报损"{% endif %}>报损</button>
-              </form>
+            <td class="text-end cell-nowrap">
+              <button class="btn btn-sm btn-outline-danger"
+                      type="button"
+                      data-loss-trigger
+                      data-ingredient-id="{{ i[0] }}"
+                      data-ingredient-name="{{ i[2] }}"
+                      data-ingredient-code="{{ i[1] }}"
+                      data-unit="{{ i[3] }}"
+                      data-on-hand="{{ i[5]|fmtqty }}"
+                      {% if i[5] <= 0 %}disabled title="当前无结存，无法报损"{% endif %}>报损</button>
             </td>
           </tr>
         {% endfor %}
-          <tr data-inventory-empty hidden>
-            <td colspan="11" class="text-center text-muted py-4">没有符合条件的原料。</td>
+          <tr data-inventory-empty{% if ingredients %} hidden{% endif %}>
+            <td colspan="7">
+              {{ empty_state(
+                icon='bi-funnel',
+                title='没有符合条件的原料',
+                subtitle='试试更换搜索关键词，或重置状态筛选查看全部原料。',
+                action_label='重置筛选',
+                action_attrs='data-inventory-reset',
+                variant='compact'
+              ) }}
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
+  </div>
+
+  {# ==================== Tab 4: 实盘盘点 ==================== #}
+  <div class="tab-pane fade {{ 'show active' if active_tab == 'stocktake' }}"
+       id="pane-stocktake"
+       role="tabpanel"
+       aria-labelledby="tab-stocktake"
+       tabindex="0">
+    <form id="stocktakeForm" method="post" action="{{ url_for('stocker.submit_stocktake') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="tab" value="stocktake">
+
+      {# 顶部纯白圆角汇总操作条 #}
+      <div class="stocktake-toolbar mb-3">
+        <div class="stocktake-toolbar-left">
+          <div class="stocktake-search">
+            <i class="bi bi-search stocktake-search-icon"></i>
+            <input class="form-control form-control-sm stocktake-search-input"
+                   id="stocktake-search"
+                   type="search"
+                   placeholder="搜索原料名称或编码"
+                   aria-label="搜索原料名称或编码">
+          </div>
+          <label class="stocktake-diff-toggle" for="stocktake-diff-only">
+            <input class="form-check-input mt-0" id="stocktake-diff-only" type="checkbox">
+            <span>仅看有差异项</span>
+          </label>
+        </div>
+
+        <div class="stocktake-stats" aria-live="polite">
+          <span class="stocktake-pill stocktake-pill-neutral tabular-nums" id="stocktake-stat-filled">
+            已填 0 项
+          </span>
+          <span class="stocktake-pill stocktake-pill-neutral tabular-nums" id="stocktake-stat-variance">
+            盘盈 0 项 / 盘亏 0 项
+          </span>
+          <span class="stocktake-pill stocktake-pill-neutral tabular-nums fw-medium" id="stocktake-stat-cost">
+            估算成本净影响 ¥0.00
+          </span>
+        </div>
+
+        <div class="stocktake-toolbar-right">
+          <input class="form-control form-control-sm stocktake-default-remark"
+                 id="stocktake-default-remark"
+                 name="default_remark"
+                 type="text"
+                 maxlength="180"
+                 placeholder="如：12月24日闭店日盘"
+                 aria-label="统一盘点说明">
+          <button class="btn btn-outline-secondary btn-sm stocktake-clear-btn"
+                  id="stocktake-clear-btn"
+                  type="button">
+            清空录入
+          </button>
+          <button class="btn btn-primary btn-sm stocktake-review-btn"
+                  id="stocktake-review-btn"
+                  type="button">
+            复核并提交盘点
+          </button>
+          <noscript>
+            <button class="btn btn-primary btn-sm" type="submit">直接提交盘点</button>
+          </noscript>
+        </div>
+      </div>
+
+      <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 px-3 mb-3 d-none"
+           id="stocktake-inline-alert"
+           role="alert">
+        <span class="small" data-stocktake-alert-text></span>
+        <button type="button" class="btn-close btn-sm" aria-label="关闭提示" data-stocktake-alert-close></button>
+      </div>
+
+      {# 实盘盘点数据表格卡片 #}
+      <div class="table-responsive surface-card">
+        <table class="table align-middle mb-0 stocktake-table">
+            <thead>
+              <tr>
+                <th>编码</th>
+                <th>原料</th>
+                <th>规格</th>
+                <th class="text-end">账面结存</th>
+                <th class="text-end">移动成本</th>
+                <th class="text-end">实盘数量</th>
+                <th class="text-end">盈亏差异</th>
+                <th class="text-end">成本影响</th>
+                <th>行级备注</th>
+              </tr>
+            </thead>
+            <tbody id="stocktake-tbody">
+            {% for i in ingredients %}
+              {% set is_active = i[10] %}
+              {% set is_zero_active = is_active and (i[5] <= 0) %}
+              <tr class="{{ 'stocktake-row-inactive' if not is_active }}"
+                  data-stocktake-row
+                  data-ingredient-id="{{ i[0] }}"
+                  data-code="{{ i[1] }}"
+                  data-name="{{ i[2] }}"
+                  data-unit="{{ i[3] }}"
+                  data-book="{{ i[5]|fmtqty }}"
+                  data-cost="{{ i[8] }}"
+                  data-disabled="{{ 'false' if is_active else 'true' }}"
+                  data-search="{{ (i[2] ~ ' ' ~ i[1])|lower }}"
+                  data-has-diff="false">
+                <td class="text-muted tabular-nums text-nowrap"><code>{{ i[1] }}</code></td>
+                <td class="fw-medium text-nowrap">
+                  <span>{{ i[2] }}</span>
+                  {% if not is_active %}
+                    <span class="badge stocktake-badge-inactive ms-1">停用</span>
+                  {% endif %}
+                </td>
+                <td class="text-muted small text-nowrap">{{ i[4] }}</td>
+                <td class="text-end tabular-nums text-nowrap">
+                  {% if is_zero_active %}
+                    <span class="badge stocktake-badge-zero me-1">零库存可复盘</span>
+                  {% endif %}
+                  <span>{{ i[5]|fmtqty }} {{ i[3] }}</span>
+                </td>
+                <td class="text-end tabular-nums text-muted text-nowrap">¥{{ i[8]|fmtprice }}/{{ i[3] }}</td>
+                <td class="text-end text-nowrap">
+                  {% if is_active %}
+                    <input type="hidden" name="ingredient_ids" value="{{ i[0] }}">
+                  {% endif %}
+                  <div class="stocktake-qty-wrap">
+                    <input class="form-control form-control-sm text-end tabular-nums stocktake-actual-input"
+                           type="number"
+                           name="actual_qty_{{ i[0] }}"
+                           min="0"
+                           max="999999999.999"
+                           step="0.001"
+                           {% if not is_active %}disabled placeholder="-"{% else %}placeholder="输入实盘"{% endif %}
+                           aria-label="{{ i[2] }} 实盘数量"
+                           data-stocktake-actual>
+                    <span class="stocktake-unit text-muted small">{{ i[3] }}</span>
+                  </div>
+                </td>
+                <td class="text-end tabular-nums fw-medium text-muted text-nowrap" data-stocktake-diff>-</td>
+                <td class="text-end tabular-nums fw-medium text-muted text-nowrap" data-stocktake-impact>-</td>
+                <td class="text-nowrap">
+                  <input class="form-control form-control-sm stocktake-row-remark"
+                         type="text"
+                         name="remark_{{ i[0] }}"
+                         maxlength="180"
+                         {% if not is_active %}disabled placeholder="已停用"{% else %}placeholder="添加备注"{% endif %}
+                         aria-label="{{ i[2] }} 行级备注"
+                         data-stocktake-remark>
+                </td>
+              </tr>
+            {% endfor %}
+              <tr data-stocktake-empty{% if ingredients %} hidden{% endif %}>
+                <td colspan="9">
+                  {{ empty_state(
+                    icon='bi-funnel',
+                    title='没有符合条件的原料',
+                    subtitle='试试更换搜索关键词，或取消「仅看有差异项」查看全部原料。',
+                    action_label='重置筛选',
+                    action_attrs='data-stocktake-reset',
+                    variant='compact'
+                  ) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -550,7 +733,7 @@
       </form>
 
       {% if ledger_rows %}
-      <div class="table-responsive">
+      <div class="table-responsive table-flush">
         <table class="table align-middle mb-0 stocker-ledger-table">
           <thead>
             <tr>
@@ -568,20 +751,20 @@
             {% set ltype = row[6] %}
             {% set qty_val = row[7] %}
             <tr>
-              <td class="text-muted tabular-nums text-nowrap">{{ row[1]|dtminute }}</td>
-              <td>
+              <td class="text-muted tabular-nums cell-nowrap">{{ row[1]|dtminute }}</td>
+              <td class="cell-nowrap">
                 <span class="fw-medium">{{ row[4] }}</span>
                 <span class="text-muted small">{{ row[3] }}</span>
               </td>
-              <td>
+              <td class="cell-nowrap">
                 <span class="badge ledger-badge-{{ ltype|lower }}">
                   {{ type_labels.get(ltype, ltype) }}
                 </span>
               </td>
-              <td class="text-end tabular-nums fw-medium {{ 'text-success' if qty_val > 0 else ('text-danger' if ltype == 'LOSS' else 'text-muted') }}">
+              <td class="text-end tabular-nums cell-nowrap fw-medium {{ 'text-success' if qty_val > 0 else ('text-danger' if ltype == 'LOSS' else 'text-muted') }}">
                 {% if qty_val > 0 %}+{% endif %}{{ qty_val|fmtqty }} {{ row[5] }}
               </td>
-              <td class="tabular-nums text-nowrap">
+              <td class="tabular-nums cell-nowrap">
                 {% if row[11] %}
                   <code>{{ row[11] }}</code>
                 {% elif row[10] %}
@@ -592,7 +775,7 @@
                   <span class="text-muted">手工登记</span>
                 {% endif %}
               </td>
-              <td>
+              <td class="cell-nowrap">
                 {% if row[13] %}
                   {{ row[13] }}
                 {% elif row[12] %}
@@ -601,47 +784,132 @@
                   <span class="text-muted">系统自动</span>
                 {% endif %}
               </td>
-              <td class="text-muted">{{ row[14] or '—' }}</td>
+              <td class="text-muted cell-wrap">{{ row[14] or '—' }}</td>
             </tr>
           {% endfor %}
           </tbody>
         </table>
       </div>
       {% else %}
-      <p class="text-muted mb-0">没有符合条件的库存流水记录。</p>
+      {{ empty_state(
+        icon='bi-clock-history',
+        title='没有符合条件的库存流水记录',
+        subtitle='调整原料或变动类型筛选条件后重试。',
+        action_label='重置筛选' if (cur_filters.ingredient_id or cur_filters.ledger_type) else '',
+        action_href=url_for('stocker.index', tab=active_tab, show_ledger=1) if (cur_filters.ingredient_id or cur_filters.ledger_type) else '',
+        variant='compact'
+      ) }}
       {% endif %}
     </div>
   </div>
 </section>
 
-{# 报损二次确认弹窗（所有行共用） #}
+{# 报损录入与确认弹窗（所有行共用） #}
 <div class="modal fade" id="lossConfirmModal" tabindex="-1" aria-labelledby="lossConfirmTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content drink-modal">
+    <div class="modal-content drink-modal staff-modal">
       <div class="modal-header">
         <div>
-          <h5 class="modal-title" id="lossConfirmTitle">确认登记报损</h5>
+          <h3 class="modal-title" id="lossConfirmTitle">确认登记报损</h3>
           <p class="modal-sub">确认后将扣减原料结存并写入 <code>LOSS</code> 库存流水。</p>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
+      <form id="lossModalForm" method="post" action="{{ url_for('stocker.report_loss') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="ingredient_id" value="" data-loss-ingredient-id>
+        <input type="hidden" name="tab" value="inventory">
+        <div class="modal-body">
+          <div class="loss-summary-box mb-3">
+            <div>
+              <div class="fw-medium" data-confirm-ingredient>—</div>
+              <div class="small text-muted">当前结存</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-medium tabular-nums" data-confirm-before>—</div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="lossQtyInput">
+              报损数量 <span class="text-danger">*</span>
+            </label>
+            <div class="input-group input-group-sm">
+              <input class="form-control form-control-sm text-end tabular-nums"
+                     id="lossQtyInput"
+                     name="qty"
+                     type="number"
+                     min="0.001"
+                     step="0.001"
+                     required
+                     placeholder="请输入报损数量"
+                     data-loss-qty>
+              <span class="input-group-text" data-loss-unit>—</span>
+            </div>
+            <div class="form-text text-danger d-none" data-loss-qty-error></div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label" for="lossRemarkInput">
+              报损原因 <span class="text-danger">*</span>
+            </label>
+            <textarea class="form-control form-control-sm"
+                      id="lossRemarkInput"
+                      name="remark"
+                      rows="2"
+                      maxlength="100"
+                      required
+                      placeholder="请输入报损原因，如：受潮结块、过期处理等"
+                      data-loss-remark></textarea>
+          </div>
+
+          <div class="loss-preview-row">
+            <span class="text-muted">预计结存</span>
+            <span class="fw-medium tabular-nums loss-preview-value" data-confirm-after>—</span>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-danger" data-loss-confirm>确认报损</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# 实盘盘点批量确认弹窗 #}
+<div class="modal fade" id="stocktakeConfirmModal" tabindex="-1" aria-labelledby="stocktakeConfirmTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+    <div class="modal-content drink-modal staff-modal">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="stocktakeConfirmTitle">复核并确认提交实盘盘点</h3>
+          <p class="modal-sub">仅列出存在差异的原料；确认后将在同一事务内调用 <code>dbo.usp_stock_adjust</code> 原子更新结存并写流水。</p>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
       <div class="modal-body">
-        <dl class="row mb-0 stocker-confirm-dl">
-          <dt class="col-4 text-muted">原料</dt>
-          <dd class="col-8 fw-medium" data-confirm-ingredient></dd>
-          <dt class="col-4 text-muted">当前结存</dt>
-          <dd class="col-8" data-confirm-before></dd>
-          <dt class="col-4 text-muted">本次报损</dt>
-          <dd class="col-8 text-danger fw-medium" data-confirm-qty></dd>
-          <dt class="col-4 text-muted">预计结存</dt>
-          <dd class="col-8 fw-medium" data-confirm-after></dd>
-          <dt class="col-4 text-muted">报损原因</dt>
-          <dd class="col-8" data-confirm-remark></dd>
-        </dl>
+        <div class="stocktake-modal-summary mb-3" data-stocktake-modal-summary></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0 stocktake-confirm-table">
+            <thead>
+              <tr>
+                <th>原料</th>
+                <th class="text-end">账面结存</th>
+                <th class="text-end">实盘数量</th>
+                <th class="text-end">盈亏差异</th>
+                <th>流水方向</th>
+                <th class="text-end">成本影响</th>
+                <th>合并原因</th>
+              </tr>
+            </thead>
+            <tbody data-stocktake-confirm-body></tbody>
+          </table>
+        </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-danger btn-sm" data-loss-confirm>确认报损</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">返回修改</button>
+        <button type="button" class="btn btn-primary" data-stocktake-confirm>确认提交盘点</button>
       </div>
     </div>
   </div>

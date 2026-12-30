@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}店长工作台{% endblock %}
 {% block content %}
-<h4 class="mb-3">店长工作台</h4>
+<h1 class="page-title mb-3">店长工作台</h1>
 <p class="text-muted small">
   日报与区间汇总分别调 <code>dbo.usp_daily_report</code> 与 <code>dbo.usp_sales_report</code>，
   商品排行来自 <code>dbo.fn_sales_summary</code>（第 10 周任务⑥：统计在库内、页面只调用）；
@@ -9,63 +10,86 @@
   历史订单仍指向这个商品，硬删会让明细失去引用。
 </p>
 
+<h2 class="visually-hidden">经营趋势概览</h2>
+{% set has_trend = charts and charts.trend and charts.trend.labels %}
+{% set has_top = charts and charts.top and charts.top.labels %}
 <div class="row g-3 mt-1">
   <div class="col-lg-7">
     <div class="card chart-card">
       <div class="card-body">
-        <h6 class="card-title mb-1">近 7 天趋势</h6>
-        <p class="chart-sub">柱＝实收（元，左轴）　线＝订单数（右轴）· 只列有订单的营业日，<strong>断档处断开不连线</strong>（浅色标签为无记录区间）</p>
-        <div class="chart-holder"><canvas id="trendChart"></canvas></div>
+        <h3 class="subsection-title mb-1">近 7 天趋势</h3>
+        <p class="chart-sub">只列有订单的营业日，<strong>断档处断开不连线</strong>（浅色标签为无记录区间）</p>
+        <div class="chart-holder chart-holder--trend">
+          <canvas id="trendChart"{% if not has_trend %} hidden{% endif %}></canvas>
+          <div class="chart-empty-layer" data-chart-empty="trend"{% if has_trend %} hidden{% endif %}>
+            {{ empty_state(
+              icon='bi-graph-up',
+              title='近 7 天暂无经营数据',
+              subtitle='产生有效付款订单后将自动绘制营收与订单趋势。',
+              variant='chart'
+            ) }}
+          </div>
+        </div>
       </div>
     </div>
   </div>
   <div class="col-lg-5">
     <div class="card chart-card">
       <div class="card-body">
-        <h6 class="card-title mb-1">销量 Top 10</h6>
+        <h3 class="subsection-title mb-1">销量 Top 10</h3>
         <p class="chart-sub">杯数降序（有效口径 <code>pay_status = 'SUCCESS' AND order_status <> 'CANCELLED'</code>）</p>
-        <div class="chart-holder"><canvas id="topChart"></canvas></div>
+        <div class="chart-holder chart-holder--top">
+          <canvas id="topChart"{% if not has_top %} hidden{% endif %}></canvas>
+          <div class="chart-empty-layer" data-chart-empty="top"{% if has_top %} hidden{% endif %}>
+            {{ empty_state(
+              icon='bi-bar-chart',
+              title='暂无商品销量排行',
+              subtitle='暂无有效付款订单，无法生成销量 Top 10。',
+              variant='chart'
+            ) }}
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 {% if summary %}
-<h6 class="mt-4">区间汇总（最近 {{ summary[0] }} ~ {{ summary[1] }}）</h6>
+<h2 class="section-title mt-4">区间汇总（最近 {{ summary[0] }} ~ {{ summary[1] }}）</h2>
 <div class="row g-3">
   <div class="col-6 col-lg-3">
     <div class="card"><div class="card-body stat-card">
       <div class="stat-label">订单数</div>
-      <div class="stat-value">{{ summary[2] }}</div>
+      <div class="stat-value tabular-nums">{{ summary[2] }}</div>
       <div class="stat-hint">含取消单（看接单流量）</div>
     </div></div>
   </div>
   <div class="col-6 col-lg-3">
     <div class="card"><div class="card-body stat-card">
       <div class="stat-label">销售数量</div>
-      <div class="stat-value">{{ '%.0f'|format(summary[3]) }}<span class="stat-unit">杯</span></div>
+      <div class="stat-value tabular-nums">{{ '%.0f'|format(summary[3]) }}<span class="stat-unit">杯</span></div>
       <div class="stat-hint">已付款且未取消</div>
     </div></div>
   </div>
   <div class="col-6 col-lg-3">
     <div class="card"><div class="card-body stat-card">
       <div class="stat-label">销售金额</div>
-      <div class="stat-value">{{ '%.2f'|format(summary[4]) }}<span class="stat-unit">元</span></div>
+      <div class="stat-value tabular-nums">{{ '%.2f'|format(summary[4]) }}<span class="stat-unit">元</span></div>
       <div class="stat-hint">D 口径实收合计</div>
     </div></div>
   </div>
   <div class="col-6 col-lg-3">
     <div class="card"><div class="card-body stat-card">
       <div class="stat-label">客单价</div>
-      <div class="stat-value">{{ '%.2f'|format(summary[6]) }}<span class="stat-unit">元</span></div>
+      <div class="stat-value tabular-nums">{{ '%.2f'|format(summary[6]) }}<span class="stat-unit">元</span></div>
       <div class="stat-hint">销售金额 / 订单数</div>
     </div></div>
   </div>
 </div>
 
-<h6 class="mt-4">最近 7 天经营日报</h6>
+<h2 class="section-title mt-4">最近 7 天经营日报</h2>
 {% endif %}
-<div class="table-responsive">
+<div class="table-responsive surface-card">
   <table class="table">
     <thead>
       <tr>
@@ -78,23 +102,34 @@
     <tbody>
     {% for r in daily %}
       <tr>
-        <td>{{ r[0] }}</td>
-        <td class="text-end">{{ r[1] }}</td>
-        <td class="text-end">{{ r[2] }}</td>
-        <td class="text-end">{{ r[3] }}</td>
-        <td class="text-end">{{ r[4] }}</td>
-        <td class="text-end">{{ '%.2f'|format(r[5]) }}</td>
-        <td class="text-end">{{ '%.2f'|format(r[6]) }}</td>
-        <td class="text-end">{{ '%.2f'|format(r[7]) }}</td>
-        <td class="text-end">{{ r[8] }}</td>
+        <td class="tabular-nums cell-nowrap">{{ r[0] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ r[1] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ r[2] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ r[3] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ r[4] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(r[5]) }}</td>
+        <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(r[6]) }}</td>
+        <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(r[7]) }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ r[8] }}</td>
+      </tr>
+    {% else %}
+      <tr>
+        <td colspan="9">
+          {{ empty_state(
+            icon='bi-clipboard-data',
+            title='最近 7 天暂无经营日报',
+            subtitle='当前统计区间内没有营业订单记录。',
+            variant='compact'
+          ) }}
+        </td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
 
-<h6 class="mt-4">商品销量 Top 10（有效口径：<code>pay_status = 'SUCCESS'</code>）</h6>
-<div class="table-responsive">
+<h2 class="section-title mt-4">商品销量 Top 10（有效口径：<code>pay_status = 'SUCCESS'</code>）</h2>
+<div class="table-responsive surface-card">
   <table class="table">
     <thead>
       <tr><th>#</th><th>商品</th><th class="text-end">杯数</th><th class="text-end">销售额</th></tr>
@@ -102,10 +137,21 @@
     <tbody>
     {% for t in top_products %}
       <tr>
-        <td>{{ t[0] }}</td>
-        <td>{{ t[1] }}</td>
-        <td class="text-end">{{ t[2] }}</td>
-        <td class="text-end">{{ '%.2f'|format(t[3]) }}</td>
+        <td class="tabular-nums cell-nowrap">{{ t[0] }}</td>
+        <td class="cell-wrap">{{ t[1] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">{{ t[2] }}</td>
+        <td class="text-end tabular-nums cell-nowrap">¥{{ '%.2f'|format(t[3]) }}</td>
+      </tr>
+    {% else %}
+      <tr>
+        <td colspan="4">
+          {{ empty_state(
+            icon='bi-award',
+            title='暂无商品销量数据',
+            subtitle='产生有效付款订单后将自动统计商品销量排行。',
+            variant='compact'
+          ) }}
+        </td>
       </tr>
     {% endfor %}
     </tbody>
@@ -117,9 +163,9 @@
          data-save-new-url="{{ url_for('manager.save_new_product') }}">
   <div class="manager-archive-header">
     <div class="manager-archive-title-group">
-      <h5 class="manager-archive-title">商品档案（{{ products|length }} 个）</h5>
+      <h2 class="section-title manager-archive-title tabular-nums">商品档案（{{ products|length }} 个）</h2>
       {% if missing_recipe_count > 0 %}
-        <span class="manager-missing-pill has-missing" id="missing-recipe-count-badge">
+        <span class="manager-missing-pill has-missing tabular-nums" id="missing-recipe-count-badge">
           <i class="bi bi-exclamation-triangle"></i>
           {{ missing_recipe_count }} 项待补全配方
         </span>
@@ -145,7 +191,7 @@
     </div>
   </div>
 
-  <div class="table-responsive manager-archive-table-wrap">
+  <div class="table-responsive table-flush manager-archive-table-wrap">
     <table class="table align-middle" id="product-archive-table">
       <thead>
         <tr>
@@ -167,7 +213,7 @@
             data-product-id="{{ p[0] }}"
             data-search-text="{{ (p[1] ~ ' ' ~ p[2] ~ ' ' ~ p[3])|lower }}">
           <td class="tabular-nums"><code>{{ p[1] }}</code></td>
-          <td class="{{ 'fw-semibold' if is_missing else 'fw-medium' }}">{{ p[2] }}</td>
+          <td class="{{ 'fw-bold' if is_missing else 'fw-medium' }}">{{ p[2] }}</td>
           <td class="text-muted">{{ p[3] }}</td>
           <td class="text-end tabular-nums">¥{{ '%.2f'|format(p[4]) }}</td>
           <td>
@@ -221,7 +267,32 @@
             </div>
           </td>
         </tr>
+      {% else %}
+        <tr>
+          <td colspan="7">
+            {{ empty_state(
+              icon='bi-cup-straw',
+              title='暂无商品档案',
+              subtitle='点击下方按钮创建第一款饮品并配置配方。',
+              action_label='新建商品与配方',
+              action_attrs='data-open-new-product',
+              variant='compact'
+            ) }}
+          </td>
+        </tr>
       {% endfor %}
+        <tr id="product-archive-search-empty" hidden>
+          <td colspan="7">
+            {{ empty_state(
+              icon='bi-search',
+              title='没有找到匹配的商品',
+              subtitle='请尝试其他编码、名称或分类关键词。',
+              action_label='清空搜索',
+              action_attrs='data-archive-search-clear',
+              variant='compact'
+            ) }}
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -234,7 +305,7 @@
   <header class="manager-drawer-header">
     <div class="manager-drawer-title-wrap">
       <i class="bi bi-list-check manager-drawer-title-icon" aria-hidden="true"></i>
-      <h2 class="manager-drawer-title" id="drawer-title">新建商品与配方</h2>
+      <h2 class="section-title manager-drawer-title" id="drawer-title">新建商品与配方</h2>
     </div>
     <button class="manager-drawer-close" id="btn-close-drawer" type="button" aria-label="关闭抽屉">
       <i class="bi bi-x-lg"></i>
@@ -245,7 +316,7 @@
     <!-- Section 1: 基础信息 -->
     <section>
       <div class="drawer-section-head">
-        <h3 class="drawer-section-title">基础信息</h3>
+        <h3 class="subsection-title drawer-section-title">基础信息</h3>
       </div>
       <div class="drawer-basic-grid">
         <div class="drawer-field-box">
@@ -260,7 +331,7 @@
         </div>
         <div class="drawer-field-box">
           <label class="drawer-field-label" for="drawer-category-id">分类</label>
-          <select class="drawer-field-input" id="drawer-category-id">
+          <select class="form-select drawer-field-input drawer-field-select" id="drawer-category-id">
             {% for c in categories %}
               <option value="{{ c[0] }}">{{ c[2] }}</option>
             {% endfor %}
@@ -286,7 +357,7 @@
     <!-- Section 2: 可售杯型与配方 -->
     <section>
       <div class="drawer-section-head">
-        <h3 class="drawer-section-title">可售杯型与配方</h3>
+        <h3 class="subsection-title drawer-section-title">可售杯型与配方</h3>
         <div class="scale-helper" id="scale-helper-wrap">
           <span>按</span>
           <input class="scale-factor-input tabular-nums" id="scale-factor-input"
@@ -306,18 +377,20 @@
     <!-- Section 3: 行内原料编辑器 -->
     <section>
       <div class="recipe-editor-card">
-        <table class="recipe-editor-table">
-          <thead>
-            <tr>
-              <th>原料</th>
-              <th class="text-end" style="width:5.2rem">用量</th>
-              <th style="width:2.8rem">单位</th>
-              <th class="text-end" style="width:5.2rem">当前库存</th>
-              <th style="width:2.2rem"></th>
-            </tr>
-          </thead>
-          <tbody id="drawer-ingredient-tbody"></tbody>
-        </table>
+        <div class="recipe-editor-table-wrap">
+          <table class="recipe-editor-table">
+            <thead>
+              <tr>
+                <th>原料</th>
+                <th class="text-end col-w-qty">用量</th>
+                <th class="col-w-unit">单位</th>
+                <th class="text-end col-w-qty">当前库存</th>
+                <th class="col-w-icon"></th>
+              </tr>
+            </thead>
+            <tbody id="drawer-ingredient-tbody"></tbody>
+          </table>
+        </div>
         <div class="recipe-add-bar">
           <button class="recipe-add-btn" id="btn-add-ingredient" type="button">
             <i class="bi bi-plus-lg"></i>添加原料
@@ -335,7 +408,7 @@
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex align-items-center gap-2 flex-grow-1">
               <label class="small text-muted mb-0 text-nowrap" for="sugar-ingredient-select">甜味原料</label>
-              <select class="form-select form-select-sm" id="sugar-ingredient-select" style="max-width:12rem"></select>
+              <select class="form-select form-select-sm select-w-sm" id="sugar-ingredient-select"></select>
             </div>
             <div class="d-flex align-items-center gap-1">
               <button class="btn btn-sm btn-outline-primary" id="btn-fill-standard-sugar" type="button">
@@ -373,134 +446,8 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
-<script>
-  (function () {
-    if (typeof Chart === "undefined") return;   // 没加载成功就保持表格，不报错
-    var data = {{ charts|tojson }};
-    var C = {
-      primary: "#146b56",
-      container: "rgba(20, 107, 86, .20)",
-      hover: "rgba(20, 107, 86, .32)",
-      variant: "#dfeee8",
-      ink: "#14201b",
-      muted: "#43564d"
-    };
-    Chart.defaults.font.family = "Roboto, 'Microsoft YaHei', sans-serif";
-    Chart.defaults.font.size = 12;
-    Chart.defaults.color = C.muted;
-
-    var trend = document.getElementById("trendChart");
-    if (trend && data.trend.labels.length) {
-      new Chart(trend, {
-        data: {
-          labels: data.trend.labels,
-          datasets: [
-            {
-              type: "bar",
-              label: "实收（元）",
-              data: data.trend.net,
-              backgroundColor: C.container,
-              hoverBackgroundColor: C.hover,
-              borderColor: C.primary,
-              borderWidth: 1,
-              borderRadius: 6,
-              maxBarThickness: 34,
-              yAxisID: "y"
-            },
-            {
-              type: "line",
-              label: "订单数",
-              data: data.trend.orders,
-              borderColor: C.primary,
-              backgroundColor: C.primary,
-              borderWidth: 2,
-              tension: 0.35,
-              spanGaps: false,          // 缺口处不连线（数据里那些 None）
-              pointRadius: 3,
-              pointBackgroundColor: "#fff",
-              pointBorderWidth: 2,
-              yAxisID: "y1"
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8 } },
-            tooltip: {
-              filter: function (item) {          // 占位标签（None）不弹提示
-                return item.parsed.y !== null;
-              }
-            }
-          },
-          scales: {
-            y: {
-              position: "left",
-              beginAtZero: true,
-              grid: { color: C.variant },
-              title: { display: true, text: "实收（元）" }
-            },
-            y1: {
-              position: "right",
-              beginAtZero: true,
-              grid: { display: false },
-              title: { display: true, text: "订单数" }
-            },
-            x: {
-              grid: { display: false },
-              ticks: {
-                color: function (ctx) {          // 断档占位标签用浅色
-                  var label = ctx && ctx.tick ? String(ctx.tick.label || "") : "";
-                  return label.indexOf("~") >= 0 ? "#a8c2b7" : C.muted;
-                }
-              }
-            }
-          }
-        }
-      });
-    }
-
-    var top = document.getElementById("topChart");
-    if (top && data.top.labels.length) {
-      new Chart(top, {
-        type: "bar",
-        data: {
-          labels: data.top.labels,
-          datasets: [{
-            label: "杯数",
-            data: data.top.cups,
-            backgroundColor: C.container,
-            hoverBackgroundColor: C.hover,
-            borderColor: C.primary,
-            borderWidth: 1,
-            borderRadius: 6
-          }]
-        },
-        options: {
-          indexAxis: "y",
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                afterLabel: function (item) {
-                  return "销售额 ¥" + data.top.amount[item.dataIndex].toFixed(2);
-                }
-              }
-            }
-          },
-          scales: {
-            x: { beginAtZero: true, grid: { color: C.variant }, title: { display: true, text: "杯数" } },
-            y: { grid: { display: false } }
-          }
-        }
-      });
-    }
-  })();
-</script>
+<script id="manager-charts-data" type="application/json">{{ charts|tojson }}</script>
+<script src="{{ url_for('static', filename='js/manager.js') }}"></script>
 <script id="manager-editor-ref" type="application/json">{{ editor_ref|tojson }}</script>
 <script src="{{ url_for('static', filename='js/manager_recipe_drawer.js') }}"></script>
 {% endblock %}
