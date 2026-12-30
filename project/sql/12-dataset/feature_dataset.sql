@@ -2,6 +2,7 @@
  * 脚本：feature_dataset.sql
  * 用途：由订单/订单明细/商品 构造「商品 × 日期」每日销量特征表
  *       dbo.tbl_feature_dataset（一商品一天一行、无销售日补 0）
+ *       dbo.dataset_meta（每次构建追加一行：时间、区间、行数、指纹，供第 16 周 data_version 对照）
  *       库存表（tbl_ingredient / tbl_stock_ledger）在历史库中保留，
  *       供第 16—17 周补货使用，不作本数据集的字段
  * 依赖：01-schema / 02-constraints / 03-indexes / 04-seed 均已装载，
@@ -34,10 +35,15 @@
  *   lag_1             前一日（D-1）销量，首日为 NULL
  *   lag_7             上周同日（D-7）销量，前 7 天为 NULL
  *   rolling_7_mean    前 7 日（D-7 ~ D-1，不含当日）销量均值，前 7 天为 NULL
+ *   lag_14            14 天前同日销量（D-14），前 14 天为 NULL
+ *   rolling_7_std     前 7 日（D-7 ~ D-1，不含当日）销量标准差（样本），前 7 天为 NULL
+ *   is_pre_holiday    某法定节假日开始的前一天（节前），如 2026-09-30 是 2026 国庆前一天
+ *   is_post_holiday   某法定节假日结束的后一天（节后），如 2026-09-28 是中秋后一天
  *   split_flag        时间顺序划分：前 275 天 TRAIN（2025-10-01 ~ 2026-07-02），
  *                     后 90 天 TEST（2026-07-03 ~ 2026-09-30）
  *
  * 【节假日定义】日期区间与 project/data/generate_seed.py 的 HOLIDAY_RANGES 一致（名称用正式全称）
+ *   另追加 2026-10-01~2026-10-07 国庆，仅用于把 2026-09-30 标为节前（不在统计区间内，不影响本表行数）
  * ============================================================ */
 
 SET NOCOUNT ON;
@@ -63,6 +69,10 @@ CREATE TABLE dbo.tbl_feature_dataset (
     lag_1             INT           NULL,
     lag_7             INT           NULL,
     rolling_7_mean    DECIMAL(10,2) NULL,
+    lag_14            INT           NULL,
+    rolling_7_std     DECIMAL(10,2) NULL,
+    is_pre_holiday    BIT           NOT NULL,
+    is_post_holiday   BIT           NOT NULL,
     split_flag        VARCHAR(5)    NOT NULL,
     CONSTRAINT pk_feature_dataset PRIMARY KEY (product_id, business_date)
 );
@@ -80,7 +90,15 @@ DECLARE @test_start DATE = DATEADD(DAY, 1 - @test_days, @end);  -- 2026-07-03
     SELECT CAST('2026-04-04' AS DATE), CAST('2026-04-06' AS DATE), N'清明节' UNION ALL
     SELECT CAST('2026-05-01' AS DATE), CAST('2026-05-05' AS DATE), N'劳动节' UNION ALL
     SELECT CAST('2026-06-19' AS DATE), CAST('2026-06-21' AS DATE), N'端午节' UNION ALL
-    SELECT CAST('2026-09-25' AS DATE), CAST('2026-09-27' AS DATE), N'中秋节'
+    SELECT CAST('2026-09-25' AS DATE), CAST('2026-09-27' AS DATE), N'中秋节' UNION ALL
+    -- 追加 2026 国庆：只用于判定 2026-09-30 是「节前」，统计区间在 09-30 结束不进入本表
+    SELECT CAST('2026-10-01' AS DATE), CAST('2026-10-07' AS DATE), N'国庆节'
+),
+pre_days AS (
+    SELECT DISTINCT DATEADD(DAY, -1, holiday_start) AS pre_day FROM holidays
+),
+post_days AS (
+    SELECT DISTINCT DATEADD(DAY, 1, holiday_end) AS post_day FROM holidays
 ),
 cal(day) AS (
     SELECT @start
@@ -122,14 +140,21 @@ with_lag AS (
                 THEN CAST(AVG(CAST(g.qty_sold AS DECIMAL(12,2))) OVER (
                         PARTITION BY g.product_id ORDER BY g.business_date
                         ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS DECIMAL(10,2))
-           END AS rolling_7_mean
+           END AS rolling_7_mean,
+           CAST(LAG(g.qty_sold, 14) OVER (PARTITION BY g.product_id ORDER BY g.business_date) AS INT) AS lag_14,
+           CASE WHEN ROW_NUMBER() OVER (PARTITION BY g.product_id ORDER BY g.business_date) > 7
+                THEN CAST(STDEV(CAST(g.qty_sold AS DECIMAL(12,2))) OVER (
+                        PARTITION BY g.product_id ORDER BY g.business_date
+                        ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS DECIMAL(10,2))
+           END AS rolling_7_std
     FROM grid g
 )
 INSERT INTO dbo.tbl_feature_dataset (
     business_date, product_id, product_code, product_name, category_id,
     weekday_no, is_weekend, is_holiday, holiday_name,
     qty_sold, order_count, subtotal_amount,
-    lag_1, lag_7, rolling_7_mean, split_flag
+    lag_1, lag_7, rolling_7_mean, lag_14, rolling_7_std,
+    is_pre_holiday, is_post_holiday, split_flag
 )
 SELECT w.business_date, w.product_id, w.product_code, w.product_name, w.category_id,
        w.weekday_no,
@@ -137,10 +162,14 @@ SELECT w.business_date, w.product_id, w.product_code, w.product_name, w.category
        CAST(CASE WHEN h.holiday_name IS NULL THEN 0 ELSE 1 END AS BIT),
        h.holiday_name,
        CAST(w.qty_sold AS INT), w.order_count, w.subtotal_amount,
-       w.lag_1, w.lag_7, w.rolling_7_mean,
+       w.lag_1, w.lag_7, w.rolling_7_mean, w.lag_14, w.rolling_7_std,
+       CAST(CASE WHEN pre.pre_day IS NULL THEN 0 ELSE 1 END AS BIT),
+       CAST(CASE WHEN post.post_day IS NULL THEN 0 ELSE 1 END AS BIT),
        CASE WHEN w.business_date >= @test_start THEN 'TEST' ELSE 'TRAIN' END
 FROM with_lag w
 LEFT JOIN holidays h ON w.business_date BETWEEN h.holiday_start AND h.holiday_end
+LEFT JOIN pre_days pre ON pre.pre_day = w.business_date
+LEFT JOIN post_days post ON post.post_day = w.business_date
 ORDER BY w.product_id, w.business_date
 OPTION (MAXRECURSION 400);
 GO
@@ -161,7 +190,43 @@ CREATE INDEX ix_feature_dataset_date ON dbo.tbl_feature_dataset (business_date)
     INCLUDE (product_id, qty_sold);
 GO
 
-PRINT N'【数据集】 tbl_feature_dataset 已重建。';
+/* 数据集元数据：每次构建追加一行（不删历史），指纹与第 16 周 train_predict.py 的
+   dataset_fingerprint 使用同一表达式（同样的列与顺序），两者必须相等。 */
+IF OBJECT_ID(N'dbo.dataset_meta', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.dataset_meta (
+        meta_id        INT IDENTITY(1, 1) NOT NULL,
+        dataset_name   NVARCHAR(80)  NOT NULL,
+        built_at       DATETIME2(0)  NOT NULL
+                       CONSTRAINT df_dataset_meta_built_at DEFAULT SYSDATETIME(),
+        source_db      NVARCHAR(80)  NOT NULL,
+        date_min       DATE          NOT NULL,
+        date_max       DATE          NOT NULL,
+        days_total     INT           NOT NULL,
+        products_total INT           NOT NULL,
+        rows_total     INT           NOT NULL,
+        fingerprint    INT           NOT NULL,
+        script_name    NVARCHAR(200) NOT NULL,
+        note           NVARCHAR(300) NULL,
+        CONSTRAINT pk_dataset_meta PRIMARY KEY (meta_id)
+    );
+END
+GO
+
+INSERT INTO dbo.dataset_meta (
+    dataset_name, source_db, date_min, date_max,
+    days_total, products_total, rows_total, fingerprint, script_name, note)
+SELECT N'tbl_feature_dataset', DB_NAME(), MIN(business_date), MAX(business_date),
+       COUNT(DISTINCT business_date), COUNT(DISTINCT product_id), COUNT(*),
+       CHECKSUM_AGG(BINARY_CHECKSUM(
+           product_id, business_date, qty_sold, is_weekend, is_holiday,
+           lag_1, lag_7, rolling_7_mean, split_flag,
+           lag_14, rolling_7_std, is_pre_holiday, is_post_holiday)),
+       N'project/sql/12-dataset/feature_dataset.sql', N'第 15 周 · 数据集构建'
+FROM dbo.tbl_feature_dataset;
+GO
+
+PRINT N'【数据集】 tbl_feature_dataset 已重建，dataset_meta 已追加一行。';
 GO
 
 SELECT COUNT(*) AS rows_total,

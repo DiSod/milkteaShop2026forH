@@ -18,6 +18,8 @@
 | 09 | `09-programmability/` | 3 函数 + 6 过程 + 5 触发器 + `grants.sql`（13 条程序对象授权） | 第 10—11 周 | ✅ |
 | 10 | `10-transaction/` | 递归查询 + 四段事务脚本 + 并发实验 + 整合对账脚本 | 第 12—13 周 | ✅ |
 | 11 | `11-migration/` | 模式演进与规范化重构（七段，接入 99-rebuild 并支持独立重放） | 第 6—9 周 | ✅ |
+| 12 | `12-dataset/` | 销量特征数据集 `tbl_feature_dataset` + 构建记录 `dataset_meta`（在**历史库 `milktea_shop_history`** 上执行，不接入 99-rebuild） | 第 15 周 | ✅ |
+| 13 | `13-prediction/` | 预测四表建表 + 只读复核脚本（`01-verify-prediction.sql` 15 项断言、`02-prediction-interval.sql` 6 项自检；**在主库 `milktea_shop`** 执行） | 第 16 周 | ✅ |
 | 99 | `99-rebuild.sql` | **一键重建入口** | — | ✅ **全链路可跑**（00—04, 07, 08, 09, 10） |
 
 ## 怎么跑
@@ -30,6 +32,9 @@ sqlcmd -S .\SQLEXPRESS -E -C -f 65001 -i 99-rebuild.sql
 
 > ⚠️ **`99-rebuild.sql` 里用的是 sqlcmd 的 `:r` 指令，它相对【当前工作目录】解析，不是相对脚本目录。**
 > 从仓库根直接跑会报"找不到 `.\00-bootstrap\...`"。
+>
+> **12 / 13 两段是第四阶段（预测）的独立脚本**：`12` 在历史库上跑（`-d milktea_shop_history`），
+> `13` 在主库上跑（`-d milktea_shop`），**都不接入 99-rebuild**（重建主库也不会动预测数据）。
 
 | 项 | 值 |
 |---|---|
