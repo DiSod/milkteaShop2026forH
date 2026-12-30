@@ -121,10 +121,14 @@ END
 GO
 
 /* ------------------------------------------------------------
- * 4. prediction_replenish —— 原料级建议补货量
+ * 4. prediction_replenish —— 原料级建议补货量（第 17 周：目标库存法）
  *    预测杯数 × 标准配方单耗（中杯 M + 五分糖 S50）= 预测耗用量；
- *    安全库存 = 近 7 天该原料日均耗用量（SALES_USE）；
- *    建议补货量 = max(0, ceil(预测耗用量 + 安全库存 − 当前库存))。
+ *    安全库存 = 测试期 90 天「模型低估缺口」的 95% 经验分位（服务水平 95%）；
+ *    提前期 = 历史库已到货采购单「下单→到货」平均间隔向上取整（限 1~30 天，无历史默认 2 天）；
+ *    在途量 = 主库未收货采购余量（ORDERED / ARRIVED / PARTIAL 且 qty_ordered > qty_received）；
+ *    起订量 = 包装规格换算到原料单位的量（如 500g/袋 → 500 g；无法解析时按 1 计）；
+ *    目标库存 = 预测耗用量 × (提前期 + 1) + 安全库存；
+ *    建议补货量 = 缺口为正时按起订量向上取整：ceil((目标库存 − 当前库存 − 在途量) / 起订量) × 起订量。
  * ------------------------------------------------------------ */
 IF OBJECT_ID(N'dbo.prediction_replenish', N'U') IS NULL
 BEGIN
@@ -132,9 +136,13 @@ BEGIN
         run_id          INT            NOT NULL,
         ingredient_id   INT            NOT NULL,
         predicted_usage DECIMAL(12, 3) NOT NULL,   -- 预测次日耗用量
-        safety_stock    DECIMAL(12, 3) NOT NULL,   -- 安全库存（近 7 天日均耗用量）
+        safety_stock    DECIMAL(12, 3) NOT NULL,   -- 安全库存（测试期缺口 95% 分位）
         current_stock   DECIMAL(12, 3) NOT NULL,   -- 当前库存（主库 tbl_ingredient.qty_on_hand）
-        suggested_qty   DECIMAL(12, 3) NOT NULL,   -- 建议补货量（≥0）
+        suggested_qty   DECIMAL(12, 3) NOT NULL,   -- 建议补货量（≥0，起订量整数倍）
+        lead_time_days  INT            NOT NULL,   -- 提前期（天，1~30）
+        on_order_stock  DECIMAL(12, 3) NOT NULL,   -- 在途量（未收货采购余量）
+        moq             DECIMAL(12, 3) NOT NULL,   -- 起订量（包装规格换算到原料单位）
+        target_stock    DECIMAL(12, 3) NOT NULL,   -- 目标库存 = 耗用 × (提前期 + 1) + 安全库存
         CONSTRAINT pk_prediction_replenish PRIMARY KEY (run_id, ingredient_id),
         CONSTRAINT fk_prediction_replenish_run FOREIGN KEY (run_id)
             REFERENCES dbo.prediction_run (run_id),
@@ -143,9 +151,37 @@ BEGIN
         CONSTRAINT ck_prediction_replenish_nonneg CHECK (
             predicted_usage >= 0 AND safety_stock >= 0 AND current_stock >= 0
             AND suggested_qty >= 0
+        ),
+        CONSTRAINT ck_prediction_replenish_plan CHECK (
+            lead_time_days BETWEEN 1 AND 30 AND on_order_stock >= 0
+            AND moq > 0 AND target_stock >= 0
         )
     );
 END
+GO
+
+/* 已有库（旧版 6 列）：幂等补齐第 17 周新增的 4 列与约束 */
+IF COL_LENGTH(N'dbo.prediction_replenish', N'lead_time_days') IS NULL
+    ALTER TABLE dbo.prediction_replenish ADD lead_time_days INT NOT NULL
+        CONSTRAINT df_prediction_replenish_lead DEFAULT (2);
+IF COL_LENGTH(N'dbo.prediction_replenish', N'on_order_stock') IS NULL
+    ALTER TABLE dbo.prediction_replenish ADD on_order_stock DECIMAL(12, 3) NOT NULL
+        CONSTRAINT df_prediction_replenish_on_order DEFAULT (0);
+IF COL_LENGTH(N'dbo.prediction_replenish', N'moq') IS NULL
+    ALTER TABLE dbo.prediction_replenish ADD moq DECIMAL(12, 3) NOT NULL
+        CONSTRAINT df_prediction_replenish_moq DEFAULT (1);
+IF COL_LENGTH(N'dbo.prediction_replenish', N'target_stock') IS NULL
+    ALTER TABLE dbo.prediction_replenish ADD target_stock DECIMAL(12, 3) NOT NULL
+        CONSTRAINT df_prediction_replenish_target DEFAULT (0);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE name = N'ck_prediction_replenish_plan'
+                 AND parent_object_id = OBJECT_ID(N'dbo.prediction_replenish'))
+    ALTER TABLE dbo.prediction_replenish ADD CONSTRAINT ck_prediction_replenish_plan CHECK (
+        lead_time_days BETWEEN 1 AND 30 AND on_order_stock >= 0
+        AND moq > 0 AND target_stock >= 0
+    );
 GO
 
 PRINT N'【预测对象】prediction_run / prediction_model / prediction_result / prediction_replenish 已就绪（幂等，不删历史运行记录）。';

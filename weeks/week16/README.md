@@ -66,7 +66,12 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
     缺口_i(d) = max(0, Σ_p 单耗[p,i] × (实际销量_p(d) − 预测销量_p(d)))，按原料在 90 天序列上取
     `PERCENTILE_CONT(0.95)`（第 17 周改进：旧口径「近 7 天日均耗用」不看模型误差，改为服务水平驱动，见 `service-level.txt`）；
   - 当前库存 = 主库 `tbl_ingredient.qty_on_hand`；
-  - **建议补货量 = max(0, ceil(预测耗用量 + 安全库存 − 当前库存))**，60 种在售原料各存一行，库存充足即为 0。
+  - **提前期** = `DATEDIFF(day, order_date, arrival_date)` 在历史库近 100 张已到货采购单上的同供应商均值，
+    向上取整并限 1—30 天，无历史记 2 天（`DEFAULT_LEAD_TIME_DAYS`）；
+  - **在途库存** = 状态为 `ORDERED / ARRIVED / PARTIAL` 的采购明细 `qty_ordered − qty_received` 合计；
+  - **起订量** = 从 `tbl_ingredient.spec` 解析（如「500g/袋」→ 500、`5L/桶`→ 5000，散装/自制装 → 1）；
+  - **目标库存 = (提前期 + 1) × 预测耗用量 + 安全库存**；
+  - **建议补货量 = ceil(max(0, 目标库存 − 当前库存 − 在途) / 起订量) × 起订量**，60 种在售原料各存一行，不缺即为 0。
 
 ## 四、检查结果摘要（详见 `prediction-check.txt`）
 
@@ -96,14 +101,18 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 **次日预测（2026-10-01，29 个商品）**：向上取整合计 **461 杯**。前几名：珍珠奶茶 35、招牌柠檬水 33、
 百香果茶 26、珍珠奶绿 21、蜜桃四季春 21、杨枝甘露 20。
 
-**补货建议（60 种原料，其中需补货 3 种）**：
+**补货建议（60 种原料，其中需补货 5 种；目标库存法：提前期 + 在途 + 起订量）**：
 
-| 原料 | 预测耗用 | 安全库存 | 当前库存 | 建议补货 |
-|---|---|---|---|---|
-| 纯净水 | 36,450 | 11,203.7 | 37,640 | **10,014** |
-| 啵啵脆 | 620 | 256.6 | 224 | **653** |
-| 布丁粉 | 320 | 98.0 | 260 | **158** |
-| 其余 57 种 | — | ≤ 门槛 | 充足 | 0 |
+| 原料 | 提前期 | 预测耗用 | 安全库存 | 当前库存 | 在途 | 目标库存 | 起订量 | 建议补货 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 冰淇淋浆 | 2 | 9,300.0 | 5,117.467 | 24,090.0 | 0 | 33,017.467 | 5,000 | **10,000** |
+| 椰浆 | 2 | 800.000 | 561.055 | 1,989.400 | 290.6 | 2,961.055 | 1,000 | **1,000** |
+| 四季春茶 | 2 | 425.000 | 139.103 | 841.000 | 0 | 1,414.103 | 500 | **1,000** |
+| 淡奶油 | 2 | 390.000 | 169.224 | 1,070.000 | 0 | 1,339.224 | 1,000 | **1,000** |
+| 香草糖浆 | 2 | 150.000 | 117.376 | 445.000 | 0 | 567.376 | 750 | **750** |
+| 其余 55 种 | — | — | — | 充足 | — | — | — | 0 |
+
+*表中为当前库最新一次 SUCCESS 运行 `run_id = 10` 的数字（合计建议量 13,750）。*
 
 ## 五、模型对比、稳定性与预测区间
 
@@ -161,14 +170,15 @@ sqlcmd -S .\SQLEXPRESS -E -C -d milktea_shop -b -f 65001 -i project/sql/13-predi
 | `prediction_run` | `run_id`（每次运行一行） | `run_time`、`predict_date`、训练/测试区间、`data_version`（区间 + 行数 + 指纹）、`model_name`、`feature_list`、`status`（SUCCESS/FAILED）、`message`、`mae_test / rmse_test / wape_test / baseline_wape` |
 | `prediction_model` | `(run_id, product_id)` | 截距 + 6 个系数、训练/测试行数、商品级 `mae_test / wape_test` |
 | `prediction_result` | `(run_id, result_scope, product_id, predict_date)` | `result_scope` = `TEST`（2,610 行，含 `actual_qty / error_qty`）或 `FORECAST`（29 行）；`predicted_qty_raw / predicted_qty / predicted_qty_ceil` |
-| `prediction_replenish` | `(run_id, ingredient_id)` | `predicted_usage / safety_stock / current_stock / suggested_qty` |
+| `prediction_replenish` | `(run_id, ingredient_id)` | `predicted_usage / safety_stock / current_stock / suggested_qty` + 目标库存法四列 `lead_time_days / on_order_stock / moq / target_stock` |
 
 **追溯核对**（本机当前库状态）：
 
-- 当前库最近一次 SUCCESS 运行为 `run_id = 3`（每次成功运行都写 TEST 2,610 + FORECAST 29 + 模型 29 + 补货 60 行，
+- 当前库最近一次 SUCCESS 运行为 `run_id = 10`（每次成功运行都写 TEST 2,610 + FORECAST 29 + 模型 29 + 补货 60 行，
   对应指纹 `1757597108`）；`--simulate-failure` 会多写一条 `status=FAILED` 的运行记录（`message` 写明原因，不写结果表）；
   **重跑新增记录、不覆盖旧记录**（`99-rebuild` 会清空预测表，重建后再跑一次 `train_predict.py` 即可恢复）。
-- 写回不变量全过：FORECAST 商品 29/29、预测日一致、无负预测、补货公式偏差 0 行。
+- 写回不变量全过：FORECAST 商品 29/29、预测日一致、无负预测、补货公式偏差 0 行
+  （目标库存 = (提前期+1)×预测耗用 + 安全库存；建议补货 = ceil(max(0, 目标−当前−在途)/起订量)×起订量，均 0 行偏差）。
 
 可直接查询，例如：
 
@@ -207,5 +217,6 @@ ORDER BY r.suggested_qty DESC;
 
 - [x] 第 16 周：训练模型、预测结果写入数据库、补货建议
 - [x] 第 16 周：SQL 独立复算（15 项断言）、模型消融与滚动回测、预测区间与安全库存对照
-- [ ] 第 17 周：预测驱动的补货闭环（用最新预测替换人工模拟值、更新补货事务、补货反馈记录、完整项目与阶段报告）
-- [ ] 第 18 周：v3.0 提交与展示
+- [x] 第 17 周：预测驱动的补货闭环（用最新预测替换人工模拟值、更新补货事务、补货反馈记录）
+- [x] 第 17 周：安全库存改服务水平驱动；补货引入提前期 / 在途 / 起订量（目标库存法）
+- [ ] 第 18 周：完整项目与阶段报告、v3.0 提交与展示

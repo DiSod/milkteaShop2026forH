@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import re
 import subprocess
 import sys
 import time
@@ -59,6 +60,7 @@ FEATURE_LIST = "lag_1, lag_7, rolling_7_mean, is_weekend, is_holiday, weekday_no
 STD_CUP_CODE = "M"
 STD_SUGAR_CODE = "S50"
 SAFETY_SERVICE_LEVEL = 0.95  # 服务水平：安全库存覆盖测试期 95% 的「预测缺口」日
+DEFAULT_LEAD_TIME_DAYS = 2  # 提前期默认值：历史库无该原料到货记录时使用
 
 # 与 project/data/generate_seed.py 的 HOLIDAY_RANGES 一致（只用于给预测日打 is_holiday 标记）
 HOLIDAY_RANGES = [
@@ -365,7 +367,7 @@ def compute_safety_stock(test_records, recipe_usage,
 def load_ingredients(main_conn) -> list[dict]:
     cur = main_conn.cursor()
     cur.execute("""
-        SELECT ingredient_id, ingredient_code, ingredient_name, unit, qty_on_hand, is_active
+        SELECT ingredient_id, ingredient_code, ingredient_name, unit, spec, qty_on_hand, is_active
         FROM dbo.tbl_ingredient
         ORDER BY ingredient_id
     """)
@@ -373,7 +375,72 @@ def load_ingredients(main_conn) -> list[dict]:
     return [dict(zip(cols, row)) for row in cur.fetchall()]
 
 
-def compute_replenish(forecast, recipe_usage, safety_usage, ingredients) -> list[dict]:
+def parse_moq(spec, unit) -> float:
+    """从包装规格（如 '500g/袋'、'2.5kg/桶'、'100个/箱'、'5L/袋'）解析起订量，
+    换算到原料的计量单位；无法解析（'散装'、'自制'、'桶装' 等）时按 1 计。
+    糖浆类（原料单位为 ml、规格写 kg）按 1kg ≈ 1000ml 近似换算。"""
+    if not spec or not unit:
+        return 1.0
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*([A-Za-z\u4e00-\u9fa5]+)?\s*/", str(spec))
+    if not m:
+        return 1.0
+    number = float(m.group(1))
+    u = (m.group(2) or "").strip().lower()
+    target = str(unit).strip().lower()
+    if target == "g":
+        factor = {"g": 1.0, "kg": 1000.0, "mg": 0.001}.get(u)
+    elif target == "ml":
+        factor = {"ml": 1.0, "l": 1000.0, "kg": 1000.0, "g": 1.0}.get(u)
+    elif target in ("个", "根", "张", "包", "袋", "盒", "瓶", "罐"):
+        factor = 1.0 if u == target else None
+    else:
+        factor = None
+    if factor is None:
+        return 1.0
+    value = round(number * factor, 3)
+    return value if value > 0 else 1.0
+
+
+def load_lead_times(hist_conn) -> dict[int, int]:
+    """提前期（天）：历史库已到货采购单「下单→到货」平均间隔向上取整，限 1~30 天。"""
+    cur = hist_conn.cursor()
+    cur.execute("""
+        SELECT d.ingredient_id,
+               CEILING(AVG(CAST(DATEDIFF(day, o.order_date, o.arrival_date) AS FLOAT))) AS lead_days
+        FROM dbo.tbl_purchase_order AS o
+        JOIN dbo.tbl_purchase_order_detail AS d ON d.purchase_order_id = o.purchase_order_id
+        WHERE o.arrival_date IS NOT NULL
+        GROUP BY d.ingredient_id
+    """)
+    result: dict[int, int] = {}
+    for iid, lead_days in cur.fetchall():
+        if lead_days is None:
+            continue
+        result[int(iid)] = min(30, max(1, int(lead_days)))
+    return result
+
+
+def load_on_order(main_conn) -> dict[int, float]:
+    """在途量：主库未收货采购余量 = qty_ordered − qty_received（非 ACCEPTED/CANCELLED 且有余量）。"""
+    cur = main_conn.cursor()
+    cur.execute("""
+        SELECT d.ingredient_id, SUM(d.qty_ordered - d.qty_received) AS on_order
+        FROM dbo.tbl_purchase_order AS o
+        JOIN dbo.tbl_purchase_order_detail AS d ON d.purchase_order_id = o.purchase_order_id
+        WHERE o.order_status NOT IN ('ACCEPTED', 'CANCELLED')
+          AND d.qty_ordered > d.qty_received
+        GROUP BY d.ingredient_id
+    """)
+    return {int(iid): round(float(qty), 3) for iid, qty in cur.fetchall()}
+
+
+def compute_replenish(forecast, recipe_usage, safety_usage, ingredients,
+                      lead_times=None, on_order=None) -> list[dict]:
+    """目标库存法补货建议：
+    目标库存 = 预测耗用 × (提前期 + 1) + 安全库存；
+    缺口 = 目标库存 − 当前库存 − 在途量；缺口 > 0 时按起订量向上取整，否则 0。"""
+    lead_times = lead_times or {}
+    on_order = on_order or {}
     usage = defaultdict(float)
     for item in forecast:
         pid = item["product_id"]
@@ -388,17 +455,29 @@ def compute_replenish(forecast, recipe_usage, safety_usage, ingredients) -> list
         predicted_usage = round(usage.get(iid, 0.0), 3)
         safety = round(safety_usage.get(iid, 0.0), 3)
         current = round(float(ing["qty_on_hand"]), 3)
-        needed = predicted_usage + safety - current
-        suggested = float(max(0, math.ceil(round(needed, 6))))
+        lead_days = int(lead_times.get(iid, DEFAULT_LEAD_TIME_DAYS))
+        on_order_qty = round(float(on_order.get(iid, 0.0)), 3)
+        moq = parse_moq(ing.get("spec"), ing["unit"])
+        target = round(predicted_usage * (lead_days + 1), 3) + safety
+        needed = target - current - on_order_qty
+        if needed <= 0:
+            suggested = 0.0
+        else:
+            suggested = float(math.ceil(round(needed / moq, 9)) * moq)
         rows.append({
             "ingredient_id": iid,
             "ingredient_code": ing["ingredient_code"],
             "ingredient_name": ing["ingredient_name"],
             "unit": ing["unit"],
+            "spec": ing.get("spec"),
             "predicted_usage": predicted_usage,
             "safety_stock": safety,
             "current_stock": current,
-            "suggested_qty": suggested,
+            "lead_time_days": lead_days,
+            "on_order_stock": on_order_qty,
+            "moq": moq,
+            "target_stock": round(target, 3),
+            "suggested_qty": round(suggested, 3),
         })
     return rows
 
@@ -470,11 +549,14 @@ def write_success(main_conn, run_meta, models, test_records, forecast, replenish
             run_id, r["ingredient_id"],
             round(r["predicted_usage"], 3), round(r["safety_stock"], 3),
             round(r["current_stock"], 3), round(r["suggested_qty"], 3),
+            int(r["lead_time_days"]), round(r["on_order_stock"], 3),
+            round(r["moq"], 3), round(r["target_stock"], 3),
         ) for r in replenish]
         cur.executemany("""
             INSERT INTO dbo.prediction_replenish (
-                run_id, ingredient_id, predicted_usage, safety_stock, current_stock, suggested_qty
-            ) VALUES (?,?,?,?,?,?)
+                run_id, ingredient_id, predicted_usage, safety_stock, current_stock, suggested_qty,
+                lead_time_days, on_order_stock, moq, target_stock
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
         """, replenish_rows)
 
         main_conn.commit()
@@ -509,7 +591,8 @@ def main() -> int:
         "data_version": "milktea_shop_history.tbl_feature_dataset",
         "safety_stock_note": (
             f"安全库存 = 测试期 {SAFETY_SERVICE_LEVEL:.0%} 服务水平：模型低估缺口"
-            "（实际耗用 − 预测耗用，负值记 0）的 90 天经验分位"
+            "（实际耗用 − 预测耗用，负值记 0）的 90 天经验分位；"
+            "补货 = 目标库存法：目标 = 预测耗用 × (提前期 + 1) + 安全库存，扣在库与在途，按包装起订量向上取整"
         ),
     }
     try:
@@ -540,7 +623,10 @@ def main() -> int:
         recipe_usage = load_recipe_usage(main_conn)
         safety_usage = compute_safety_stock(test_records, recipe_usage)
         ingredients = load_ingredients(main_conn)
-        replenish = compute_replenish(forecast, recipe_usage, safety_usage, ingredients)
+        lead_times = load_lead_times(hist)
+        on_order = load_on_order(main_conn)
+        replenish = compute_replenish(forecast, recipe_usage, safety_usage, ingredients,
+                                      lead_times, on_order)
 
         run_meta.update({
             "predict_date": predict_date,
@@ -579,8 +665,14 @@ def main() -> int:
         cur.execute("""
             SELECT COUNT(*) FROM dbo.prediction_replenish
             WHERE run_id = ?
-              AND suggested_qty <> CAST(CEILING(predicted_usage + safety_stock - current_stock) AS DECIMAL(12,3))
-              AND NOT (predicted_usage + safety_stock - current_stock <= 0 AND suggested_qty = 0)
+              AND (
+                    ABS(target_stock - (CAST(ROUND(predicted_usage * (lead_time_days + 1), 3) AS DECIMAL(12,3))
+                                        + safety_stock)) > 0.001
+                 OR suggested_qty <> CAST(CASE
+                        WHEN target_stock - current_stock - on_order_stock <= 0 THEN 0
+                        ELSE CEILING((target_stock - current_stock - on_order_stock) / moq) * moq
+                    END AS DECIMAL(12,3))
+              )
         """, run_id)
         repl_bad = int(cur.fetchone()[0])
 
@@ -667,16 +759,18 @@ def main() -> int:
         L.append("  （全量 29 行见 prediction_result.result_scope='FORECAST'）")
         L.append("")
 
-        L.append("四、补货建议（60 种原料；标准配方 = 中杯 M + 五分糖 S50；"
+        L.append("四、补货建议（60 种原料；目标库存法：目标 = 预测耗用 × (提前期 + 1) + 安全库存，"
+                 "扣在库与在途，按包装起订量向上取整；"
                  f"安全库存 = 测试期 90 天模型低估缺口的 {SAFETY_SERVICE_LEVEL:.0%} 分位）")
         repl_pos = [r for r in replenish if r["suggested_qty"] > 0]
         L.append(f"  需补货原料 {len(repl_pos)} 种 / 库存充足 {len(replenish) - len(repl_pos)} 种")
-        L.append("  原料                         预测耗用    安全库存    当前库存   建议补货")
+        L.append("  原料                     提前期  预测耗用   安全库存   当前库存     在途量     目标库存   起订量   建议补货")
         for r in sorted(replenish, key=lambda x: -x["suggested_qty"])[:15]:
-            L.append(f"  {r['ingredient_name']:26s} {r['predicted_usage']:10.3f} "
-                     f"{r['safety_stock']:11.3f} {r['current_stock']:11.3f} "
-                     f"{r['suggested_qty']:10.0f}")
-        L.append("  （全量 60 行见 prediction_replenish）")
+            L.append(f"  {r['ingredient_name']:22s} {r['lead_time_days']:5d} "
+                     f"{r['predicted_usage']:10.3f} {r['safety_stock']:11.3f} "
+                     f"{r['current_stock']:11.3f} {r['on_order_stock']:11.3f} "
+                     f"{r['target_stock']:11.3f} {r['moq']:8.0f} {r['suggested_qty']:10.0f}")
+        L.append("  （全量 60 行见 prediction_replenish：lead_time_days / on_order_stock / moq / target_stock）")
         L.append("")
 
         L.append("五、写回核对")

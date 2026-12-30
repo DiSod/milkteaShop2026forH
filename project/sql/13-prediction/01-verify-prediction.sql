@@ -17,7 +17,7 @@
  *     与库中（Python 全精度算完再 round 到 4 位）最大偏差实测 0.0000685（TEST）/
  *     0.000052（FORECAST），来自第 4 位小数的舍入边界 → 容差 0.0001。
  *   - 整体与分商品指标存 4 位小数 → MAE/RMSE 容差 0.001，WAPE 容差 0.0005。
- *   - 补货三列存 3 位小数 → 容差 0.001。
+ *   - 补货各列存 3 位小数 → 容差 0.001。
  *   - 其余（行数、区间、覆盖、外键关联、actual_qty、error_qty）为精确判定。
  * ============================================================ */
 USE milktea_shop;
@@ -487,23 +487,59 @@ BEGIN
 END;
 
 /* ------------------------------------------------------------
- * 断言 14：建议补货量 = max(0, CEILING(predicted_usage + safety_stock − current_stock))
+ * 断言 14：目标库存法补货建议可复算
+ *   target_stock   = ROUND(predicted_usage × (lead_time_days + 1), 3) + safety_stock
+ *   on_order_stock = 主库未收货采购余量（非 ACCEPTED / CANCELLED 且 qty_ordered > qty_received）
+ *   lead_time_days = 历史库已到货采购单下单→到货平均间隔向上取整（1~30 天），无历史默认 2 天
+ *   suggested_qty  = 缺口 <= 0 时为 0，否则 CEILING((目标 − 当前 − 在途) / moq) × moq
+ *   （moq 的规格文本解析在 Python 端完成，这里校验 moq > 0 与起订量整数倍）
  * ------------------------------------------------------------ */
-DECLARE @bad_sugg INT;
-SELECT @bad_sugg = SUM(CASE WHEN ABS(p.suggested_qty
-        - CASE WHEN p.predicted_usage + p.safety_stock - p.current_stock <= 0 THEN 0
-               ELSE CEILING(p.predicted_usage + p.safety_stock - p.current_stock) END) > 0.001
-        THEN 1 ELSE 0 END)
-FROM dbo.prediction_replenish p WHERE p.run_id = @run_id;
+DECLARE @bad_sugg INT, @bad_target INT, @bad_on_order INT, @bad_lead INT, @bad_moq INT;
+;WITH oo AS (
+    SELECT d.ingredient_id, SUM(d.qty_ordered - d.qty_received) AS on_order
+    FROM dbo.tbl_purchase_order AS o
+    JOIN dbo.tbl_purchase_order_detail AS d ON d.purchase_order_id = o.purchase_order_id
+    WHERE o.order_status NOT IN ('ACCEPTED', 'CANCELLED')
+      AND d.qty_ordered > d.qty_received
+    GROUP BY d.ingredient_id
+), lt AS (
+    SELECT d.ingredient_id,
+           CEILING(AVG(CAST(DATEDIFF(day, o.order_date, o.arrival_date) AS FLOAT))) AS lead_days
+    FROM milktea_shop_history.dbo.tbl_purchase_order AS o
+    JOIN milktea_shop_history.dbo.tbl_purchase_order_detail AS d ON d.purchase_order_id = o.purchase_order_id
+    WHERE o.arrival_date IS NOT NULL
+    GROUP BY d.ingredient_id
+)
+SELECT
+    @bad_target = SUM(CASE WHEN ABS(p.target_stock
+        - (CAST(ROUND(p.predicted_usage * (p.lead_time_days + 1), 3) AS DECIMAL(12,3)) + p.safety_stock)) > 0.001
+        THEN 1 ELSE 0 END),
+    @bad_sugg = SUM(CASE WHEN ABS(p.suggested_qty
+        - CASE WHEN p.target_stock - p.current_stock - p.on_order_stock <= 0 THEN 0
+               ELSE CEILING((p.target_stock - p.current_stock - p.on_order_stock) / p.moq) * p.moq END) > 0.001
+        THEN 1 ELSE 0 END),
+    @bad_on_order = SUM(CASE WHEN ABS(p.on_order_stock - ISNULL(oo.on_order, 0)) > 0.001
+        THEN 1 ELSE 0 END),
+    @bad_lead = SUM(CASE WHEN p.lead_time_days <> ISNULL(CASE WHEN lt.lead_days < 1 THEN 1
+                                                              WHEN lt.lead_days > 30 THEN 30
+                                                              ELSE CAST(lt.lead_days AS INT) END, 2)
+        THEN 1 ELSE 0 END),
+    @bad_moq = SUM(CASE WHEN p.moq <= 0 THEN 1 ELSE 0 END)
+FROM dbo.prediction_replenish AS p
+LEFT JOIN oo ON oo.ingredient_id = p.ingredient_id
+LEFT JOIN lt ON lt.ingredient_id = p.ingredient_id
+WHERE p.run_id = @run_id;
 
-IF @bad_sugg = 0
+IF @bad_sugg = 0 AND @bad_target = 0 AND @bad_on_order = 0 AND @bad_lead = 0 AND @bad_moq = 0
 BEGIN
-    PRINT N'  --> ✅ 【PASS】14/15 suggested_qty 均等于 max(0, CEILING(耗用 + 安全库存 − 当前库存))。';
+    PRINT N'  --> ✅ 【PASS】14/15 目标库存法可复算：target_stock = 耗用×(提前期+1)+安全库存；在途 = 未收货采购余量；提前期 = 历史到货间隔向上取整；suggested_qty = CEILING(缺口/起订量)×起订量 且缺≤0 时为 0。';
     SET @pass_count = @pass_count + 1;
 END
 ELSE
 BEGIN
-    PRINT CONCAT(N'  --> ❌ 【FAIL】14/15 有 ', @bad_sugg, N' 行建议补货量不符公式。');
+    PRINT CONCAT(N'  --> ❌ 【FAIL】14/15 目标库存不符 ', @bad_target, N' 行，在途不符 ', @bad_on_order,
+                 N' 行，提前期不符 ', @bad_lead, N' 行，建议补货量不符 ', @bad_sugg,
+                 N' 行，起订量非法 ', @bad_moq, N' 行。');
     SET @fail_count = @fail_count + 1;
 END;
 
