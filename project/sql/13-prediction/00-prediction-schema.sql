@@ -7,7 +7,7 @@
  *       prediction_replenish  原料级建议补货量
  * 幂等：是 —— 不存在才建；**不删已有运行记录**（再次运行新增 run_id，不覆盖）
  * 说明：这四张表不以 tbl_ 开头，不属于 18 张业务表（回归 TC-01 只数 tbl[_]% 表），
- *       是第四阶段新增的预测对象；换库重建后由 train_predict.py 自动补建。
+ *       是第四阶段新增的预测对象；已接入 99-rebuild.sql（第 16—17 周），train_predict.py 仍会幂等补建。
  * 依赖：01-schema（tbl_product / tbl_ingredient / tbl_spec_option / tbl_recipe）
  * ============================================================ */
 

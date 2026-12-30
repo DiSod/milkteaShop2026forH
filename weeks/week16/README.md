@@ -19,6 +19,7 @@
 配套的建表脚本在 [`project/sql/13-prediction/00-prediction-schema.sql`](../../project/sql/13-prediction/00-prediction-schema.sql)（幂等，不存在才建；脚本每次运行前会自动执行）。
 只读复核脚本在 [`project/sql/13-prediction/01-verify-prediction.sql`](../../project/sql/13-prediction/01-verify-prediction.sql)（SQL 独立复算 15 项断言）与
 [`project/sql/13-prediction/02-prediction-interval.sql`](../../project/sql/13-prediction/02-prediction-interval.sql)（预测区间与安全库存对照，6 项自检）。
+第 17 周的补货闭环对象也在同一目录：[`03-replenish.sql`](../../project/sql/13-prediction/03-replenish.sql)（`usp_replenish_from_prediction` + `fn_latest_valid_prediction`，接入 99-rebuild）与 [`04-test-replenish.sql`](../../project/sql/13-prediction/04-test-replenish.sql)（27 条断言）。
 
 ## 二、怎么跑
 
@@ -189,7 +190,7 @@ ORDER BY r.suggested_qty DESC;
 
 - 简单线性回归只用 6 个特征，预测日恰逢国庆（`is_holiday=1`），而训练期里只有 2025 年国庆 7 天，节假日系数的估计**样本很少**。
 - 个别商品在某些天销量为 0（数据集中零销量行 145 行），所以评估用 WAPE 而不是 MAPE。
-- 补货建议只覆盖"标准中杯 + 五分糖"这一种配方口径；大杯、其他糖度未纳入（第 17 周接补货事务时再定）。
+- 补货建议只覆盖"标准中杯 + 五分糖"这一种配方口径；大杯、其他糖度未纳入（第 17 周接补货事务时沿用该口径）。
 - 主库 `99-rebuild.sql` 会重建整个库、删掉预测表；重建后重新运行 `train_predict.py` 即可恢复（脚本自动补建）。
 
 ## 九、待办

@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 
 from config import db_user_for
 from dao import catalog_dao, db, product_dao, report_dao, stock_dao
+from service import prediction
 from service.errors import BusinessRuleViolation, NotFound, PermissionDenied, ValidationError
 
 STATUSES = ("ON_SALE", "OFF_SALE")
@@ -283,6 +284,7 @@ def dashboard(role: str, days: int = 7) -> dict:
         recipe_summaries = list(product_dao.list_recipe_summaries(s))
         specs = list(catalog_dao.list_specs(s))
         ingredients = list(stock_dao.list_ingredients(s))
+        pred_workspace = prediction.collect(s)
 
     recipe_meta, missing_recipe_count = _build_recipe_meta(products, recipe_summaries)
     return {
@@ -295,6 +297,7 @@ def dashboard(role: str, days: int = 7) -> dict:
         "categories": categories,
         "editor_ref": _build_editor_ref(categories, specs, ingredients),
         "charts": _chart_payload(daily, top_products),
+        "prediction": pred_workspace,
     }
 
 

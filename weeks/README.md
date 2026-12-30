@@ -48,7 +48,7 @@ project/sql/NN-xxx/ 正式脚本
 | 14 | 自然语言转 SQL | **阶段三提交 v2.0** + 展示；第四阶段开工：模式上下文 + 15 题两轮实测（数据 15/15、规范 5/15→15/15、0 回归） | ✅ | [`week14/`](week14/README.md) · `weeks/submissions/v2.0/` |
 | 15 | 销量数据集构造 | 365 天历史库 `milktea_shop_history`（含 7 类法定节日差异）+ `feature_dataset.sql` + 特征数据集 10,585 行（含 `lag_14` / `rolling_7_std` / 节前节后标记）+ 训练/测试集 CSV + 17 项质量检查 + `dataset_meta` 指纹 + 异常与零销量说明 | ✅ | [`week15/`](week15/README.md) |
 | 16 | 简单线性回归预测 | 按商品一条 OLS 的 `train_predict.py`（6 特征）+ 主库四张预测表 `prediction_run / prediction_model / prediction_result / prediction_replenish`；测试集 2,610 行 WAPE 0.2755（基线 0.4014）、次日 2026-10-01 预测 461 杯、补货建议 5 种原料；**SQL 独立复算 15 项断言、消融对比 A—E、6 折滚动回测（WAPE 0.2826）、预测区间与安全库存对照（6 项自检）** | ✅ | [`week16/`](week16/README.md) |
-| 17 | 预测驱动的补货闭环 | 用最新预测替换人工模拟值、更新补货事务、补货反馈记录、完整项目与阶段报告 | ⬜ | — |
+| 17 | 预测驱动的补货闭环 | 用最新预测替换人工模拟值、`usp_replenish_from_prediction` 补货过程 + 反馈表 `replenish_feedback`、补货事务改为预测驱动（提交/回滚两部分）、Web 店长台接入、27 条 SQL 断言 | 🟡 | [`week17/`](week17/README.md) |
 | 18 | — | **阶段四提交 v3.0** + 展示（第 17 周） | ⬜ | — |
 
 ## 子目录

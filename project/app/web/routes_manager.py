@@ -12,7 +12,7 @@ import secrets
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
-from service import admin, crm, stock
+from service import admin, crm, prediction, stock
 from service.errors import BusinessRuleViolation, NotFound, ValidationError
 from web.security import current_staff, staff_required
 
@@ -99,6 +99,24 @@ def index():
         statuses=admin.STATUS_LABEL,
         **data,
     )
+
+
+@bp.route("/manager/replenish/from-prediction", methods=["POST"])
+@staff_required("MANAGER")
+def replenish_from_prediction():
+    """按最新有效预测整批补货（第 17 周）：过程在库内完成建单、入库与反馈。"""
+    staff = current_staff("MANAGER")
+    result = prediction.replenish(
+        staff["role"], staff["employee_id"], request.form.get("run_id") or None
+    )
+    log.info(
+        "预测补货 staff_id=%s run_id=%s message=%s",
+        staff["employee_id"],
+        result["run_id"],
+        result["message"],
+    )
+    flash(result["message"], "success")
+    return redirect(url_for("manager.index") + "#prediction-replenish")
 
 
 @bp.route("/manager/crm")

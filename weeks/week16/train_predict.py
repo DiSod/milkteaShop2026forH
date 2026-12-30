@@ -45,6 +45,7 @@ DRIVER = "ODBC Driver 17 for SQL Server"
 MAIN_DB = "milktea_shop"
 HISTORY_DB = "milktea_shop_history"
 SCHEMA_SQL = ROOT / "project" / "sql" / "13-prediction" / "00-prediction-schema.sql"
+REPLENISH_SQL = ROOT / "project" / "sql" / "13-prediction" / "03-replenish.sql"
 REPORT_PATH = Path(__file__).resolve().parent / "prediction-check.txt"
 
 FEATURE_NAMES = ["lag_1", "lag_7", "rolling_7_mean", "is_weekend", "is_holiday", "weekday_no"]
@@ -86,17 +87,18 @@ def holiday_of(d: date) -> str | None:
 
 
 def ensure_schema() -> None:
-    """幂等建表：不存在才创建，不删已有运行记录。"""
-    cmd = [
-        "sqlcmd", "-S", INSTANCE, "-E", "-C", "-b", "-f", "65001",
-        "-d", MAIN_DB, "-i", str(SCHEMA_SQL),
-    ]
-    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if out.returncode != 0:
-        raise RuntimeError(f"建表脚本失败：{out.stdout}\n{out.stderr}")
-    for line in out.stdout.splitlines():
-        if "预测对象" in line:
-            print(line.strip())
+    """幂等建表：不存在才创建，不删已有运行记录；顺带创建补货反馈对象。"""
+    for script in (SCHEMA_SQL, REPLENISH_SQL):
+        cmd = [
+            "sqlcmd", "-S", INSTANCE, "-E", "-C", "-b", "-f", "65001",
+            "-d", MAIN_DB, "-i", str(script),
+        ]
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if out.returncode != 0:
+            raise RuntimeError(f"建表脚本失败（{script.name}）：{out.stdout}\n{out.stderr}")
+        for line in out.stdout.splitlines():
+            if "预测对象" in line or "预测补货" in line:
+                print(line.strip())
 
 
 def load_features(conn) -> list[dict]:

@@ -87,6 +87,88 @@
   </div>
 </div>
 
+<h2 class="section-title mt-4" id="prediction-replenish">预测补货（按最新有效预测）</h2>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-body">
+        {% if prediction.run %}
+          <p class="text-muted small mb-2">
+            预测运行 #{{ prediction.run[0] }} · 目标日 {{ prediction.run[1].strftime('%Y-%m-%d') }}
+            · 模型 {{ prediction.run[3] or '线性回归' }}
+            · 测试集 WAPE {{ '%.4f'|format(prediction.run[6]) if prediction.run[6] is not none else '—' }}
+            （基线 {{ '%.4f'|format(prediction.run[7]) if prediction.run[7] is not none else '—' }}）
+          </p>
+          {% if prediction.candidates %}
+            <table class="table table-sm align-middle mb-3">
+              <thead>
+                <tr>
+                  <th scope="col">原料</th>
+                  <th scope="col" class="text-end">预测耗用</th>
+                  <th scope="col" class="text-end">安全库存</th>
+                  <th scope="col" class="text-end">当前结存</th>
+                  <th scope="col" class="text-end">建议补货</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for c in prediction.candidates %}
+                <tr>
+                  <td>{{ c[1] }}</td>
+                  <td class="text-end tabular-nums">{{ '%.0f'|format(c[3]) }}</td>
+                  <td class="text-end tabular-nums">{{ '%.0f'|format(c[4]) }}</td>
+                  <td class="text-end tabular-nums">{{ '%.0f'|format(c[5]) }}</td>
+                  <td class="text-end tabular-nums fw-semibold">{{ '%.0f'|format(c[6]) }} {{ c[2] }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <form method="post" action="{{ url_for('manager.replenish_from_prediction') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="run_id" value="{{ prediction.run_id }}">
+              <button class="btn btn-primary" type="submit">
+                按最新预测一键补货（{{ prediction.candidates|length }} 种原料，合计 {{ '%.0f'|format(prediction.suggest_total) }}）
+              </button>
+            </form>
+          {% else %}
+            <p class="text-muted mb-0">最新预测没有建议补货的原料（建议量全为 0）。</p>
+          {% endif %}
+        {% else %}
+          <p class="text-muted mb-2">当前没有可用于补货的预测运行。</p>
+          {% if prediction.latest_any %}
+            <p class="small text-muted mb-1">
+              最近一次运行 #{{ prediction.latest_any[0] }}（{{ prediction.latest_any[3] }}）：
+              {{ prediction.latest_any[4] or '无说明' }}
+            </p>
+          {% endif %}
+          <p class="small mb-0">请先运行 <code>python -X utf8 weeks/week16/train_predict.py</code>，再回来补货。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-body">
+        <h3 class="subsection-title mb-2">最近补货反馈</h3>
+        {% if prediction.feedback %}
+        <ul class="list-unstyled small mb-0">
+          {% for f in prediction.feedback %}
+          <li class="mb-2">
+            <span class="fw-medium">{{ f[2] }}</span>
+            · 建议 {{ '%.0f'|format(f[3]) }}
+            · 实补 {{ '%.0f'|format(f[4]) if f[4] is not none else '—' }}
+            <span class="badge {{ 'text-bg-success' if f[5] == 'SUCCESS' else 'text-bg-danger' }}">{{ f[5] }}</span>
+            <div class="text-muted">{{ f[6] or '' }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted small mb-0">还没有补货执行记录。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
 <h2 class="section-title mt-4">最近 7 天经营日报</h2>
 {% endif %}
 <div class="table-responsive surface-card">

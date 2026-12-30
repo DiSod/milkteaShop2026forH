@@ -1,268 +1,213 @@
 ﻿/* ============================================================
  * 脚本：restock_transaction.sql
  * 用途：第 12 周「业务事务」—— 补货方向。课程作业指定的文件名。
+ *       第 17 周起改为「预测驱动补货」：不再手工编数量，而是把
+ *       第 16 周产出的预测补货建议整批入库，用真事务演示提交/回滚。
+ * 入口：dbo.usp_replenish_from_prediction（预测运行 #最新有效）
  * 结构：
- *   第一部分  补货入库 · 提交路径
- *   第二部分  补货入库 · 回滚路径
- * 说明：两部分各自建数据、各自清理，可以整份跑，也可以只跑其中一段。
- * ============================================================ */
-
-/* ============================================================
- * 文件：project/sql/10-transaction/restock_transaction.sql（第一部分）
- * 用途：补货入库事务的「成功路径」—— 采购明细改实收、重算移动加权成本、
- *       加结存、写 PURCHASE_IN 流水、采购单结案，五步在同一个事务里。
- * 依赖：tbl_purchase_order / tbl_purchase_order_detail / tbl_ingredient
- *       / tbl_stock_ledger / ck_ingredient_qty_on_hand
- * 阶段：第三阶段 · 第 12 周（业务事务）
- * 幂等：是 —— 末尾自清理（删本次采购单与流水、按 Σ流水 重算结存、还原成本）
+ *   第一部分  预测补货 · 提交路径（补齐供应商历史 → 整单入库 → 清理）
+ *   第二部分  预测补货 · 回滚路径（缺供应商历史 → 51568 → 整单回滚 → 失败反馈）
+ * 说明：两部分各自清理复原，可以整份跑，也可以只跑其中一段。
+ *       需要先跑过 weeks/week16/train_predict.py（库里有可用的预测运行）。
+ * 阶段：第三阶段 · 第 12 周（业务事务） / 第 17 周（预测接入）
+ * 幂等：是 —— 末尾自清理（删本次反馈/采购单/流水、按 #orig 还原结存与成本）
  * ============================================================ */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;
-
-/* 本脚本里所有对 qty_on_hand 的改写都由库存流水解释，
-   先声明让审计触发器（trg_ingredient_qty_audit）跳过，末尾再清标记（ISSUE-027 方案 B） */
-EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = 1;
 SET QUOTED_IDENTIFIER ON;
 USE milktea_shop;
 GO
 
-PRINT N'【TX3-COMMIT】补货入库事务（正常提交）';
+/* ============================================================
+ * 第一部分：预测补货 · 提交路径
+ * ============================================================ */
+PRINT N'【TXP-COMMIT】预测驱动补货（正常提交路径）';
 
-DECLARE @ing_id INT, @orig_qty DECIMAL(12,3), @orig_cost DECIMAL(12,4), @sup_id INT;
-SELECT TOP (1) @ing_id = ingredient_id, @orig_qty = qty_on_hand, @orig_cost = moving_avg_cost
-  FROM dbo.tbl_ingredient ORDER BY ingredient_id;
-SELECT TOP (1) @sup_id = supplier_id FROM dbo.tbl_supplier ORDER BY supplier_id;
+DECLARE @run INT = dbo.fn_latest_valid_prediction(NULL);
+IF @run IS NULL
+    THROW 51651, N'【TXP】库里没有可用的预测运行，请先运行 weeks/week16/train_predict.py。', 1;
 
-IF @ing_id IS NULL OR @sup_id IS NULL
-    THROW 51631, N'【TX3】缺少原料或供应商基础数据，无法演示补货入库。', 1;
+DECLARE @cand TABLE (ingredient_id INT PRIMARY KEY, suggested_qty DECIMAL(12,3), qty_before DECIMAL(12,3), cost_before DECIMAL(12,4));
+INSERT INTO @cand (ingredient_id, suggested_qty, qty_before, cost_before)
+SELECT r.ingredient_id, r.suggested_qty, i.qty_on_hand, i.moving_avg_cost
+  FROM dbo.prediction_replenish AS r
+  JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = r.ingredient_id
+ WHERE r.run_id = @run AND r.suggested_qty > 0;
 
-DECLARE @recv DECIMAL(12,3) = 100.000;
-DECLARE @new_cost DECIMAL(12,4) = CAST(@orig_cost + 0.0200 AS DECIMAL(12,4));
-IF @new_cost <= 0 SET @new_cost = 0.0200;
+DECLARE @cand_cnt INT = (SELECT COUNT(*) FROM @cand);
+DECLARE @sum_sugg DECIMAL(12,3) = (SELECT ISNULL(SUM(suggested_qty), 0) FROM @cand);
+IF @cand_cnt = 0
+    THROW 51652, N'【TXP】最新有效预测没有建议补货的原料（建议量全为 0），无法演示。', 1;
 
 DECLARE @po_before INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
 DECLARE @pod_before INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order_detail);
 DECLARE @ledger_before INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
-DECLARE @qty_before DECIMAL(12,3) = (SELECT qty_on_hand FROM dbo.tbl_ingredient WHERE ingredient_id = @ing_id);
-DECLARE @expected_cost DECIMAL(12,4) =
-    CAST((@qty_before * @orig_cost + @recv * @new_cost) / NULLIF(@qty_before + @recv, 0) AS DECIMAL(12,4));
+DECLARE @fb_before INT = (SELECT COUNT(*) FROM dbo.replenish_feedback);
 
-/* 采购单与明细先建（事务外：模拟「到货单已开出、还没收货」） */
+/* 演示前提：四季春茶等原料在种子里没有供应商历史。
+   这里临时补一张「历史采购单」（供应商 1）让整单能成功入库，演示后删掉。 */
 INSERT INTO dbo.tbl_purchase_order
     (purchase_no, supplier_id, order_date, arrival_date, order_status, ordered_by, received_by)
-VALUES (N'TX3-DEMO-PO', @sup_id, CAST(SYSDATETIME() AS DATE), NULL, 'ORDERED', 1, NULL);
-DECLARE @po_id INT = SCOPE_IDENTITY();
-
+VALUES (N'TXP-HIST-PO', 1, CAST(SYSDATETIME() AS DATE), CAST(SYSDATETIME() AS DATE), 'ACCEPTED', 1, 1);
+DECLARE @hist_po INT = SCOPE_IDENTITY();
 INSERT INTO dbo.tbl_purchase_order_detail
     (purchase_order_id, ingredient_id, qty_ordered, qty_received, unit_price)
-VALUES (@po_id, @ing_id, @recv, 0.000, @new_cost);
-DECLARE @pod_id INT = SCOPE_IDENTITY();
+SELECT @hist_po, ingredient_id, 1.000, 1.000, cost_before FROM @cand;
+
+DECLARE @po_with_hist INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
+DECLARE @result NVARCHAR(200) = NULL;
 
 BEGIN TRY
-    SET XACT_ABORT ON;
-    BEGIN TRANSACTION;
-
-        DECLARE @cur_qty DECIMAL(12,3), @cur_cost DECIMAL(12,4);
-        SELECT @cur_qty = qty_on_hand, @cur_cost = moving_avg_cost
-          FROM dbo.tbl_ingredient WITH (UPDLOCK, ROWLOCK)
-         WHERE ingredient_id = @ing_id;
-
-        /* ① 改实收：带 <= qty_ordered 守卫，防超收 */
-        UPDATE dbo.tbl_purchase_order_detail
-           SET qty_received = qty_received + @recv
-         WHERE purchase_order_detail_id = @pod_id
-           AND qty_received + @recv <= qty_ordered;
-        IF @@ROWCOUNT <> 1
-            THROW 51632, N'【TX3】采购明细超收或已不存在，入库中止。', 1;
-
-        /* ② 加结存 + ③ 重算移动加权成本（同一句 UPDATE，要么都生效要么都不生效） */
-        UPDATE dbo.tbl_ingredient
-           SET qty_on_hand     = @cur_qty + @recv,
-               moving_avg_cost = CAST((@cur_qty * @cur_cost + @recv * @new_cost)
-                                      / NULLIF(@cur_qty + @recv, 0) AS DECIMAL(12,4))
-         WHERE ingredient_id = @ing_id;
-
-        /* ④ 写流水 */
-        INSERT INTO dbo.tbl_stock_ledger
-            (ingredient_id, ledger_type, qty, ref_type, purchase_order_id, operator_id, ledger_time, remark)
-        VALUES (@ing_id, 'PURCHASE_IN', @recv, 'PURCHASE', @po_id, 5, SYSDATETIME(), N'TX3 补货入库');
-
-        /* ⑤ 采购单结案 */
-        UPDATE dbo.tbl_purchase_order
-           SET order_status = 'ACCEPTED',
-               received_by  = 5,
-               arrival_date = CAST(SYSDATETIME() AS DATE)
-         WHERE purchase_order_id = @po_id;
-
-    COMMIT TRANSACTION;
-    SET XACT_ABORT OFF;
+    EXEC dbo.usp_replenish_from_prediction
+        @operator_id = 1, @run_id = @run, @result = @result OUTPUT;
 END TRY
 BEGIN CATCH
-    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-    SET XACT_ABORT OFF;
-    /* 事务异常时同步清理事务外已建的演示采购单，防止残留 */
-    DELETE FROM dbo.tbl_stock_ledger WHERE purchase_order_id = @po_id;
-    DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id = @po_id;
-    DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id = @po_id;
+    DECLARE @err_msg NVARCHAR(400) = ERROR_MESSAGE();
+    DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id = @hist_po;
+    DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id = @hist_po;
     THROW;
 END CATCH;
 
-/* ---------- 提交后逐项校验 ---------- */
-DECLARE @recv_after DECIMAL(12,3), @qty_after DECIMAL(12,3), @cost_after DECIMAL(12,4), @status VARCHAR(20);
-DECLARE @ledger_after INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE purchase_order_id = @po_id);
-SELECT @recv_after = pod.qty_received, @qty_after = i.qty_on_hand, @cost_after = i.moving_avg_cost, @status = po.order_status
-  FROM dbo.tbl_purchase_order AS po
-  JOIN dbo.tbl_purchase_order_detail AS pod
-    ON pod.purchase_order_id = po.purchase_order_id
-  JOIN dbo.tbl_ingredient AS i
-    ON i.ingredient_id = pod.ingredient_id
- WHERE po.purchase_order_id = @po_id;
-
-DECLARE @ok INT = CASE WHEN @recv_after = @recv
-                        AND @qty_after = @qty_before + @recv
-                        AND @cost_after = @expected_cost
-                        AND @ledger_after = 1
-                        AND @status = 'ACCEPTED' THEN 1 ELSE 0 END;
-
-/* ---------- 自清理：无论校验成败均先撤回本次采购与流水，恢复结存与成本 ---------- */
-DELETE FROM dbo.tbl_stock_ledger WHERE purchase_order_id = @po_id;
-DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id = @po_id;
-DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id = @po_id;
-
-UPDATE dbo.tbl_ingredient
-   SET qty_on_hand     = ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger WHERE ingredient_id = @ing_id), 0),
-       moving_avg_cost = @orig_cost
- WHERE ingredient_id = @ing_id;
-
-IF @ok = 0
-    THROW 51633, N'【TX3】事务提交后校验失败：实收/结存/成本/流水/状态有任一项不符。', 1;
-
-PRINT N'  ✅ 实收 ' + CONVERT(NVARCHAR(20), @recv_after)
-    + N' / 结存 ' + CONVERT(NVARCHAR(20), @qty_before) + N' → ' + CONVERT(NVARCHAR(20), @qty_after)
-    + N' / 成本 ' + CONVERT(NVARCHAR(20), @orig_cost) + N' → ' + CONVERT(NVARCHAR(20), @cost_after)
-    + N' / 流水 ' + CONVERT(NVARCHAR(10), @ledger_after) + N' 条 / 采购单 ' + @status;
-
+DECLARE @new_po INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order) - @po_with_hist;
+DECLARE @fb_new INT = (SELECT COUNT(*) FROM dbo.replenish_feedback WHERE run_id = @run AND status = 'SUCCESS');
+DECLARE @ledger_new INT;
+SELECT @ledger_new = COUNT(*)
+  FROM dbo.tbl_stock_ledger AS l
+ WHERE l.ledger_type = 'PURCHASE_IN' AND l.ref_type = 'PURCHASE'
+   AND l.remark LIKE N'预测补货 运行#%'
+   AND l.purchase_order_id IN (SELECT purchase_order_id FROM dbo.replenish_feedback WHERE run_id = @run AND status = 'SUCCESS');
+DECLARE @sum_delta DECIMAL(12,3);
+SELECT @sum_delta = ISNULL(SUM(i.qty_on_hand - c.qty_before), 0)
+  FROM @cand AS c JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = c.ingredient_id;
+DECLARE @cost_bad INT;
+SELECT @cost_bad = COUNT(*) FROM @cand AS c JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = c.ingredient_id
+ WHERE i.moving_avg_cost <> c.cost_before;
 DECLARE @drift INT = (SELECT COUNT(*) FROM dbo.tbl_ingredient i
                        WHERE i.qty_on_hand <> ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger
                                                        WHERE ingredient_id = i.ingredient_id), 0));
-DECLARE @po_after INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
-DECLARE @pod_after INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order_detail);
+DECLARE @audit_rows INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE remark LIKE N'未登记%');
+
+IF @new_po <> 1 OR @fb_new <> @cand_cnt OR @ledger_new <> @cand_cnt
+   OR @sum_delta <> @sum_sugg OR @cost_bad <> 0 OR @drift <> 0 OR @audit_rows <> 0
+    THROW 51653, N'【TXP】提交后校验失败：采购单/反馈/流水/结存/成本/A6 有任一项不符。', 1;
+
+DECLARE @detail_new INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order_detail
+                              WHERE purchase_order_id IN (SELECT purchase_order_id FROM dbo.replenish_feedback
+                                                           WHERE run_id = @run AND status = 'SUCCESS'));
+PRINT N'  ✅ ' + ISNULL(@result, N'(无结果文案)');
+PRINT N'  ✅ 生成采购单 ' + CONVERT(NVARCHAR(10), @new_po) + N' 张 / 明细 ' + CONVERT(NVARCHAR(10), @detail_new)
+    + N' 行 / 反馈 ' + CONVERT(NVARCHAR(10), @fb_new) + N' 条 / 流水 ' + CONVERT(NVARCHAR(10), @ledger_new) + N' 条';
+PRINT N'  ✅ 结存合计 +' + CONVERT(NVARCHAR(20), @sum_delta) + N'（= 建议量合计 ' + CONVERT(NVARCHAR(20), @sum_sugg)
+    + N'）；成本未变（' + CONVERT(NVARCHAR(10), @cost_bad) + N' 行异常）；A6 漂移 ' + CONVERT(NVARCHAR(10), @drift)
+    + N' 行；未登记审计流水 ' + CONVERT(NVARCHAR(10), @audit_rows) + N' 条';
+
+/* ---------- 自清理：删反馈 → 删流水 → 删明细/采购单 → 还原结存与成本 ---------- */
+DECLARE @pos TABLE (purchase_order_id INT PRIMARY KEY);
+INSERT INTO @pos (purchase_order_id)
+SELECT DISTINCT purchase_order_id FROM dbo.replenish_feedback
+ WHERE run_id = @run AND status = 'SUCCESS' AND purchase_order_id IS NOT NULL;
+
+DELETE FROM dbo.replenish_feedback WHERE run_id = @run;
+DELETE FROM dbo.tbl_stock_ledger WHERE purchase_order_id IN (SELECT purchase_order_id FROM @pos);
+DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id IN (SELECT purchase_order_id FROM @pos);
+DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id IN (SELECT purchase_order_id FROM @pos);
+DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id = @hist_po;
+DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id = @hist_po;
+
+UPDATE i
+   SET i.qty_on_hand = c.qty_before, i.moving_avg_cost = c.cost_before
+  FROM dbo.tbl_ingredient AS i
+  JOIN @cand AS c ON c.ingredient_id = i.ingredient_id;
+
+DECLARE @drift2 INT = (SELECT COUNT(*) FROM dbo.tbl_ingredient i
+                        WHERE i.qty_on_hand <> ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger
+                                                        WHERE ingredient_id = i.ingredient_id), 0));
+IF (SELECT COUNT(*) FROM dbo.tbl_purchase_order) <> @po_before
+   OR (SELECT COUNT(*) FROM dbo.tbl_purchase_order_detail) <> @pod_before
+   OR (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) <> @ledger_before
+   OR (SELECT COUNT(*) FROM dbo.replenish_feedback) <> @fb_before
+   OR @drift2 <> 0
+    THROW 51654, N'【TXP】清理后库未复原：采购单/明细/流水/反馈行数或结存漂移未回到演示前。', 1;
+
+DECLARE @po_final INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
 DECLARE @ledger_final INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
-
-IF @drift <> 0 OR @po_after <> @po_before OR @pod_after <> @pod_before OR @ledger_final <> @ledger_before
-    THROW 51639, N'【TX3】清理后库未复原：结存漂移或采购单/流水行数未回到测试前。', 1;
-
-PRINT N'【TX3 结论】✅ PASS —— 五步同一事务正常提交；清理后采购单 '
-    + CONVERT(NVARCHAR(10), @po_after) + N' 张、流水 ' + CONVERT(NVARCHAR(10), @ledger_final)
-    + N' 条、结存漂移 ' + CONVERT(NVARCHAR(10), @drift) + N' 行。';
-GO
-
-/* 脚本结束：清掉审计豁免标记，恢复默认（直接改库会被记录） */
-EXEC sys.sp_set_session_context @key = N'skip_qty_audit', @value = NULL;
-GO
+PRINT N'【TXP-COMMIT 结论】✅ PASS —— 预测建议整批入库提交成功；清理后采购单 '
+    + CONVERT(NVARCHAR(10), @po_final) + N' 张、流水 '
+    + CONVERT(NVARCHAR(10), @ledger_final) + N' 条、结存漂移 '
+    + CONVERT(NVARCHAR(10), @drift2) + N' 行。';
 GO
 
 /* ============================================================
- * 文件：project/sql/10-transaction/restock_transaction.sql（第二部分）
- * 用途：补货入库事务的「失败路径」—— 已加结存、已写流水，事务中途抛错，
- *       验证整单回滚：结存、成本、流水三样都不留半条账。
- * 依赖：同 tx3
- * 阶段：第三阶段 · 第 12 周（业务事务）
- * 幂等：是 —— 末尾自清理（删本次采购单，按 Σ流水 重算结存）
+ * 第二部分：预测补货 · 回滚路径
+ *   四季春茶没有供应商历史 → 过程抛 51568 → 整单回滚、零半边账，
+ *   只在事务外留下 FAILED 反馈（这是第 17 周新增的「失败留痕」）。
  * ============================================================ */
-SET NOCOUNT ON;
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-USE milktea_shop;
-GO
+PRINT N'【TXP-ROLLBACK】预测驱动补货（失败整单回滚）';
 
-PRINT N'【TX4-ROLLBACK】补货入库中途异常（整单回滚）';
+DECLARE @run2 INT = dbo.fn_latest_valid_prediction(NULL);
+IF @run2 IS NULL
+    THROW 51655, N'【TXP】库里没有可用的预测运行，请先运行 weeks/week16/train_predict.py。', 1;
 
-DECLARE @ing_id INT, @orig_qty DECIMAL(12,3), @orig_cost DECIMAL(12,4), @sup_id INT;
-SELECT TOP (1) @ing_id = ingredient_id, @orig_qty = qty_on_hand, @orig_cost = moving_avg_cost
-  FROM dbo.tbl_ingredient ORDER BY ingredient_id;
-SELECT TOP (1) @sup_id = supplier_id FROM dbo.tbl_supplier ORDER BY supplier_id;
+DECLARE @cand2 TABLE (ingredient_id INT PRIMARY KEY, suggested_qty DECIMAL(12,3), qty_before DECIMAL(12,3), cost_before DECIMAL(12,4));
+INSERT INTO @cand2 (ingredient_id, suggested_qty, qty_before, cost_before)
+SELECT r.ingredient_id, r.suggested_qty, i.qty_on_hand, i.moving_avg_cost
+  FROM dbo.prediction_replenish AS r
+  JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = r.ingredient_id
+ WHERE r.run_id = @run2 AND r.suggested_qty > 0;
 
-IF @ing_id IS NULL OR @sup_id IS NULL
-    THROW 51641, N'【TX4】缺少原料或供应商基础数据，无法演示。', 1;
+IF NOT EXISTS (SELECT 1 FROM @cand2) OR NOT EXISTS (
+    SELECT 1 FROM @cand2 AS c
+     WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.tbl_purchase_order_detail AS d
+        JOIN dbo.tbl_purchase_order AS o ON o.purchase_order_id = d.purchase_order_id
+        JOIN dbo.tbl_supplier AS s ON s.supplier_id = o.supplier_id
+        WHERE d.ingredient_id = c.ingredient_id
+          AND o.order_status <> 'CANCELLED' AND s.is_active = 1))
+    THROW 51655, N'【TXP】当前没有「缺供应商历史」的候选原料，无法演示回滚路径（第一季度种子数据应当有一条）。', 1;
 
-DECLARE @po_before INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
-DECLARE @pod_before INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order_detail);
-DECLARE @ledger_before INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
-
-INSERT INTO dbo.tbl_purchase_order
-    (purchase_no, supplier_id, order_date, arrival_date, order_status, ordered_by, received_by)
-VALUES (N'TX4-DEMO-PO', @sup_id, CAST(SYSDATETIME() AS DATE), NULL, 'ORDERED', 1, NULL);
-DECLARE @po_id INT = SCOPE_IDENTITY();
-
-INSERT INTO dbo.tbl_purchase_order_detail
-    (purchase_order_id, ingredient_id, qty_ordered, qty_received, unit_price)
-VALUES (@po_id, @ing_id, 50.000, 0.000, @orig_cost);
-DECLARE @pod_id INT = SCOPE_IDENTITY();
-
-DECLARE @qty_before DECIMAL(12,3) = (SELECT qty_on_hand FROM dbo.tbl_ingredient WHERE ingredient_id = @ing_id);
-DECLARE @cost_before DECIMAL(12,4) = (SELECT moving_avg_cost FROM dbo.tbl_ingredient WHERE ingredient_id = @ing_id);
-DECLARE @err INT = 0;
+DECLARE @po_b2 INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
+DECLARE @led_b2 INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
+DECLARE @fb_b2 INT = (SELECT COUNT(*) FROM dbo.replenish_feedback);
+DECLARE @err_code INT = 0;
 
 BEGIN TRY
-    SET XACT_ABORT ON;
-    BEGIN TRANSACTION;
-
-        UPDATE dbo.tbl_ingredient
-           SET qty_on_hand = qty_on_hand + 50.000
-         WHERE ingredient_id = @ing_id;
-
-        INSERT INTO dbo.tbl_stock_ledger
-            (ingredient_id, ledger_type, qty, ref_type, purchase_order_id, operator_id, ledger_time, remark)
-        VALUES (@ing_id, 'PURCHASE_IN', 50.000, 'PURCHASE', @po_id, 5, SYSDATETIME(), N'TX4 待回滚流水');
-
-        /* 模拟「抽检不合格」：业务规则拒绝，整单不应留下任何痕迹 */
-        THROW 51642, N'【TX4】抽检不合格，本次入库整单回滚。', 1;
-
-    COMMIT TRANSACTION;
-    SET XACT_ABORT OFF;
+    EXEC dbo.usp_replenish_from_prediction @operator_id = 1, @run_id = @run2;
 END TRY
 BEGIN CATCH
-    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-    SET XACT_ABORT OFF;
-    SET @err = ERROR_NUMBER();
+    SET @err_code = ERROR_NUMBER();
 END CATCH;
 
-DECLARE @qty_after DECIMAL(12,3) = (SELECT qty_on_hand FROM dbo.tbl_ingredient WHERE ingredient_id = @ing_id);
-DECLARE @cost_after DECIMAL(12,4) = (SELECT moving_avg_cost FROM dbo.tbl_ingredient WHERE ingredient_id = @ing_id);
-DECLARE @ledger_after INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger WHERE purchase_order_id = @po_id);
-DECLARE @recv_after DECIMAL(12,3) = (SELECT qty_received FROM dbo.tbl_purchase_order_detail WHERE purchase_order_detail_id = @pod_id);
+DECLARE @fb_fail INT = (SELECT COUNT(*) FROM dbo.replenish_feedback WHERE run_id = @run2 AND status = 'FAILED');
+DECLARE @qty_changed INT;
+SELECT @qty_changed = COUNT(*) FROM @cand2 AS c JOIN dbo.tbl_ingredient AS i ON i.ingredient_id = c.ingredient_id
+ WHERE i.qty_on_hand <> c.qty_before;
+DECLARE @drift3 INT = (SELECT COUNT(*) FROM dbo.tbl_ingredient i
+                        WHERE i.qty_on_hand <> ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger
+                                                        WHERE ingredient_id = i.ingredient_id), 0));
 
-/* ---------- 自清理：无论校验成败均先撤掉事务外建的采购单/明细 ---------- */
-DELETE FROM dbo.tbl_stock_ledger WHERE purchase_order_id = @po_id;
-DELETE FROM dbo.tbl_purchase_order_detail WHERE purchase_order_id = @po_id;
-DELETE FROM dbo.tbl_purchase_order WHERE purchase_order_id = @po_id;
+IF @err_code <> 51568
+    THROW 51656, N'【TXP】没有捕获到预期的 51568（缺供应商历史整单回滚）。', 1;
+IF (SELECT COUNT(*) FROM dbo.tbl_purchase_order) <> @po_b2
+   OR (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) <> @led_b2
+   OR @fb_fail <> (SELECT COUNT(*) FROM @cand2)
+   OR @qty_changed <> 0 OR @drift3 <> 0
+    THROW 51657, N'【TXP】回滚不完整：采购单/流水/结存被改动，或失败反馈条数不符。', 1;
 
-UPDATE dbo.tbl_ingredient
-   SET qty_on_hand = ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger WHERE ingredient_id = @ing_id), 0)
- WHERE ingredient_id = @ing_id;
+PRINT N'  ✅ 捕获 ' + CONVERT(NVARCHAR(10), @err_code) + N'（缺供应商历史）；回滚后采购单 '
+    + CONVERT(NVARCHAR(10), @po_b2) + N' 张、流水 ' + CONVERT(NVARCHAR(10), @led_b2)
+    + N' 条、结存改动 0 行；事务外落下 FAILED 反馈 ' + CONVERT(NVARCHAR(10), @fb_fail) + N' 条（= 候选数）。';
 
-IF @err <> 51642
-    THROW 51643, N'【TX4】没有捕获到预期的 51642（说明异常没在事务里抛出）。', 1;
-IF @qty_after <> @qty_before OR @cost_after <> @cost_before OR @ledger_after <> 0 OR @recv_after <> 0
-    THROW 51644, N'【TX4】回滚不完整：结存/成本/流水/实收有任一项被留下。', 1;
+/* ---------- 清理：删掉本次 FAILED 反馈（失败留痕是给人审计的，演示完收走） ---------- */
+DELETE FROM dbo.replenish_feedback WHERE run_id = @run2;
 
-PRINT N'  ✅ 捕获 ' + CONVERT(NVARCHAR(10), @err) + N'，回滚后结存 '
-    + CONVERT(NVARCHAR(20), @qty_after) + N'（未变）、成本 ' + CONVERT(NVARCHAR(20), @cost_after)
-    + N'（未变）、本单流水 ' + CONVERT(NVARCHAR(10), @ledger_after) + N' 条、实收 '
-    + CONVERT(NVARCHAR(20), @recv_after) + N'。';
+IF (SELECT COUNT(*) FROM dbo.tbl_purchase_order) <> @po_b2
+   OR (SELECT COUNT(*) FROM dbo.tbl_stock_ledger) <> @led_b2
+   OR (SELECT COUNT(*) FROM dbo.replenish_feedback) <> @fb_b2
+    THROW 51658, N'【TXP】清理后库未复原：行数未回到演示前。', 1;
 
-DECLARE @drift INT = (SELECT COUNT(*) FROM dbo.tbl_ingredient i
-                       WHERE i.qty_on_hand <> ISNULL((SELECT SUM(qty) FROM dbo.tbl_stock_ledger
-                                                       WHERE ingredient_id = i.ingredient_id), 0));
-DECLARE @po_after INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
-DECLARE @ledger_final INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
-
-IF @drift <> 0 OR @po_after <> @po_before OR @ledger_final <> @ledger_before
-    THROW 51649, N'【TX4】清理后库未复原。', 1;
-
-PRINT N'【TX4 结论】✅ PASS —— 中途抛错整单回滚，零半边账；清理后采购单 '
-    + CONVERT(NVARCHAR(10), @po_after) + N' 张、流水 ' + CONVERT(NVARCHAR(10), @ledger_final)
-    + N' 条、结存漂移 ' + CONVERT(NVARCHAR(10), @drift) + N' 行。';
-GO
+DECLARE @po_final2 INT = (SELECT COUNT(*) FROM dbo.tbl_purchase_order);
+DECLARE @ledger_final2 INT = (SELECT COUNT(*) FROM dbo.tbl_stock_ledger);
+PRINT N'【TXP-ROLLBACK 结论】✅ PASS —— 缺供应商历史触发整单回滚、零半边账；失败反馈已清理，'
+    + N'采购单 ' + CONVERT(NVARCHAR(10), @po_final2) + N' 张、流水 '
+    + CONVERT(NVARCHAR(10), @ledger_final2) + N' 条。';
 GO

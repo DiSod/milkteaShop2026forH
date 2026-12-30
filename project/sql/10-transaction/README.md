@@ -1,6 +1,6 @@
 # 10-transaction · 递归查询、业务事务与并发控制
 
-本目录存放第 12—13 周的可独立执行脚本（均不纳入 `99-rebuild.sql` 空库重建，重建后按需执行）。设计理由、口径说明与断言复盘见 [`weeks/week12/README.md`](../../../weeks/week12/README.md)。
+本目录存放第 12—13 周的可独立执行脚本（均不纳入 `99-rebuild.sql` 空库重建，重建后按需执行）。第 17 周起，补货事务改为**预测驱动**：`restock_transaction.sql` 的入口是 `dbo.usp_replenish_from_prediction`，需先跑过 `weeks/week16/train_predict.py`。设计理由、口径说明与断言复盘见 [`weeks/week12/README.md`](../../../weeks/week12/README.md)。
 
 ## 文件清单与执行方式
 
@@ -9,7 +9,7 @@
 | [`recursive_query.sql`](recursive_query.sql) | 递归 CTE 三段（R1 日期轴补零 / R2 断档识别 / R3 临时表三级品类树汇总） | `sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -d milktea_shop -i project\sql\10-transaction\recursive_query.sql` |
 | [`test-recursive.sql`](test-recursive.sql) | 递归查询 15 条自动化断言（全只读，零漂移） | 同上，换文件名 |
 | [`order_transaction.sql`](order_transaction.sql) | 订单事务三部分：① 下单提交（建单 + 扣料 + 积分）② 超扣撞 547 回滚 ③ **订单完成事务**（`usp_complete_order` + 触发器兜底） | 同上，换文件名 |
-| [`restock_transaction.sql`](restock_transaction.sql) | 补货入库事务两部分：① 五步提交（重算移动加权成本）② 中途 `THROW 51642` 回滚（零半边账） | 同上，换文件名 |
+| [`restock_transaction.sql`](restock_transaction.sql) | 预测驱动补货事务两部分：① 最新预测建议整批入库（`usp_replenish_from_prediction`，生成采购单 + 反馈）② 缺供应商历史 `51568` 整单回滚（零半边账 + FAILED 反馈） | 同上，换文件名（需先跑 `weeks/week16/train_predict.py`） |
 | [`recon-integration.sql`](recon-integration.sql) | 第 10 周任务⑥ 的**整合对账**：Top10 / 补货 / 日报 / 折扣四组，应用层旧算法 vs 库内对象的只读比对 | 同上，换文件名 |
 | [`concurrency-guide.sql`](concurrency-guide.sql) | 第 13 周课堂 SSMS / 多 `sqlcmd` 窗口交互演示分段剧本 | 按会话 A / B / C 分段粘贴执行（勿整本直跑） |
 | [`concurrency/`](concurrency/) | 第 13 周**分会话逐步脚本**（初始化/清理 + 实验 1—5 的 A、B 分文件，共 29 个） | 两个查询窗口按 `00-init` → `expN-*` → `99-cleanup` 顺序执行，详见 [`weeks/week13/README.md`](../../../weeks/week13/README.md) |
@@ -32,6 +32,7 @@
 | 取消订单 | `dao/order_dao.py::mark_cancelled`（migration-06） | **应用层** | `tbl_order_header`、`tbl_stock_ledger`（`CANCEL_BACK` 回冲）、`tbl_points_ledger`（`REVOKE`） |
 | 库存调整 | `dbo.usp_stock_adjust` | **过程内**；写结存与流水，受 `trg_ingredient_qty_audit` 监管 | `tbl_ingredient`、`tbl_stock_ledger` |
 | 补货收货 | 应用层 `service/stock.py`（**未下沉**，见 ISSUE-024 §2） | **应用层**五步 | `tbl_purchase_order`、`tbl_purchase_order_detail`、`tbl_ingredient`、`tbl_stock_ledger` |
+| 预测补货 | `dbo.usp_replenish_from_prediction`（第 17 周，`13-prediction/03-replenish.sql`） | **过程内** `BEGIN TRAN`；读取最新有效预测，按建议量建单入库并写反馈 | `tbl_purchase_order`、`tbl_purchase_order_detail`、`tbl_ingredient`、`tbl_stock_ledger`、`replenish_feedback` |
 
 两个反直觉之处，写在这里免得被问：
 
@@ -52,7 +53,7 @@
 | 脚本 | 表 | 造数 / 清理 |
 |---|---|---|
 | `order_transaction.sql` | header、detail、detail_topping、ingredient、stock_ledger、member、points_ledger、recipe、spec_option | 造 `TX*` 单号订单；跑完删单、删流水、按 Σ流水重算结存 |
-| `restock_transaction.sql` | purchase_order、purchase_order_detail、ingredient、stock_ledger、supplier | 复用草稿采购单，必要时新建；跑完删明细、还原单据状态与结存 |
+| `restock_transaction.sql` | purchase_order、purchase_order_detail、ingredient、stock_ledger、supplier、prediction_replenish、replenish_feedback | 用最新预测补货建议造单入库；跑完删反馈/流水/明细/单，按保存的原值还原结存与成本 |
 | `recursive_query.sql` / `test-recursive.sql` | order_header、order_detail、product、product_category | **只读**（三级树造在 `#tmp_category` 临时表里，不动真表） |
 | `recon-integration.sql` | order_header、order_detail、product、ingredient、coupon、coupon_template | **只读** |
 | `concurrency/*` | ingredient、stock_ledger | `00-init` 建数、`99-cleanup` 复原 |
