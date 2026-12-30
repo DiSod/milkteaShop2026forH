@@ -445,9 +445,9 @@ def test_stocktake_service_validation_inactive_and_role_guards(monkeypatch):
     with pytest.raises(ValidationError, match="缺少盘点原因"):
         stock.stocktake("STOCKER", 5, [{"ingredient_id": 19, "actual_qty": "300"}], "")
 
-    # 原因超 200 字符
-    with pytest.raises(ValidationError, match="200"):
-        stock.stocktake("STOCKER", 5, [{"ingredient_id": 19, "actual_qty": "300"}], "长" * 195)
+    # 原因超 100 字符（与 tbl_stock_ledger.remark NVARCHAR(100) 对齐）
+    with pytest.raises(ValidationError, match="100"):
+        stock.stocktake("STOCKER", 5, [{"ingredient_id": 19, "actual_qty": "300"}], "长" * 95)
 
 
 def test_stocktake_service_rolls_back_whole_batch_on_dao_error(monkeypatch):

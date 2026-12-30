@@ -74,11 +74,11 @@ def _non_negative_qty(text, field: str = "实盘数量") -> Decimal:
 
 
 _STOCKTAKE_REMARK_PREFIX = "[实盘盘点]"
-_MAX_STOCKTAKE_REMARK_LEN = 200
+_MAX_STOCKTAKE_REMARK_LEN = 100
 
 
 def _build_stocktake_remark(default_remark: str, row_remark: str, ingredient_name: str) -> str:
-    """合并统一盘点说明与行级备注，附加 ``[实盘盘点]`` 前缀并校验 200 字符上限。"""
+    """合并统一盘点说明与行级备注，附加 ``[实盘盘点]`` 前缀并校验 100 字符上限（与 ``tbl_stock_ledger.remark`` 的 NVARCHAR(100) 对齐）。"""
     base = (default_remark or "").strip()
     detail = (row_remark or "").strip()
     if base and detail:

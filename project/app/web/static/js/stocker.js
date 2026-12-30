@@ -682,8 +682,8 @@
             if (stDefaultRemark) stDefaultRemark.focus();
             return;
           }
-          if (mergedRemark.length > 200) {
-            showStAlert("原料「" + name + "」的盘点原因（含前缀）不能超过 200 个字符。");
+          if (mergedRemark.length > 100) {
+            showStAlert("原料「" + name + "」的盘点原因（含前缀）不能超过 100 个字符。");
             return;
           }
 

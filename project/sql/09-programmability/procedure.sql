@@ -118,8 +118,8 @@ BEGIN
     IF @reason IS NULL OR LTRIM(RTRIM(@reason)) = N''
         THROW 51413, N'库存调整：必须填写调整原因。', 1;
 
-    IF LEN(@reason) > 200
-        THROW 51414, N'库存调整：原因不能超过 200 个字。', 1;
+    IF LEN(@reason) > 100
+        THROW 51414, N'库存调整：原因不能超过 100 个字。', 1;
 
     IF NOT EXISTS (SELECT 1 FROM dbo.tbl_employee WHERE employee_id = @operator_id)
         THROW 51416, N'库存调整：操作员不存在。', 1;
