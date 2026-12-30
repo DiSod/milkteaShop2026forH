@@ -63,14 +63,25 @@ def collect(s) -> dict:
     run = prediction_dao.latest_valid_run(s)
     run_id = int(run[0]) if run else None
     candidates = list(prediction_dao.candidates(s, run_id)) if run_id else []
+    preview = list(prediction_dao.preview(s, run_id)) if run_id else []
+    risk = list(prediction_dao.risk_board(s, run_id)) if run_id else []
     latest_any = prediction_dao.latest_any_run(s)
     feedback = list(prediction_dao.recent_feedback(s, _FEEDBACK_LIMIT))
 
     total = sum((Decimal(str(c[6])) for c in candidates), Decimal("0"))
+    risk_counts = {"RED": 0, "YELLOW": 0, "GREEN": 0, "NONE": 0}
+    for row in risk:
+        level = str(row[9])
+        if level in risk_counts:
+            risk_counts[level] += 1
     return {
         "run": run,
         "run_id": run_id,
         "candidates": candidates,
+        "preview": preview,
+        "preview_blocked": sum(1 for row in preview if not row[10]),
+        "risk": risk,
+        "risk_counts": risk_counts,
         "suggest_total": total,
         "latest_any": latest_any,
         "feedback": feedback,

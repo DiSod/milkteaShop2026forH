@@ -1,10 +1,10 @@
 第 16 周 · 简单线性回归预测次日销量 —— 运行检查结果
 ====================================================================
-生成时间：2026-12-30 10:40:07
+生成时间：2026-12-30 10:55:10
 脚本：weeks/week16/train_predict.py
 模型：per-product OLS simple linear regression（每个商品一条直线，OLS）
 特征：lag_1, lag_7, rolling_7_mean, is_weekend, is_holiday, weekday_no
-运行编号：run_id=10  状态=SUCCESS  预测目标日=2026-10-01
+运行编号：run_id=1  状态=SUCCESS  预测目标日=2026-10-01
 
 一、输入数据体检（来源 milktea_shop_history.tbl_feature_dataset）
   行数 10,585 / 商品 29 个 / 日期 2025-10-01 ~ 2026-09-30（365 天）
@@ -74,13 +74,13 @@
   （全量 60 行见 prediction_replenish：lead_time_days / on_order_stock / moq / target_stock）
 
 五、写回核对
-  本次 run_id=10：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
-  prediction_run 全表运行记录累计 4 条（含历史与失败记录，重跑不覆盖）
+  本次 run_id=1：prediction_result TEST=2,610 行 / FORECAST=29 行；prediction_model=29 行；prediction_replenish=60 行
+  prediction_run 全表运行记录累计 1 条（含历史与失败记录，重跑不覆盖）
   不变量：FORECAST 商品数 29/29；预测日不一致 0 行；负预测 0 行；补货公式偏差 0 行
 
 六、复算命令（项目根目录）
   python -X utf8 weeks/week16/train_predict.py
   sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT run_id, status, predict_date, mae_test, wape_test, baseline_wape FROM dbo.prediction_run ORDER BY run_id"
-  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 10 ORDER BY suggested_qty DESC"
+  sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d milktea_shop -W -Q "SELECT TOP 10 * FROM dbo.prediction_replenish WHERE run_id = 1 ORDER BY suggested_qty DESC"
 
-耗时 1.77 秒。
+耗时 2.05 秒。

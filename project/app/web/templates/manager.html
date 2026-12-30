@@ -122,6 +122,51 @@
                 {% endfor %}
               </tbody>
             </table>
+
+            <h3 class="subsection-title mt-3 mb-2">补货预演（只读，不写库）</h3>
+            {% if prediction.preview %}
+              {% if prediction.preview_blocked %}
+                <p class="small text-danger mb-2">
+                  有 {{ prediction.preview_blocked }} 种候选原料缺少供应商历史，直接执行会整单回滚。
+                </p>
+              {% endif %}
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-3">
+                  <thead>
+                    <tr>
+                      <th scope="col">原料</th>
+                      <th scope="col">供应商</th>
+                      <th scope="col" class="text-end">建议量</th>
+                      <th scope="col" class="text-end">单价</th>
+                      <th scope="col" class="text-end">金额</th>
+                      <th scope="col" class="text-end">结存 前 → 后</th>
+                      <th scope="col">状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for p in prediction.preview %}
+                    <tr>
+                      <td>{{ p[1] }}</td>
+                      <td>{{ p[9] or '—' }}</td>
+                      <td class="text-end tabular-nums">{{ '%.0f'|format(p[3]) }} {{ p[2] }}</td>
+                      <td class="text-end tabular-nums">{{ '%.4f'|format(p[6]) }}</td>
+                      <td class="text-end tabular-nums">{{ '%.2f'|format(p[7]) }}</td>
+                      <td class="text-end tabular-nums">{{ '%.0f'|format(p[4]) }} → {{ '%.0f'|format(p[5]) }}</td>
+                      <td>
+                        {% if p[10] %}
+                          <span class="badge text-bg-success">可执行</span>
+                        {% else %}
+                          <span class="badge text-bg-danger" title="{{ p[11] }}">阻塞</span>
+                          <div class="small text-muted">{{ p[11] }}</div>
+                        {% endif %}
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endif %}
+
             <form method="post" action="{{ url_for('manager.replenish_from_prediction') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="run_id" value="{{ prediction.run_id }}">
@@ -168,6 +213,59 @@
     </div>
   </div>
 </div>
+
+{% if prediction.run and prediction.risk %}
+<div class="row g-3 mt-1" id="prediction-risk">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-body">
+        <h3 class="subsection-title mb-1">缺货风险看板（按最新预测的日耗用）</h3>
+        <p class="text-muted small mb-2">
+          高风险 {{ prediction.risk_counts.get('RED', 0) }} 种 ·
+          中风险 {{ prediction.risk_counts.get('YELLOW', 0) }} 种 ·
+          低风险 {{ prediction.risk_counts.get('GREEN', 0) }} 种 ·
+          无预测耗用 {{ prediction.risk_counts.get('NONE', 0) }} 种
+        </p>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th scope="col">原料</th>
+                <th scope="col" class="text-end">当前结存</th>
+                <th scope="col" class="text-end">在途</th>
+                <th scope="col" class="text-end">日均耗用</th>
+                <th scope="col" class="text-end">前置期(天)</th>
+                <th scope="col" class="text-end">可用天数</th>
+                <th scope="col">断货日</th>
+                <th scope="col">风险</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in prediction.risk %}
+              <tr>
+                <td>{{ r[1] }}</td>
+                <td class="text-end tabular-nums">{{ '%.0f'|format(r[3]) }} {{ r[2] }}</td>
+                <td class="text-end tabular-nums">{{ '%.0f'|format(r[4]) }}</td>
+                <td class="text-end tabular-nums">{{ '%.2f'|format(r[5]) }}</td>
+                <td class="text-end tabular-nums">{{ r[6] }}</td>
+                <td class="text-end tabular-nums">{{ '%.2f'|format(r[7]) if r[7] is not none else '—' }}</td>
+                <td>{{ r[8].strftime('%Y-%m-%d') if r[8] is not none else '—' }}</td>
+                <td>
+                  {% if r[9] == 'RED' %}<span class="badge text-bg-danger">高</span>
+                  {% elif r[9] == 'YELLOW' %}<span class="badge text-bg-warning">中</span>
+                  {% elif r[9] == 'GREEN' %}<span class="badge text-bg-success">低</span>
+                  {% else %}<span class="badge text-bg-secondary">无</span>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <h2 class="section-title mt-4">最近 7 天经营日报</h2>
 {% endif %}

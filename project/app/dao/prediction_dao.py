@@ -61,3 +61,28 @@ def run_replenish(s, operator_id: int, run_id=None):
         (operator_id, run_id),
     )
     return row[0] if row and row[0] is not None else ""
+
+
+def preview(s, run_id: int) -> list:
+    """补货预演：逐行给出供应商、单价、补货前后结存与是否可执行（只读）。"""
+    return s.query(
+        "SELECT p.ingredient_id, p.ingredient_name, p.unit, p.suggested_qty, p.stock_before, "
+        "       p.stock_after, p.unit_price, p.line_amount, p.supplier_id, p.supplier_name, "
+        "       p.can_execute, p.blocker "
+        "  FROM dbo.fn_replenish_preview(?) AS p "
+        " ORDER BY p.suggested_qty DESC, p.ingredient_id",
+        (run_id,),
+    )
+
+
+def risk_board(s, run_id: int) -> list:
+    """缺货风险看板：可用天数、断货日、风险等级（只读）。"""
+    return s.query(
+        "SELECT r.ingredient_id, r.ingredient_name, r.unit, r.current_stock, r.on_order_stock, "
+        "       r.daily_usage, r.lead_time_days, r.days_cover, r.stockout_date, r.risk_level "
+        "  FROM dbo.fn_stockout_risk(?) AS r "
+        " ORDER BY CASE r.risk_level WHEN 'RED' THEN 0 WHEN 'YELLOW' THEN 1 "
+        "          WHEN 'GREEN' THEN 2 ELSE 3 END, "
+        "          r.days_cover, r.ingredient_id",
+        (run_id,),
+    )

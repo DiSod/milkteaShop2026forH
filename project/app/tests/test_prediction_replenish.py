@@ -86,3 +86,29 @@ def test_workspace_when_no_valid_run(monkeypatch):
     assert data["run_id"] is None
     assert data["candidates"] == []
     assert data["suggest_total"] == 0
+
+def test_manager_page_shows_preview_and_risk(client):
+    login_staff(client, "MANAGER")
+    resp = client.get("/manager")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "补货预演（只读，不写库）" in html
+    assert "缺货风险看板" in html
+
+
+def test_workspace_preview_and_risk_match_database():
+    with db.open_session("usr_test_manager", read_only=True) as s:
+        run = prediction_dao.latest_valid_run(s)
+        run_id = int(run[0]) if run else None
+        preview = list(prediction_dao.preview(s, run_id)) if run_id else []
+        risk = list(prediction_dao.risk_board(s, run_id)) if run_id else []
+
+    data = prediction.workspace("MANAGER")
+    assert data["run_id"] == run_id
+    assert len(data["preview"]) == len(preview)
+    assert data["preview_blocked"] == sum(1 for row in preview if not row[10])
+    assert len(data["risk"]) == len(risk)
+    assert sum(data["risk_counts"].values()) == len(risk)
+    assert data["risk_counts"]["RED"] == sum(1 for row in risk if str(row[9]) == "RED")
+    assert data["risk_counts"]["YELLOW"] == sum(1 for row in risk if str(row[9]) == "YELLOW")
+

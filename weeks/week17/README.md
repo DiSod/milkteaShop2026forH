@@ -14,6 +14,9 @@
 | `project/tests/regression.sql` | TC-15 店长授权计数更新为 92 / 38 |
 | `weeks/week16/train_predict.py` | 建表时一并建补货对象（幂等） |
 | `weeks/week16/train_predict.py` + `project/sql/13-prediction/01-verify-prediction.sql` + `05-service-level.sql` | 安全库存改为**服务水平驱动**（测试期 90 天低估缺口的 95% 分位）；补服务水平权衡表与新旧对照（`weeks/week16/service-level.txt`） |
+| `project/sql/13-prediction/06-preview-risk.sql` | 两个只读内联 TVF：`fn_replenish_preview`（补货预演：供应商 / 单价 / 金额 / 补货前后结存 / 是否阻塞）与 `fn_stockout_risk`（缺货风险看板：可用天数 / 断货日 / 红黄绿等级），仅授店长 `SELECT` |
+| `project/sql/13-prediction/07-test-preview-risk.sql` | 9 条断言：只读性、逐列复算一致、事务内「预演 = 实做」后回滚零残留、风险分级复算、店长可读 / 收银不可读 |
+| `project/app/`（`prediction_dao.py` / `service/prediction.py` / `web/templates/manager.html`） | 店长台新增「补货预演（只读，不写库）」表与「缺货风险看板」卡（复用工作台同一条只读会话，不额外开连接） |
 
 ## 二、补货怎么走
 
@@ -65,7 +68,8 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i project\sql\10-transaction\restock_t
 | `05-service-level.sql` | 5 / 5 PASS（95% 服务水平：安全库存金额 535.51、实测覆盖率 96.0%；旧方案 1482.69 / 99.9%） |
 | `restock_transaction.sql` | 提交路径与回滚路径均 PASS（提交 5 种 / 结存 +13750；回滚捕获 51568 并留 5 条 FAILED 反馈），清理后 `采购单 8 / 明细 21 / 流水 13,851 / 反馈 0 / 结存漂移 0` |
 | `99-rebuild.sql` | 全链路可跑（新增 5 张预测/补货表，表总数 23） |
-| `regression.sql` | TC-15 授权计数：店长 92 / 38，其余角色不变 |
+| `07-test-preview-risk.sql` | 9 / 9 PASS（预演 5 行、阻塞 3 行；看板 60 行：RED 1 / YELLOW 14 / GREEN 32 / NONE 13） |
+| `regression.sql` | TC-15 授权计数：店长 94 / 40（新增预演 / 风险两个对象），其余角色不变 |
 
 ## 五、设计决定
 
@@ -78,7 +82,10 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i project\sql\10-transaction\restock_t
    新口径用测试期 90 天「实际 − 预测」正缺口的 95% 分位，同一服务水平下库存金额约为旧方案 1/3（535.51 vs 1482.69），
    实测覆盖率 96.0% vs 99.9%，α 与金额的权衡见 `weeks/week16/service-level.txt`。
 6. **Web 接入**：店长台新增「按最新预测一键补货」入口（见 `project/app/`），调用同一过程并展示反馈结果。
-7. **目标库存法**：补货不再是 `预测 + 安全 − 当前`，而是
+7. **补货预演与缺货看板是只读函数**：执行前就能看到「谁会买什么、单价多少、钱花多少、会不会被阻塞」，
+   执行与预演共用同一套供应商 / 单价规则（预演即 `fn_replenish_preview`，断言 5 在事务内验证「预演 = 实做」后回滚）；
+   风险等级用 `(结存 + 在途) / 预测日耗` 与提前期比较，`< 提前期` 红、`< 提前期 + 3` 黄、其余绿、无预测耗用为灰。
+8. **目标库存法**：补货不再是 `预测 + 安全 − 当前`，而是
    `(提前期 + 1) × 预测耗用 + 安全库存` 为分母目标，扣掉当前与在途、按起订量向上取整（`04` 与 `01` 断言 14 同步覆盖）。
 
 ## 六、待办
@@ -88,4 +95,5 @@ sqlcmd -S .\SQLEXPRESS -E -C -b -f 65001 -i project\sql\10-transaction\restock_t
 - [x] Web 店长台接入补货入口（`POST /manager/replenish/from-prediction`，与工作台共用同一条只读会话查询预测）
 - [x] 安全库存改为服务水平驱动（95% 缺口分位），补 `05-service-level.sql` 与权衡表
 - [x] 目标库存法（提前期 / 在途 / 起订量）接入补货过程与断言
+- [x] 补货预演 dry-run 与缺货风险看板（`06-preview-risk.sql` + 店长台展示）
 - [ ] 完整项目与阶段报告（v3.0）
